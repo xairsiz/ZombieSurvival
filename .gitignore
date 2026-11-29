@@ -1,0 +1,68 @@
+# Dead Valley - what git leaves out
+# Unity rebuilds these itself; they are big and change on every open.
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Map data the builder makes from OpenStreetMap (PrototypeBuilder.BatchBuild).
+# 350 MB that changes completely on every rebuild; the nightly backup keeps the
+# latest copy instead (see Tools/Backup/README.md). Its .meta goes with it: Unity's
+# pre-commit check refuses a .meta whose folder is not in the commit.
+/Assets/_Project/Generated/
+/Assets/_Project/Generated.meta
+
+# Written by Tools/Backup/nightly-backup.ps1 when a backup fails
+/BACKUP-FAILED.txt
+
+# IDE and generated project files
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+ExportedObj/
+.consulo/
+
+# Unity crash and debug files
+sysinfo.txt
+crashlytics-build.properties
+mono_crash.*
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Packages and build reports
+*.apk
+*.aab
+*.unitypackage
+*.app
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Blender backups and autosaves
+*.blend1
+*.blend2
+*.blend@
+
+# OS clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
