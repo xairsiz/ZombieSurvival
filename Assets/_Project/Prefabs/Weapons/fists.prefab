@@ -1,0 +1,104 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7243090580833341721
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 376586599782128066}
+  - component: {fileID: 3057588515990992003}
+  m_Layer: 0
+  m_Name: fists
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &376586599782128066
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7243090580833341721}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3897896990299371013}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3057588515990992003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7243090580833341721}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b10857923f97da45a37da9c47f9783e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ZS.Runtime::ZS.WeaponModel
+  kind: 0
+  muzzle: {fileID: 0}
+  sight: {fileID: 0}
+  leftHand: {fileID: 0}
+  mag: {fileID: 0}
+  slide: {fileID: 0}
+  pump: {fileID: 0}
+  sightMount: {fileID: 0}
+  muzzleMount: {fileID: 0}
+  headMount: {fileID: 0}
+  gripMount: {fileID: 0}
+  attachments: {fileID: 3897896990299371013}
+  nails: {fileID: 0}
+  cylinder: {fileID: 0}
+  hipOffset: {x: 0, y: -0.25, z: 0.4}
+  hipEuler: {x: 0, y: 0, z: 0}
+  adsDistance: 0.26
+  oneHanded: 0
+  magBottom: {x: 0, y: 0, z: 0}
+  slideRest: {x: 0, y: 0, z: 0}
+  magRest: {x: 0, y: 0, z: 0}
+  pumpRest: {x: 0, y: 0, z: 0}
+  muzzleRest: {x: 0, y: 0, z: 0}
+  sightRest: {x: 0, y: 0, z: 0}
+  cylinderRest: {x: 0, y: 0, z: 0}
+  magRestRot: {x: 0, y: 0, z: 0, w: 1}
+--- !u!1 &9131945851475548098
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3897896990299371013}
+  m_Layer: 0
+  m_Name: Attachments
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3897896990299371013
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9131945851475548098}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 376586599782128066}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
