@@ -81,10 +81,13 @@ function New-Zip([string]$parent, [string[]]$items, [string]$zipDir, [string]$pr
     $temp  = $final + '.partial'
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $out = & tar.exe -a -c -f $temp -C $parent @items 2>&1 | ForEach-Object { "$_" }
+    # --format zip explicitly: -a would pick the format from the ".partial" suffix and write a plain tar
+    $out = & tar.exe --format zip -c -f $temp -C $parent @items 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = $old
     if ($code -ne 0) { throw ('tar failed (' + $code + '): ' + ($out -join ' | ')) }
+    $fs = [System.IO.File]::OpenRead($temp); $magic = New-Object byte[] 2; [void]$fs.Read($magic, 0, 2); $fs.Close()
+    if ($magic[0] -ne 0x50 -or $magic[1] -ne 0x4B) { throw "$temp is not a zip file" }
     $count = (& tar.exe -t -f $temp | Measure-Object).Count
     if ($count -lt 1) { throw "zip $temp is empty" }
     Move-Item -LiteralPath $temp -Destination $final -Force
@@ -132,7 +135,16 @@ try {
     $headTree = (Invoke-Git @('rev-parse', 'HEAD^{tree}') -Quiet | Select-Object -Last 1).Trim()
     $branch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD') -Quiet | Select-Object -Last 1).Trim()
     $snapRef = $null
-    if ($tree -ne $headTree) {
+    # Same uncommitted work as the newest snapshot already in the backup: nothing new to keep
+    $lastSnapTree = $null
+    if (Test-Path -LiteralPath (Join-Path $mirror 'HEAD')) {
+        $lastSnap = Invoke-Git @('--git-dir', $mirror, 'for-each-ref', '--sort=-refname', '--count=1', '--format=%(refname)', 'refs/backup/snapshots/') -Quiet |
+            Where-Object { $_ -match 'refs/backup/snapshots/' } | Select-Object -First 1
+        if ($lastSnap) { $lastSnapTree = (Invoke-Git @('--git-dir', $mirror, 'rev-parse', ($lastSnap.Trim() + '^{tree}')) -Quiet | Select-Object -Last 1).Trim() }
+    }
+    if ($tree -ne $headTree -and $tree -eq $lastSnapTree) {
+        Write-Log "  uncommitted work on $branch is the same as in $($lastSnap.Trim()); no new snapshot"
+    } elseif ($tree -ne $headTree) {
         $msg = "Nightly snapshot $stamp (uncommitted work on $branch)"
         $snap = (Invoke-Git @('commit-tree', $tree, '-p', $head, '-m', $msg) -Quiet | Select-Object -Last 1).Trim()
         $snapRef = 'refs/backup/snapshots/' + $stamp
@@ -211,9 +223,96 @@ try {
         } else { Write-Log '  vault unchanged since the last zip' }
     }
 
+    # 5. Off-site: the private GitHub repository (remote "origin"). Last, so a slow network never holds
+    # up the local copy. Never asks for a sign-in (no window at night); a stalled upload gives up after
+    # a minute. Branches are pushed without force: if GitHub is ahead, the push fails and says so.
+    $offsite = 'no off-site remote'
+    if ((Invoke-Git @('remote') -Quiet) -contains 'origin') {
+        $env:GCM_INTERACTIVE = 'never'
+        try {
+            $net = @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=60')
+            $spec = @('refs/heads/*:refs/heads/*', 'refs/tags/*:refs/tags/*')
+            if ($snapRef) { $spec += ($snap + ':' + $snapRef) }
+            Invoke-Git ($net + @('push', '--quiet', 'origin') + $spec) | Out-Null
+            if ($snapRef) { Invoke-Git ($net + @('lfs', 'push', 'origin', $snap)) -Quiet | Out-Null }
+            $remote = Invoke-Git ($net + @('ls-remote', 'origin', 'refs/heads/*', 'refs/backup/snapshots/*')) -Quiet |
+                Where-Object { $_ -match '^[0-9a-f]{40}\s' }
+            $remoteHead = ($remote | Where-Object { $_ -match "\srefs/heads/$([regex]::Escape($branch))$" } | Select-Object -First 1) -replace '\s.*$', ''
+            if ($remoteHead -ne $head) { throw "GitHub has $branch at '$remoteHead', expected $head" }
+            if ($snapRef -and -not ($remote | Where-Object { $_ -match "^$snap\s+$([regex]::Escape($snapRef))$" })) { throw "snapshot $snapRef is not on GitHub" }
+            # Same snapshot rule as on D:
+            $remoteSnaps = $remote | ForEach-Object { ($_ -split '\s+')[1] } | Where-Object { $_ -like 'refs/backup/snapshots/*' } | Sort-Object -Descending
+            $i = 0
+            foreach ($r in $remoteSnaps) {
+                $i++
+                $day = ($r -replace '^refs/backup/snapshots/', '').Substring(0, 10)
+                if ($i -gt 7 -and $day -lt $cutoff) { Invoke-Git ($net + @('push', '--quiet', 'origin', '--delete', $r)) -Quiet | Out-Null; Write-Log "  dropped old snapshot $r on GitHub" }
+            }
+            $offsite = 'GitHub OK'
+            Write-Log "  pushed to GitHub (origin) and checked: $branch at $($head.Substring(0,10))$(if ($snapRef) { ' and the snapshot' })"
+        } catch {
+            $offsite = 'GitHub push FAILED: ' + $_.Exception.Message
+            Write-Log "  $offsite"
+        }
+    }
+
+    # 6. The Obsidian vault's own private GitHub repository: commit tonight's note changes and push them.
+    # Refuses to commit or push when something that looks like a key or password is in the changes.
+    $vaultState = 'vault not under git'
+    if (Test-Path -LiteralPath (Join-Path $Vault '.git')) {
+        $env:GCM_INTERACTIVE = 'never'
+        Push-Location -LiteralPath $Vault
+        try {
+            Invoke-Git @('add', '-A') -Quiet | Out-Null
+            # Secret guard 1: key patterns in the lines being added
+            $added = Invoke-Git @('diff', '--cached', '-U0', '--no-color') -Quiet | Where-Object { $_ -like '+*' -and $_ -notlike '+++*' }
+            $pattern = 'ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|sk-[A-Za-z0-9_-]{20}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[bpas]-[A-Za-z0-9-]{10}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+            $hits = @($added | Where-Object { $_ -cmatch $pattern })
+            # Secret guard 2: filled-in key fields in plugin settings
+            Get-ChildItem -LiteralPath $Vault -Recurse -File -Filter 'data.json' -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -like '*\plugins\*' } | ForEach-Object {
+                    $text = Get-Content -LiteralPath $_.FullName -Raw
+                    $m = [regex]::Matches($text, '"([^"]*)"\s*:\s*"([^"]{8,})"')
+                    foreach ($x in $m) {
+                        if ($x.Groups[1].Value -match '(?i)(api[_-]?key|api[_-]?token|access[_-]?token|auth[_-]?token|secret|password)$') { $hits += ($_.FullName + ' field ' + $x.Groups[1].Value) }
+                    }
+                }
+            if ($hits.Count -gt 0) {
+                Invoke-Git @('reset', '-q') -Quiet | Out-Null
+                throw ("possible key or password in the vault (" + $hits.Count + " place(s), first: " + (($hits[0] -replace '^\+', '').Substring(0, [math]::Min(60, ($hits[0] -replace '^\+', '').Length))) + "...); not committed or pushed")
+            }
+            $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            & git diff --cached --quiet 2>$null; $changed = ($LASTEXITCODE -ne 0)
+            $ErrorActionPreference = $old
+            if ($changed) {
+                Invoke-Git @('commit', '-q', '-m', "Nightly vault snapshot $stamp") -Quiet | Out-Null
+                Write-Log '  committed the vault''s changes'
+            } else { Write-Log '  no vault changes to commit' }
+            $vhead = (Invoke-Git @('rev-parse', 'HEAD') -Quiet | Select-Object -Last 1).Trim()
+            $vbranch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD') -Quiet | Select-Object -Last 1).Trim()
+            $net = @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=60')
+            Invoke-Git ($net + @('push', '--quiet', 'origin', "refs/heads/$($vbranch):refs/heads/$($vbranch)")) | Out-Null
+            $vremote = (Invoke-Git ($net + @('ls-remote', 'origin', "refs/heads/$vbranch")) -Quiet | Where-Object { $_ -match '^[0-9a-f]{40}\s' } | Select-Object -First 1) -replace '\s.*$', ''
+            if ($vremote -ne $vhead) { throw "vault repository on GitHub has $vbranch at '$vremote', expected $vhead" }
+            $vaultState = 'vault GitHub OK'
+            Write-Log "  pushed the vault to GitHub and checked: $vbranch at $($vhead.Substring(0,10))"
+        } catch {
+            $vaultState = 'vault push FAILED: ' + $_.Exception.Message
+            Write-Log "  $vaultState"
+        } finally { Pop-Location }
+    }
+
     $mins = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
     $free = [math]::Round((Get-PSDrive ($Dest.Substring(0, 1))).Free / 1GB, 1)
-    $ok = "OK $stamp  branch $branch at $($head.Substring(0,10))$(if ($snapRef) { ', snapshot ' + $snapRef })  ($mins min, $free GB free on $($Dest.Substring(0,2)))"
+    $summary = "$stamp  branch $branch at $($head.Substring(0,10))$(if ($snapRef) { ', snapshot ' + $snapRef }); D: copy OK; $offsite; $vaultState  ($mins min, $free GB free on $($Dest.Substring(0,2)))"
+    if ($offsite -like 'GitHub push FAILED*' -or $vaultState -like 'vault push FAILED*') {
+        $warn = "WARNING $summary"
+        Set-Content -Path $status -Value $warn -Encoding UTF8
+        Set-Content -Path $failFlag -Value ("The nightly backup reached D:, but a GitHub push failed. See $logFile`r`n$warn") -Encoding UTF8
+        Write-Log "=== done with a warning: $warn"
+        exit 2
+    }
+    $ok = "OK $summary"
     Set-Content -Path $status -Value $ok -Encoding UTF8
     if (Test-Path -LiteralPath $failFlag) { Remove-Item -LiteralPath $failFlag -Force }
     Write-Log "=== done: $ok"
