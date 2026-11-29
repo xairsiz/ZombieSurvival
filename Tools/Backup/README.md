@@ -42,3 +42,10 @@ or, to watch it: `powershell -ExecutionPolicy Bypass -File Tools\Backup\nightly-
    `ZS.EditorTools.PrototypeBuilder.BatchBuild`.
 4. Open the folder in Unity 6000.5.7f1. The first open rebuilds `Library\` (takes a while).
 5. Vault: unzip the newest `Vault-<date>.zip` onto the Desktop.
+
+Use Windows `tar.exe` or Explorer for the zips: Git Bash's `tar` reads `D:` as a network host.
+
+## Restore test (2026-11-29)
+1. Cloned from D: into an empty folder and switched to the newest snapshot. All 1,686 LFS files came with it.
+2. Unzipped the map data. All 4,655 files had the same content as the original; 118 text files came back with Windows line endings.
+3. Opened the copy in Unity (6.5 min import, no compile errors) and ran the PlayMode suite on it: 30 of 30 passed.
