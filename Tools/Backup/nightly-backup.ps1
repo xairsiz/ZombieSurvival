@@ -81,10 +81,13 @@ function New-Zip([string]$parent, [string[]]$items, [string]$zipDir, [string]$pr
     $temp  = $final + '.partial'
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $out = & tar.exe -a -c -f $temp -C $parent @items 2>&1 | ForEach-Object { "$_" }
+    # --format zip explicitly: -a would pick the format from the ".partial" suffix and write a plain tar
+    $out = & tar.exe --format zip -c -f $temp -C $parent @items 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = $old
     if ($code -ne 0) { throw ('tar failed (' + $code + '): ' + ($out -join ' | ')) }
+    $fs = [System.IO.File]::OpenRead($temp); $magic = New-Object byte[] 2; [void]$fs.Read($magic, 0, 2); $fs.Close()
+    if ($magic[0] -ne 0x50 -or $magic[1] -ne 0x4B) { throw "$temp is not a zip file" }
     $count = (& tar.exe -t -f $temp | Measure-Object).Count
     if ($count -lt 1) { throw "zip $temp is empty" }
     Move-Item -LiteralPath $temp -Destination $final -Force
@@ -132,7 +135,16 @@ try {
     $headTree = (Invoke-Git @('rev-parse', 'HEAD^{tree}') -Quiet | Select-Object -Last 1).Trim()
     $branch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD') -Quiet | Select-Object -Last 1).Trim()
     $snapRef = $null
-    if ($tree -ne $headTree) {
+    # Same uncommitted work as the newest snapshot already in the backup: nothing new to keep
+    $lastSnapTree = $null
+    if (Test-Path -LiteralPath (Join-Path $mirror 'HEAD')) {
+        $lastSnap = Invoke-Git @('--git-dir', $mirror, 'for-each-ref', '--sort=-refname', '--count=1', '--format=%(refname)', 'refs/backup/snapshots/') -Quiet |
+            Where-Object { $_ -match 'refs/backup/snapshots/' } | Select-Object -First 1
+        if ($lastSnap) { $lastSnapTree = (Invoke-Git @('--git-dir', $mirror, 'rev-parse', ($lastSnap.Trim() + '^{tree}')) -Quiet | Select-Object -Last 1).Trim() }
+    }
+    if ($tree -ne $headTree -and $tree -eq $lastSnapTree) {
+        Write-Log "  uncommitted work on $branch is the same as in $($lastSnap.Trim()); no new snapshot"
+    } elseif ($tree -ne $headTree) {
         $msg = "Nightly snapshot $stamp (uncommitted work on $branch)"
         $snap = (Invoke-Git @('commit-tree', $tree, '-p', $head, '-m', $msg) -Quiet | Select-Object -Last 1).Trim()
         $snapRef = 'refs/backup/snapshots/' + $stamp
@@ -211,9 +223,50 @@ try {
         } else { Write-Log '  vault unchanged since the last zip' }
     }
 
+    # 5. Off-site: the private GitHub repository (remote "origin"). Last, so a slow network never holds
+    # up the local copy. Never asks for a sign-in (no window at night); a stalled upload gives up after
+    # a minute. Branches are pushed without force: if GitHub is ahead, the push fails and says so.
+    $offsite = 'no off-site remote'
+    if ((Invoke-Git @('remote') -Quiet) -contains 'origin') {
+        $env:GCM_INTERACTIVE = 'never'
+        try {
+            $net = @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=60')
+            $spec = @('refs/heads/*:refs/heads/*', 'refs/tags/*:refs/tags/*')
+            if ($snapRef) { $spec += ($snap + ':' + $snapRef) }
+            Invoke-Git ($net + @('push', '--quiet', 'origin') + $spec) | Out-Null
+            if ($snapRef) { Invoke-Git ($net + @('lfs', 'push', 'origin', $snap)) -Quiet | Out-Null }
+            $remote = Invoke-Git ($net + @('ls-remote', 'origin', 'refs/heads/*', 'refs/backup/snapshots/*')) -Quiet |
+                Where-Object { $_ -match '^[0-9a-f]{40}\s' }
+            $remoteHead = ($remote | Where-Object { $_ -match "\srefs/heads/$([regex]::Escape($branch))$" } | Select-Object -First 1) -replace '\s.*$', ''
+            if ($remoteHead -ne $head) { throw "GitHub has $branch at '$remoteHead', expected $head" }
+            if ($snapRef -and -not ($remote | Where-Object { $_ -match "^$snap\s+$([regex]::Escape($snapRef))$" })) { throw "snapshot $snapRef is not on GitHub" }
+            # Same snapshot rule as on D:
+            $remoteSnaps = $remote | ForEach-Object { ($_ -split '\s+')[1] } | Where-Object { $_ -like 'refs/backup/snapshots/*' } | Sort-Object -Descending
+            $i = 0
+            foreach ($r in $remoteSnaps) {
+                $i++
+                $day = ($r -replace '^refs/backup/snapshots/', '').Substring(0, 10)
+                if ($i -gt 7 -and $day -lt $cutoff) { Invoke-Git ($net + @('push', '--quiet', 'origin', '--delete', $r)) -Quiet | Out-Null; Write-Log "  dropped old snapshot $r on GitHub" }
+            }
+            $offsite = 'GitHub OK'
+            Write-Log "  pushed to GitHub (origin) and checked: $branch at $($head.Substring(0,10))$(if ($snapRef) { ' and the snapshot' })"
+        } catch {
+            $offsite = 'GitHub push FAILED: ' + $_.Exception.Message
+            Write-Log "  $offsite"
+        }
+    }
+
     $mins = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
     $free = [math]::Round((Get-PSDrive ($Dest.Substring(0, 1))).Free / 1GB, 1)
-    $ok = "OK $stamp  branch $branch at $($head.Substring(0,10))$(if ($snapRef) { ', snapshot ' + $snapRef })  ($mins min, $free GB free on $($Dest.Substring(0,2)))"
+    $summary = "$stamp  branch $branch at $($head.Substring(0,10))$(if ($snapRef) { ', snapshot ' + $snapRef }); D: copy OK; $offsite  ($mins min, $free GB free on $($Dest.Substring(0,2)))"
+    if ($offsite -like 'GitHub push FAILED*') {
+        $warn = "WARNING $summary"
+        Set-Content -Path $status -Value $warn -Encoding UTF8
+        Set-Content -Path $failFlag -Value ("The nightly backup reached D: but not GitHub. See $logFile`r`n$warn") -Encoding UTF8
+        Write-Log "=== done with a warning: $warn"
+        exit 2
+    }
+    $ok = "OK $summary"
     Set-Content -Path $status -Value $ok -Encoding UTF8
     if (Test-Path -LiteralPath $failFlag) { Remove-Item -LiteralPath $failFlag -Force }
     Write-Log "=== done: $ok"
