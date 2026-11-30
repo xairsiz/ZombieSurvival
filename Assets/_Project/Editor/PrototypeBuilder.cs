@@ -185,6 +185,10 @@ namespace ZS.EditorTools
         }
 
         // ------------------------------------------------------------------ lighting & post
+        // the remaster's region sandbox (World/RegionContract.cs) lights its test scene like the real map
+        internal static void SetupLightingForSandbox() => SetupLighting();
+        internal static void CreatePostProcessingForSandbox() => CreatePostProcessing();
+
         static void SetupLighting()
         {
             // Overhaul 2026-11-29 (ART004, art direction ART002): a damp British afternoon with the sun breaking
