@@ -374,8 +374,9 @@ namespace ZS.EditorTools
 
             CheckValues(m, where, albedo, exempt, merged || layer);
 
-            // ---- texel density (UV-mapped textures only; the triplanar layers are sized in DetailTextures)
-            if (albedo && !(r is SkinnedMeshRenderer && cat == "viewmodel"))
+            // ---- texel density (UV-mapped textures only; the triplanar layers are sized in DetailTextures). Only the
+            // nearest level of a LOD group: the far levels are seen from 30 m and more, where low density is right.
+            if (albedo && !(r is SkinnedMeshRenderer && cat == "viewmodel") && !FarLod(r))
             {
                 float metric = UvMetric(mesh, sub);
                 if (metric > 0f)
@@ -393,6 +394,15 @@ namespace ZS.EditorTools
                     }
                 }
             }
+        }
+
+        /// <summary>True for a renderer that only draws in a LOD group's second level or beyond.</summary>
+        static bool FarLod(Renderer r)
+        {
+            var g = r.GetComponentInParent<LODGroup>();
+            if (!g) return false;
+            var lods = g.GetLODs();
+            return lods.Length > 1 && System.Array.IndexOf(lods[0].renderers, r) < 0;
         }
 
         /// <summary>world area per unit UV area for a submesh (cached per mesh and submesh); 0 when unknown.</summary>

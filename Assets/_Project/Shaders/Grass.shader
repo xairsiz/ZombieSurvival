@@ -43,6 +43,16 @@ Shader "ZS/Grass"
             return frac(p.x * p.y);
         }
 
+        // smooth value noise (bilinear between hashed lattice points): patches of dry and lush grass tens of metres
+        // across, so a field reads as a field and not as one evenly speckled sheet (rework 2)
+        float ValueNoise(float2 p)
+        {
+            float2 i = floor(p), f = frac(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = Hash21(i), b = Hash21(i + float2(1, 0)), c = Hash21(i + float2(0, 1)), d = Hash21(i + float2(1, 1));
+            return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+        }
+
         // world-space wind offset for a vertex; h = 0 at the root, 1 at the tip
         float3 Wind(float3 positionWS, float3 origin, float h)
         {
@@ -103,9 +113,13 @@ Shader "ZS/Grass"
                 o.positionCS = TransformWorldToHClip(ws);
                 // each clump picks its own place between lush and dry; each blade is a bit lighter or darker
                 float clump = Hash21(origin.xz * 0.37);
-                float dry = saturate((clump - (1.0 - _DryAmount)) * 2.5 + Hash21(origin.zx) * 0.25);
+                // dry and lush in patches (35 m and 9 m noise), each clump still a little different
+                float patchN = ValueNoise(origin.xz / 35.0) * 0.7 + ValueNoise(origin.xz / 9.0 + 13.7) * 0.3;
+                float dry = saturate((patchN - (1.0 - _DryAmount)) * 3.0 + (clump - 0.5) * 0.3);
                 half3 tip = lerp(_TipColor.rgb, _DryColor.rgb, dry);
-                o.color = lerp(_RootColor.rgb, tip, v.uv.y) * (0.82 + v.color.r * 0.3);
+                // darker, denser-looking hollows and lighter rises, also in patches
+                float value = lerp(0.78, 1.12, ValueNoise(origin.xz / 22.0 + 41.3));
+                o.color = lerp(_RootColor.rgb, tip, v.uv.y) * (0.85 + v.color.r * 0.22) * value;
                 o.h = v.uv.y;
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 return o;
