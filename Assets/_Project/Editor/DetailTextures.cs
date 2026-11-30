@@ -367,6 +367,15 @@ namespace ZS.EditorTools
             bool reddish = c.r > c.g * 1.3f && c.r > c.b * 1.35f && lum < 0.55f;
             bool grey = Mathf.Abs(c.r - c.g) < 0.06f && Mathf.Abs(c.g - c.b) < 0.08f;
 
+            // the building kit (rework 2, Editor/Buildings): a part named "Piece#surface" says its surface itself
+            int tag = n.IndexOf('#');
+            if (tag >= 0)
+            {
+                int end = n.IndexOf('|', tag);
+                int k = TagLayer(end > tag ? n.Substring(tag + 1, end - tag - 1) : n.Substring(tag + 1));
+                if (k > -2) return k;
+            }
+
             if (Has(n, "glass", "pane", "windshield", "windscreen", "bulb", "lamp", "light", "glow", "lens", "spray", "sign", "letter",
                     "grime", "blood", "stain", "hole", "tv", "screen", "stripe", "eye", "tooth")) return None;
 
@@ -419,6 +428,35 @@ namespace ZS.EditorTools
             if (Has(n, "wall", "shell", "upperfloor", "gable", "facade", "nave", "tower", "belfry", "body", "block"))
                 return reddish ? Brick : (grey && lum < 0.6f ? Stone : Render);
             return None;
+        }
+
+        /// <summary>Layer for a kit surface tag (-1 = none, -2 = unknown tag: fall back to the name rules).</summary>
+        public static int TagLayer(string tag)
+        {
+            switch (tag)
+            {
+                case "none": return None;
+                case "brick": return Brick;
+                case "render": return Render;
+                case "slate": return Slate;
+                case "concrete": return Concrete;
+                case "asphalt": return Asphalt;
+                case "grass": return Grass;
+                case "mud": return Mud;
+                case "wood": return Wood;
+                case "planks": return Planks;
+                case "metal": return Metal;
+                case "fabric": return Fabric;
+                case "stone": return Stone;
+                case "rubble": return Rubble;
+                case "plaster": return Plaster;
+                case "paint": return PaintedWood;
+                case "rust": return Rust;
+                case "kerb": return Kerb;
+                case "concretewall": return ConcreteWall;
+                case "tiles": return FloorTiles;
+                default: return -2;
+            }
         }
 
         /// <summary>Vertex-colour alpha that tells the shader which layer to use (1 = no detail); 32 levels.</summary>

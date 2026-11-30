@@ -494,15 +494,10 @@ namespace ZS.EditorTools.World
         {
             var k = Node(parent, "Kiosk_" + title.Replace(" ", ""), p, yaw);
             const float w = 3.4f, d = 2.6f, h = 2.7f;
-            fm.Box(new Vector3(0f, 0.5f, 0f), new Vector3(w, 1f, d), M("plyCream"));
-            fm.Box(new Vector3(0f, 2.3f, 0f), new Vector3(w, 0.8f, d), M("plyCream"));
-            fm.Box(new Vector3(0f, 1.45f, d * 0.5f - 0.05f), new Vector3(w, 1.1f, 0.1f), M("plyCream"));
-            foreach (float sx in new[] { -1f, 1f }) fm.Box(new Vector3(sx * (w * 0.5f - 0.05f), 1.45f, 0f), new Vector3(0.1f, 1.1f, d), M("plyCream"));
-            fm.Box(new Vector3(0f, 1.45f, 0.1f), new Vector3(w - 0.25f, 1.05f, d - 0.3f), M("dark"));
-            fm.Box(new Vector3(0f, 1.04f, -d * 0.5f - 0.15f), new Vector3(w + 0.1f, 0.06f, 0.4f), M("timber"));
-            fm.Box(new Vector3(0f, 1.75f, -d * 0.5f + 0.02f), new Vector3(w - 0.2f, 0.5f, 0.04f), M("shutter"));
-            fm.Box(new Vector3(0f, h + 0.1f, -0.2f), new Vector3(w + 0.5f, 0.15f, d + 1f), M("paintRed"));
-            fm.Box(new Vector3(0f, h + 0.6f, -d * 0.5f - 0.45f), new Vector3(w + 0.3f, 0.8f, 0.12f), M("plyRed"));
+            // rework 2 (buildings stream): the kiosk's body comes from the building kit (boarded walls, corner posts, a
+            // hatch with its shutter part down, a pent roof and fascia); the neon name, the menu and the colliders stay
+            var paints = new[] { new Color(0.55f, 0.72f, 0.66f), new Color(0.78f, 0.7f, 0.42f), new Color(0.66f, 0.74f, 0.82f), new Color(0.8f, 0.6f, 0.62f) };
+            HouseKit.Kiosk(k, w, d, h, paints[Mathf.Abs(title.GetHashCode()) % paints.Length], new Color(0.55f, 0.12f, 0.1f), title.GetHashCode());
             FunText.Neon(glow, title, new Vector3(0f, h + 0.6f, -d * 0.5f - 0.53f), Vector3.right, Vector3.up, Mathf.Min(0.5f, (w + 0.1f) / (title.Length * 6f - 1f) * 7f), M(title.Length % 2 == 0 ? "neonPink" : "neonCyan"));
             glow.Box(new Vector3(-0.9f, 2.25f, -d * 0.5f - 0.02f), new Vector3(1.1f, 0.6f, 0.02f), M("screenOrange"));
             fm.Emit(k, "Kiosk");

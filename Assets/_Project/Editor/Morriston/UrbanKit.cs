@@ -80,6 +80,8 @@ namespace ZS.EditorTools
         /// <summary>Two-storey Welsh terraced house. open = enterable ground floor with searchable furniture.</summary>
         public static void TerraceHouse(Transform root, BuildCtx ctx, Color wall, Color trim, bool open, bool garden, int style = 0, int facade = 0)
         {
+            // rework 2: the building kit (Editor/Buildings) builds the house when its Blender pieces are there
+            if (KitMeshes.Ready) { TerraceHouseKit(root, ctx, wall, trim, open, garden, style, facade); return; }
             float w = TerraceWidth, d = TerraceDepth, h = FloorH * 2f;
             float hd = d * 0.5f, hw = w * 0.5f;
             var door = ctx.Pick(DoorColors);
@@ -167,7 +169,7 @@ namespace ZS.EditorTools
             var tv = Cabinet(fur, new Vector3(-hw + 0.45f, 0.07f, 1.4f), 90, new Vector3(1.3f, 0.6f, 0.45f), DarkWood);
             Container(ctx, tv, "lt_house", "TV Cabinet", 1, 2);
             Deco(tv.transform, "TV", new Vector3(0, 0.85f, 0), new Vector3(0.9f, 0.55f, 0.08f), new Color(0.08f, 0.08f, 0.09f), 0.02f, default, 1f, 0.6f);
-            var shelf = Cabinet(fur, new Vector3(0.2f, 0.07f, hd - 0.5f), 180, new Vector3(1.0f, 1.8f, 0.4f), Wood);
+            var shelf = Cabinet(fur, new Vector3(0.2f, 0.07f, hd - 0.23f - InnerFront), 180, new Vector3(1.0f, 1.8f, 0.4f), Wood);
             Container(ctx, shelf, "lt_house", "Bookshelf", 1, 1, null, 0.4f);
             LootPoint(ctx, root, new Vector3(0.3f, 0.12f, 1.2f), "lt_house", 0.4f);
             // kitchen: every cabinet unit is searched separately
@@ -205,6 +207,7 @@ namespace ZS.EditorTools
             new ShopType("NEWSAGENT", "lt_store", new Color(0.18f, 0.3f, 0.5f)),
             new ShopType("CHEMIST", "lt_clinic", new Color(0.2f, 0.5f, 0.35f)),
             new ShopType("CAFE", "lt_kitchen", new Color(0.55f, 0.25f, 0.2f)),
+            new ShopType("PUB", "lt_kitchen", new Color(0.14f, 0.22f, 0.15f)),       // rework 2: pubs on the high street (built by the kit)
             new ShopType("TAKEAWAY", "lt_kitchen", new Color(0.7f, 0.2f, 0.15f)),
             new ShopType("BUTCHER", "lt_kitchen", new Color(0.5f, 0.12f, 0.12f)),
             new ShopType("OFF LICENCE", "lt_store", new Color(0.35f, 0.15f, 0.4f)),
@@ -218,6 +221,8 @@ namespace ZS.EditorTools
         /// <summary>Commercial / civic building sized to the real footprint.</summary>
         public static void Commercial(Transform root, BuildCtx ctx, float w, float d, string sign, Color signColor, Color wall, string loot, int storeys = 1, bool shelves = true)
         {
+            // rework 2: the building kit's post-war commercial front (invented names on the signs)
+            if (KitMeshes.Ready) { CommercialKit(root, ctx, w, d, sign, signColor, wall, loot, storeys, shelves); return; }
             w = Mathf.Clamp(w, 6f, 60f); d = Mathf.Clamp(d, 6f, 50f);
             float h = 3.9f, hw = w * 0.5f, hd = d * 0.5f, t = 0.25f;
             Solid(root, "Foundation", new Vector3(0, -1.45f, 0), new Vector3(w, 3f, d), Stone * 0.85f, 0.03f);
@@ -247,7 +252,13 @@ namespace ZS.EditorTools
             if (ctx.Chance(0.6f)) Tag(f, new Vector3((ctx.Chance(0.5f) ? -1f : 1f) * Mathf.Min(hw - 1.2f, 2.3f), 1.5f, 0.05f), ctx, 1.6f);
             if (ctx.Chance(0.5f)) { var sideWall = Node(root, "SideTags", new Vector3(hw, 0, ctx.R(-hd * 0.5f, hd * 0.5f)), 90f).transform; Tag(sideWall, new Vector3(0, 1.6f, 0.05f), ctx, 3.2f); }
             Solid(root, "Step", new Vector3(0, -0.05f, hd + 0.5f), new Vector3(3.4f, 0.3f, 0.9f), Stone, 0.04f);
+            CommercialInterior(root, ctx, w, d, h, wall, loot, shelves, signColor);
+        }
 
+        /// <summary>Shelves or desks, the back of house, the counter and cabinets (shared by the old and the kit building).</summary>
+        static void CommercialInterior(Transform root, BuildCtx ctx, float w, float d, float h, Color wall, string loot, bool shelves, Color signColor)
+        {
+            float hw = w * 0.5f, hd = d * 0.5f;
             var fur = Furniture(root);
             // big enough for a staff area across the back (staff room, stock, office)?
             float backDepth = d >= 13f && w >= 9f ? 4.8f : 0f;
@@ -280,6 +291,8 @@ namespace ZS.EditorTools
         // ------------------------------------------------------------------ chapel (Welsh nonconformist style)
         public static void Chapel(Transform root, BuildCtx ctx, float w, float d, string name, bool grand)
         {
+            // rework 2: the building kit's chapels (renamed, temple front and side tower for the grand one)
+            if (KitMeshes.Ready) { ChapelKit(root, ctx, w, d, name, grand); return; }
             w = Mathf.Clamp(w, 8f, 30f); d = Mathf.Clamp(d, 10f, 40f);
             float h = grand ? 9f : 6.5f, hw = w * 0.5f, hd = d * 0.5f;
             Color wall = grand ? new Color(0.58f, 0.56f, 0.52f) : ctx.Pick(new[] { new Color(0.7f, 0.68f, 0.62f), new Color(0.55f, 0.53f, 0.5f), new Color(0.6f, 0.5f, 0.42f) });
