@@ -1705,6 +1705,68 @@ def euro_bin(lod):
     return g
 
 
+def litter_pile(lod, seed=21):
+    """A gutter's worth of rubbish in 3D: crushed drink cans, plastic bottles, a coffee cup, crisp packets."""
+    g = Geo()
+    rnd = random.Random(seed)
+    cols = ["plastic_red", "plastic_blue", "plastic_green", "plastic_white", "plastic_orange"]
+    for i in range(rnd.randint(7, 11)):
+        x, y = rnd.uniform(-0.45, 0.45), rnd.uniform(-0.3, 0.3)
+        kind = rnd.random()
+        a = rnd.uniform(0, 2 * math.pi)
+        R = Matrix.Rotation(a, 4, 'Z')
+        if kind < 0.35:   # a can on its side, squashed in the middle
+            surf = rnd.choice(["alu", "plastic_red", "plastic_blue"])
+            rings = g.lathe([(0.026, -0.058), (0.033, -0.05), (0.033, -0.01), (0.022, 0.0), (0.033, 0.01), (0.033, 0.05), (0.026, 0.058)], surf, 12,
+                            rot=R @ Matrix.Rotation(math.pi / 2, 4, 'Y'), c=(x, y, 0.03), cap_top=True, cap_bot=True)
+        elif kind < 0.6:  # a plastic bottle
+            g.lathe([(0.03, -0.1), (0.034, -0.08), (0.034, 0.04), (0.012, 0.08), (0.012, 0.1)], "dark_glass" if rnd.random() < 0.3 else "plastic_white", 12,
+                    rot=R @ Matrix.Rotation(math.pi / 2, 4, 'Y'), c=(x, y, 0.034), cap_top=True, cap_bot=True)
+        elif kind < 0.75:  # a takeaway cup on its side
+            g.lathe([(0.03, -0.06), (0.042, 0.06)], "plastic_white", 12, rot=R @ Matrix.Rotation(math.pi / 2, 4, 'Y'), c=(x, y, 0.038), cap_top=False, cap_bot=True)
+        else:              # a crisp packet: a flattened pillow
+            g.box((x, y, 0.012), (0.16, 0.11, 0.02), rnd.choice(cols), rot=(rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2), a), bevel=0.008, segs=2)
+    return g
+
+
+def mattress(lod):
+    """A dumped mattress, sagging, stained (fly-tipping is part of every Welsh back lane)."""
+    g = Geo()
+    vs = g.box((0, 0, 0.11), (1.9, 1.35, 0.2), "linen_bloody", bevel=0.05, segs=3)
+    rnd = random.Random(4)
+    for v in list(g.bm.verts):
+        v.co.z += -0.05 * math.cos(v.co.x * 1.4) * math.cos(v.co.y * 1.6) + rnd.uniform(-0.006, 0.006) - 0.02
+        v.co.z = max(v.co.z, 0.0)
+    return g
+
+
+def shopping_trolley(lod):
+    """A supermarket trolley (no brand): wire basket on a tubular frame, castors, a plastic handle."""
+    g = Geo()
+    L, W, H = 0.9, 0.55, 0.45
+    z0 = 0.5
+    # basket wire: longitudinal and vertical wires on the sides and bottom
+    for k in range(7):
+        y = -W / 2 + k * W / 6
+        g.box((0, y, z0), (L, 0.006, 0.006), "steel")
+    for k in range(10):
+        x = -L / 2 + k * L / 9
+        for y in (-W / 2, W / 2):
+            g.box((x, y, z0 + H / 2), (0.006, 0.006, H), "steel")
+        g.box((x, 0, z0), (0.006, W, 0.006), "steel")
+    for z in (z0 + H * 0.5, z0 + H):
+        for y in (-W / 2, W / 2):
+            g.box((0, y, z), (L, 0.008, 0.008), "steel")
+    g.box((L / 2, 0, z0 + H / 2), (0.008, W, H), "steel")
+    g.tube([(-L / 2 - 0.12, -W / 2, z0 + H + 0.1), (-L / 2 - 0.12, W / 2, z0 + H + 0.1)], 0.018, "plastic_red", 10)
+    for y in (-W / 2, W / 2):
+        g.tube([(-L / 2 - 0.12, y, z0 + H + 0.1), (-L / 2, y, z0 + H), (-L / 2, y, 0.12), (L / 2, y * 0.8, 0.12)], 0.012, "steel", 8, cap=True)
+    for x in (-L / 2 + 0.05, L / 2 - 0.05):
+        for y in (-W / 2 + 0.03, W / 2 - 0.03):
+            g.cyl((x, y, 0.05), 0.05, 0.03, "plastic_grey", 14, axis='Y')
+    return g
+
+
 def food_caddy(lod):
     """A council food-waste caddy (23 l) with its locking handle."""
     g = Geo()
@@ -1749,6 +1811,10 @@ PROPS = [
     ("EuroBin", euro_bin, None, 1024, 0.45, "box", None),
     ("FoodCaddy", food_caddy, None, 512, 0.5, "none", None),
     ("RoadClosedBoard", road_closed_board, lambda l: {"SignFace": road_closed_board.last_face}, 1024, 0.5, "box", None),
+    ("LitterPile", lambda l: litter_pile(l, 21), None, 512, 0.5, "none", None),
+    ("LitterPile2", lambda l: litter_pile(l, 33), None, 512, 0.5, "none", None),
+    ("Mattress", mattress, None, 1024, 0.5, "none", None),
+    ("Trolley", shopping_trolley, None, 1024, 0.4, "box", None),
 ]
 for _nm, _sign, _S, _h, _two in [("SignSpeed30", "speed30", 0.62, 2.35, False), ("SignSpeed20", "speed20", 0.62, 2.35, False),
                                  ("SignNoEntry", "noentry", 0.62, 2.35, False), ("SignGiveWay", "giveway", 0.95, 2.4, False),

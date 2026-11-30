@@ -150,7 +150,26 @@ def leaf(kind, col, seed):
     return pad_colour(rgba(base, a))
 
 
-def paper(seed, tint=(0.86, 0.85, 0.8), card=False):
+def leaf_drift(seed):
+    """A drift of 10-16 fallen leaves, longer than wide, the kind that collects against a kerb."""
+    r = np.random.default_rng(seed)
+    out = np.zeros((C, C, 4), np.float32)
+    for k in range(int(r.integers(10, 17))):
+        lf = leaf(int(r.integers(0, 4)), LEAF_COLS[int(r.integers(0, len(LEAF_COLS)))], seed * 100 + k)
+        f = int(r.integers(3, 5))
+        small = lf[::f, ::f]
+        h, w = small.shape[:2]
+        cx = int(np.clip(r.normal(C / 2, C * 0.22), w / 2, C - w / 2))
+        cy = int(np.clip(r.normal(C / 2, C * 0.12), h / 2, C - h / 2))
+        y0, x0 = cy - h // 2, cx - w // 2
+        dst = out[y0:y0 + h, x0:x0 + w]
+        a = small[..., 3:4]
+        dst[..., :3] = small[..., :3] * a + dst[..., :3] * (1 - a)
+        dst[..., 3:4] = np.maximum(dst[..., 3:4], a)
+    return pad_colour(out)
+
+
+def paper(seed, tint=(0.74, 0.73, 0.68), card=False):
     x, y = coords()
     r = np.random.default_rng(seed)
     ang = r.uniform(0, np.pi)
@@ -590,6 +609,66 @@ def render_signs(path, cell_px=256):
     print("signs", path)
 
 
+def road_words(path):
+    """'ARAF' over 'SLOW' as white road paint (Welsh first), letters drawn 2.5 times taller than wide as the
+    Traffic Signs Manual elongates them for drivers. One 512 x 256 strip, transparent around the paint."""
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_EEVEE'
+    sc.render.film_transparent = True
+    sc.view_settings.view_transform = 'Standard'
+    sc.render.resolution_x, sc.render.resolution_y = 1024, 512
+    fb = bpy.data.fonts.load(FONT_B)
+    m = bpy.data.materials.new("paint")
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    o = nt.nodes.new("ShaderNodeOutputMaterial")
+    e = nt.nodes.new("ShaderNodeEmission")
+    e.inputs["Color"].default_value = (0.86, 0.86, 0.84, 1)
+    nt.links.new(e.outputs[0], o.inputs[0])
+    # the decal's up points along the traffic, so the lower word is the one a driver reaches first: ARAF (Welsh first)
+    for word, y in (("SLOW", 0.5), ("ARAF", -0.5)):
+        cu = bpy.data.curves.new("t", 'FONT')
+        cu.body = word
+        cu.font = fb
+        cu.size = 0.9
+        cu.align_x = 'CENTER'
+        cu.align_y = 'CENTER'
+        ob = bpy.data.objects.new("t", cu)
+        sc.collection.objects.link(ob)
+        ob.location = (0, y, 0)
+        ob.scale = (1.6, 0.9, 1)
+        cu.materials.append(m)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = 4.0
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.location = (0, 0, 5)
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    arr = np.array(img.pixels[:], np.float32).reshape(h, w, 4)[::-1]
+    bpy.data.images.remove(img)
+    os.remove(path)
+    # crop to the paint and stretch it over the whole strip (Blender's text size left it small and off-centre)
+    ys, xs = np.nonzero(arr[..., 3] > 0.05)
+    y0, y1, x0, x1 = max(0, ys.min() - 6), min(h, ys.max() + 7), max(0, xs.min() - 6), min(w, xs.max() + 7)
+    crop = arr[y0:y1, x0:x1]
+    ry = (np.arange(256) * crop.shape[0] / 256).astype(int)
+    rx = (np.arange(512) * crop.shape[1] / 512).astype(int)
+    out = crop[ry][:, rx].copy()
+    # paint wears: break the letters up a little where tyres ran over them
+    wear = fbm(512, 5, 6, 77)[:256, :512]
+    out[..., 3] *= np.clip(0.55 + wear * 0.9, 0, 1)
+    out[..., :3] = 0.86
+    return out
+
+
 def tape():
     """Police cordon tape: 1024 x 64, blue/white diagonal bands with POLICE, tiling along u."""
     W, H = 1024, 64
@@ -602,12 +681,14 @@ def tape():
 
 def main():
     cut = Atlas("DressCutout")
-    # rows 0-1: leaves
+    # row 0: single leaves; row 1: drifts of leaves for the gutters
     k = 0
     for kind in range(4):
-        for c in range(4):
-            cut.put(f"leaf_{k}", leaf(kind, LEAF_COLS[(kind + c) % len(LEAF_COLS)], 100 + k), k % 8, k // 8)
+        for c in range(2):
+            cut.put(f"leaf_{k}", leaf(kind, LEAF_COLS[(kind * 2 + c) % len(LEAF_COLS)], 100 + k), k, 0)
             k += 1
+    for i in range(8):
+        cut.put(f"leafdrift_{i}", leaf_drift(150 + i), i, 1)
     # row 2: paper sheets and card
     for i in range(6):
         cut.put(f"paper_{i}", paper(200 + i), i, 2)
@@ -640,6 +721,8 @@ def main():
         st.put(f"oil_{i}", stain(340 + i, (0.03, 0.03, 0.035), 0.75, ring=True), 4 + i, 2)
     for i in range(2):
         st.put(f"scorch_{i}", stain(350 + i, (0.02, 0.018, 0.016), 0.92, spread=0.7), 4 + i, 3)
+    # road words (white paint), two cells wide in the free part of row 3
+    st.put("roadword_araf", road_words(os.path.join(OUT, "_roadword.png")), 0, 3, 2, 1)
     for i in range(6):
         st.put(f"mud_{i}", stain(360 + i, (0.18, 0.14, 0.09), 0.7), i, 4) if i < 6 else None
     for i in range(4):
