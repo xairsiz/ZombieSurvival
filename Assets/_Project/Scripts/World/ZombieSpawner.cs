@@ -100,17 +100,29 @@ namespace ZS
                 // small radius so zombies never spawn on roofs
                 if (!NavMesh.SamplePosition(p, out var hit, 2.5f, NavMesh.AllAreas)) continue;
                 p = hit.position;
-                // never inside a wall or a building block
-                if (Physics.CheckCapsule(p + Vector3.up * 0.5f, p + Vector3.up * 1.6f, 0.3f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
-                float d = Vector3.Distance(p, player);
-                if (d < (initial ? 22f : 30f)) continue;
-                // don't pop in right in front of the player
-                if (!initial && cam && d < 70f)
+                var rules = SpawnValidator.Current;
+                if (rules.enabled)
                 {
-                    Vector3 vp = cam.WorldToViewportPoint(p + Vector3.up);
-                    if (vp.z > 0 && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f) continue;
+                    // remaster: the shared rule book (distance band, never in view unless something is in the way)
+                    if (!SpawnValidator.Check(p, initial ? SpawnKind.WandererInitial : SpawnKind.Wanderer, player)) continue;
                 }
-                var z = Zombie.Spawn(PickVariant(), p, Quaternion.Euler(0, Random.Range(0, 360f), 0), this);
+                else
+                {
+                    // never inside a wall or a building block
+                    if (Physics.CheckCapsule(p + Vector3.up * 0.5f, p + Vector3.up * 1.6f, 0.3f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                    float d = Vector3.Distance(p, player);
+                    if (d < (initial ? 22f : 30f)) continue;
+                    // don't pop in right in front of the player
+                    if (!initial && cam && d < 70f)
+                    {
+                        Vector3 vp = cam.WorldToViewportPoint(p + Vector3.up);
+                        if (vp.z > 0 && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f) continue;
+                    }
+                }
+                var v = PickVariant();
+                // specials: the budget's caps, and never closer than its distance or in view
+                if (SpecialsBudget.IsSpecial(v) && rules.enabled && !SpawnValidator.Check(p, SpawnKind.Special, player)) v = ZombieVariant.Walker;
+                var z = Zombie.Spawn(v, p, Quaternion.Euler(0, Random.Range(0, 360f), 0), this);
                 alive.Add(z);
                 return true;
             }
@@ -121,7 +133,8 @@ namespace ZS
         {
             var v = PickAnyVariant();
             int day = DayNightCycle.I ? DayNightCycle.I.Day : 1;
-            return Progression.Unlocked(v, day) ? v : ZombieVariant.Walker;
+            if (!Progression.Unlocked(v, day)) return ZombieVariant.Walker;
+            return ZombieDirector.I ? ZombieDirector.I.specials.Filter(v) : v;
         }
 
         ZombieVariant PickAnyVariant()

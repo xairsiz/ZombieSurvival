@@ -36,15 +36,28 @@ namespace ZS
         [Tooltip("Height of the lowest bone above the ground: bones run through the middle of limbs, not their skin")]
         public float groundClearance = 0.07f;
 
+        [Header("Remaster: knockdown and idle life (set by the importer)")]
+        [Tooltip("The controller has the Down (fall + get up) states")] public bool hasKnockdown;
+        [Tooltip("Seconds from the blow until it is back on its feet (fall + lying + get-up clips)")] public float downTime = 3f;
+        [Tooltip("The fall clip falls backwards (the body turns to face the blow as it goes over)")] public bool fallsBackward = true;
+        [Tooltip("The controller has the Feed (kneeling over a body) state")] public bool hasFeed;
+
+        public bool CanKnockdown => hasKnockdown && animator && animator.enabled && !crawling;
+        public bool CanIdleAct => hasFeed && animator && !crawling;
+
         public static readonly int SpeedId = Animator.StringToHash("Speed");
         public static readonly int MoveMulId = Animator.StringToHash("MoveMul");
         public static readonly int AttackId = Animator.StringToHash("Attack");
         public static readonly int AttackIndexId = Animator.StringToHash("AttackIndex");
         public static readonly int HitId = Animator.StringToHash("Hit");
         public static readonly int HitIndexId = Animator.StringToHash("HitIndex");
+        public static readonly int DownId = Animator.StringToHash("Down");
+        public static readonly int FeedId = Animator.StringToHash("Feed");
 
         NavMeshAgent agent;
         float lastAttack = -1f, lastStagger, jitter = 1f;
+        int lastDowns, lastBangs;
+        bool feedShown;
 
         /// <summary>The speed the Animator was last given (agent speed in animation-skeleton units).</summary>
         public float SpeedShown { get; private set; }
@@ -75,8 +88,30 @@ namespace ZS
             animator.cullingMode = culling;
         }
 
+        [Tooltip("Degrees the body turns while the fall blends into the get-up, so the head keeps pointing the same way (measured by the importer)")]
+        public float downYaw;
+        public static readonly int GetUpHash = Animator.StringToHash("Down_GetUp");
+        float yawApplied;
+        int yawForDown = -1;
+
+        /// <summary>
+        /// The fall and the get-up are different recordings: the body lies at a different angle at the end of one and
+        /// the start of the other. While the Animator blends from one to the other, the zombie turns by the measured
+        /// difference, so the lying body stays put and only the limbs move.
+        /// </summary>
+        void TurnForGetUp()
+        {
+            if (zombie.Knockdowns != yawForDown) { yawForDown = zombie.Knockdowns; yawApplied = 0f; }
+            float w = 0f;
+            if (animator.IsInTransition(0) && animator.GetNextAnimatorStateInfo(0).shortNameHash == GetUpHash) w = animator.GetAnimatorTransitionInfo(0).normalizedTime;
+            else if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == GetUpHash) w = 1f;
+            float want = downYaw * Mathf.Clamp01(w);
+            if (Mathf.Abs(want - yawApplied) > 1e-3f) { transform.Rotate(0f, want - yawApplied, 0f, Space.World); yawApplied = want; }
+        }
+
         void LateUpdate()
         {
+            if (hasKnockdown && zombie && zombie.KnockedDown && !zombie.IsDead && animator && animator.enabled && Mathf.Abs(downYaw) > 0.5f) TurnForGetUp();
             // after the Animator has posed the bones: rest the crawler's lowest point on the ground
             if (!crawling || groundBones == null || groundBones.Length == 0 || !animator || !animator.enabled) return;
             if (zombie && zombie.IsDead) return;
@@ -138,6 +173,28 @@ namespace ZS
                 ? Mathf.Clamp(s / Mathf.Max(0.05f, crawlReference), 0.3f, 1.9f)
                 : (s > topSpeed ? Mathf.Min(s / topSpeed, maxMul) : 1f);
             animator.SetFloat(MoveMulId, mul * jitter);
+
+            // knocked down: the fall and get-up play through; nothing else may cut in
+            if (hasKnockdown && zombie.Knockdowns != lastDowns)
+            {
+                lastDowns = zombie.Knockdowns;
+                animator.ResetTrigger(AttackId);
+                animator.ResetTrigger(HitId);
+                animator.SetTrigger(DownId);
+            }
+            if (zombie.KnockedDown) { lastAttack = zombie.AttackAnim; lastStagger = zombie.StaggerAnim; lastBangs = zombie.Bangs; return; }
+
+            // idle life: kneeling over a body, or beating on a wall (one attack clip per blow)
+            if (hasFeed && zombie.Feeding != feedShown) { feedShown = zombie.Feeding; animator.SetBool(FeedId, feedShown); }
+            if (zombie.Bangs != lastBangs)
+            {
+                lastBangs = zombie.Bangs;
+                if (zombie.Banging && attackCount > 0)
+                {
+                    animator.SetInteger(AttackIndexId, Random.Range(0, attackCount));
+                    animator.SetTrigger(AttackId);
+                }
+            }
 
             // an attack starts when AttackAnim appears (from -1) or restarts (drops back toward 0)
             float a = zombie.AttackAnim;
