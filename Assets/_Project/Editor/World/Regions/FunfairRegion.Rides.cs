@@ -268,7 +268,7 @@ namespace ZS.EditorTools.World
             fm.Emit(rot, "Carousel", true, false);
             glow.Emit(rot, "CarouselLights", false, false);
             Col(rot, new Vector3(0f, 3.2f, 0f), new Vector3(4f, 4.8f, 4f));
-            AddLight(car, new Vector3(0f, 4.6f, 0f), new Color(1f, 0.7f, 0.42f), 3f, 15f);
+            AddLight(car, new Vector3(0f, 5.2f, 0f), new Color(1f, 0.7f, 0.42f), 1.6f, 14f);
         }
 
         /// <summary>A galloper: painted horse with a coloured saddle, gilded mane and tail, legs mid-stride.</summary>
@@ -667,6 +667,9 @@ namespace ZS.EditorTools.World
                 prevL = curL; prevR = curR;
                 bents++;
             }
+            // the track and bents go out now: Emit flushes everything gathered so far into the node it is given
+            fm.Emit(co, "CoasterTrack");
+            glow.Emit(co, "CoasterTrackLights", false);
             // the station with its name, queue rails and the operator's cabin
             var st = Node(co, "Station", new Vector3(39f, 0f, 128f));
             fm.Box(new Vector3(0f, 0.65f, -3.2f), new Vector3(24f, 1.3f, 4f), M("planks"));

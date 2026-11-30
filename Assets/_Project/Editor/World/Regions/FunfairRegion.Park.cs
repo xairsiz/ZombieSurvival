@@ -66,6 +66,14 @@ namespace ZS.EditorTools.World
                 fm.Box(c + new Vector3(0f, 1.5f, -1.72f), new Vector3(1.4f, 1.0f, 0.04f), M("windowLit"));
                 fm.Box(c + new Vector3(0f, 0.95f, -1.9f), new Vector3(1.6f, 0.08f, 0.4f), M("timber"));
                 for (float y = 3f; y < 9f; y += 1.5f) fm.Box(c + new Vector3(0f, y, -1.71f), new Vector3(3.42f, 0.08f, 0.03f), M("plaster"));
+                // art-deco fluting up each face, a cream cap band and a dark plinth
+                for (int k = -1; k <= 1; k++)
+                {
+                    fm.Box(c + new Vector3(k * 0.9f, 5.6f, -1.76f), new Vector3(0.22f, 6.4f, 0.12f), M("plaster"));
+                    fm.Box(c + new Vector3(sx * 1.76f, 5.6f, k * 0.9f), new Vector3(0.12f, 6.4f, 0.22f), M("plaster"));
+                }
+                fm.Box(c + Vector3.up * 9.05f, new Vector3(3.6f, 0.3f, 3.6f), M("plaster"));
+                fm.Box(c + Vector3.up * 0.35f, new Vector3(3.6f, 0.7f, 3.6f), M("granite"));
                 BulbLine(glow, c + new Vector3(-1.75f, 0.5f, -1.75f), c + new Vector3(-1.75f, 8.9f, -1.75f), 0.3f, "bulbWarm");
                 BulbLine(glow, c + new Vector3(1.75f, 0.5f, -1.75f), c + new Vector3(1.75f, 8.9f, -1.75f), 0.3f, "bulbWarm");
                 BulbLine(glow, c + new Vector3(-0.85f, 11.45f, -0.85f), c + new Vector3(0.85f, 11.45f, -0.85f), 0.25f, "ledMagenta");
@@ -75,7 +83,7 @@ namespace ZS.EditorTools.World
             // the arch board and its sunburst of LEDs
             var b = new Vector3(0f, 8.6f, 0f);
             fm.Box(b, new Vector3(14f, 2.8f, 0.4f), M("plyRed"));
-            fm.Box(b + new Vector3(0f, 0f, -0.25f), new Vector3(14.4f, 3.1f, 0.06f), M("gold"));
+            fm.Box(b + new Vector3(0f, 0f, 0.25f), new Vector3(14.4f, 3.1f, 0.06f), M("gold"));   // the frame sits behind the board
             fm.Box(b + new Vector3(0f, 2.4f, 0f), new Vector3(9f, 2.2f, 0.3f), M("plyCream"));
             FunText.Bulbs(glow, "HEULWEN", b + new Vector3(0f, 0.45f, -0.3f), Vector3.right, Vector3.up, 1.5f, M("bulbWarm"), M("bulbDead"), rng);
             FunText.Neon(glow, "PLEASURE BEACH", b + new Vector3(0f, -0.95f, -0.3f), Vector3.right, Vector3.up, 0.55f, M("neonCyan"));
@@ -91,11 +99,11 @@ namespace ZS.EditorTools.World
             for (int t = 0; t < 6; t++)
             {
                 var p = new Vector3(-5f + t * 2f, 0f, 0.5f);
-                fm.Box(p + Vector3.up * 0.5f, new Vector3(0.35f, 1f, 0.8f), M("chrome"));
+                fm.Box(p + Vector3.up * 0.5f, new Vector3(0.35f, 1f, 0.8f), M("steelPlate"));
                 for (int k = 0; k < 3; k++)
                 {
                     float a = k * 120f * Mathf.Deg2Rad;
-                    fm.Cyl(p + new Vector3(0.2f, 0.85f, 0f), p + new Vector3(0.2f + Mathf.Cos(a) * 0.55f, 0.85f + Mathf.Sin(a) * 0.3f, Mathf.Sin(a) * 0.4f), 0.025f, M("chrome"), 5);
+                    fm.Cyl(p + new Vector3(0.2f, 0.85f, 0f), p + new Vector3(0.2f + Mathf.Cos(a) * 0.55f, 0.85f + Mathf.Sin(a) * 0.3f, Mathf.Sin(a) * 0.4f), 0.025f, M("steelPlate"), 5);
                 }
                 Col(g, p + Vector3.up * 0.5f, new Vector3(0.35f, 1f, 0.8f));
             }
@@ -145,6 +153,102 @@ namespace ZS.EditorTools.World
             Col(t, new Vector3(0f, 3.35f, 0f), new Vector3(10.6f, 0.3f, 6.6f));
             Loot(t, new Vector3(-2.5f, 0.1f, 0.5f), "lt_house", 0.5f);
             Loot(t, new Vector3(2.5f, 0.1f, 0.5f), "lt_clinic", 0.35f);
+        }
+
+        // ================================================================ dressing between the rides
+        /// <summary>
+        /// The first photos showed the park as islands of rides on dark asphalt. Fairs are crowded with small
+        /// things: festoon poles along the avenue, lamp standards, benches and bins, a kiddie ride, a high striker,
+        /// more side stalls and food.
+        /// </summary>
+        void BuildParkDressing()
+        {
+            var d = Node(front, "ParkDressing", Vector3.zero);
+            // festoon poles both sides of the avenue, bulb strings along and zig-zagging across
+            Vector3? prevL = null, prevR = null;
+            for (float v = ParkS + 8f; v < ParkN - 4f; v += 15f)
+            {
+                var pl = new Vector3(-7.2f, 0f, v); var pr = new Vector3(7.2f, 0f, v);
+                foreach (var p in new[] { pl, pr })
+                {
+                    fm.Cyl(p, p + Vector3.up * 5.2f, 0.07f, M("paintCream"), 8, true, 0.05f);
+                    fm.Box(p + Vector3.up * 0.4f, new Vector3(0.3f, 0.8f, 0.3f), M("paintRed"));
+                    Col(d, p + Vector3.up * 2.6f, new Vector3(0.2f, 5.2f, 0.2f));
+                }
+                var tl = pl + Vector3.up * 5.1f; var tr = pr + Vector3.up * 5.1f;
+                Festoon(tl, tr, 0.7f, 0.45f);
+                if (prevL.HasValue) { Festoon(prevL.Value, tl, 0.9f, 0.5f); Festoon(prevR.Value, tr, 0.9f, 0.5f); Festoon(prevL.Value, tr, 1.1f, 0.55f); }
+                prevL = tl; prevR = tr;
+                glow.Bulb(tl + Vector3.up * 0.15f, 0.09f, M("ledMagenta"));
+                glow.Bulb(tr + Vector3.up * 0.15f, 0.09f, M("ledCyan"));
+            }
+            // lamp standards round the rides (2700 K globes, a few dead)
+            var lamps = new[] { (-40f, 70f), (-90f, 70f), (-100f, 120f), (-40f, 125f), (20f, 75f), (65f, 30f), (120f, 70f), (75f, 75f), (110f, 120f), (155f, 120f), (-125f, 30f), (-30f, 30f), (60f, 112f), (-140f, 80f), (140f, 45f), (30f, 160f) };
+            foreach (var (u, v) in lamps)
+            {
+                var p = new Vector3(u, 0f, v);
+                Lamp(fm, glow, p, R(0f, 90f), 4.2f, Chance(0.75f));
+                Col(d, p + Vector3.up * 2.1f, new Vector3(0.25f, 4.2f, 0.25f));
+            }
+            // benches facing the avenue, bins beside them
+            for (int k = 0; k < 6; k++)
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float v = 40f + k * 22f;
+                FunMat.Model("painted_wooden_bench", d, new Vector3(sx * 9.4f, 0f, v), sx < 0 ? 90f : -90f);
+                if (k % 2 == 0)
+                {
+                    Props.LitterBin(ctx.build, d, new Vector3(sx * 9.2f, 0f, v + 1.8f), Chance(0.3f));
+                    MeshCombiner.CombineExcluding(d.GetChild(d.childCount - 1), null);
+                }
+            }
+            fm.Emit(d, "Poles");                       // flush before any sub-node emits
+            glow.Emit(d, "FestoonsAndLamps", false);
+            // the teacups: a kiddie ride of spinning cups under a little striped canopy
+            var tc = Node(d, "Teacups", new Vector3(78f, 0f, 92f));
+            fm.Lathe(Vector3.zero, new[] { new Vector2(6.2f, 0f), new Vector2(6.2f, 0.4f), new Vector2(0f, 0.4f) }, M("plyCream"), 28);
+            string[] cupCols = { "paintPink", "paintTeal", "paintCream", "paintRed", "paintBlue", "paintYellow" };
+            for (int k = 0; k < 6; k++)
+            {
+                float a = k * Mathf.PI / 3f;
+                var c = new Vector3(Mathf.Cos(a) * 3.9f, 0.4f, Mathf.Sin(a) * 3.9f);
+                fm.Lathe(c, new[] { new Vector2(0.55f, 0f), new Vector2(0.95f, 0.25f), new Vector2(1.05f, 0.85f), new Vector2(0.95f, 0.85f), new Vector2(0.85f, 0.35f), new Vector2(0f, 0.3f) }, M(cupCols[k]), 14);
+                fm.Cyl(c + Vector3.up * 0.3f, c + Vector3.up * 0.75f, 0.06f, M("chrome"), 6);
+                fm.Cyl(c + Vector3.up * 0.75f, c + Vector3.up * 0.8f, 0.3f, M("chrome"), 10);
+                Col(tc, c + Vector3.up * 0.45f, new Vector3(1.9f, 0.9f, 1.9f));
+            }
+            for (int k = 0; k < 6; k++)
+            {
+                float a = (k + 0.5f) * Mathf.PI / 3f;
+                fm.Cyl(new Vector3(Mathf.Cos(a) * 6f, 0.4f, Mathf.Sin(a) * 6f), new Vector3(Mathf.Cos(a) * 6f, 3.4f, Mathf.Sin(a) * 6f), 0.08f, M("paintCream"), 6);
+            }
+            for (int s = 0; s < 12; s++)
+                fm.Lathe(Vector3.zero, new[] { new Vector2(6.6f, 3.4f), new Vector2(0f, 5.2f) }, M(s % 2 == 0 ? "canvasRed" : "canvasWhite"), 2, s * 30f, s * 30f + 30f);
+            for (int i = 0; i < 48; i++) { float a = i * Mathf.PI * 2f / 48f; glow.Bulb(new Vector3(Mathf.Cos(a) * 6.65f, 3.36f, Mathf.Sin(a) * 6.65f), 0.05f, M(i % 4 == 0 ? "ledCyan" : "bulbWarm")); }
+            Col(tc, new Vector3(0f, 0.2f, 0f), new Vector3(12.4f, 0.4f, 8.8f));
+            Col(tc, new Vector3(0f, 0.2f, 0f), new Vector3(8.8f, 0.4f, 12.4f));
+            fm.Emit(tc, "Teacups");
+            glow.Emit(tc, "TeacupLights", false);
+            // a high striker: hammer, puck track and the bell
+            var hsk = Node(d, "HighStriker", new Vector3(-26f, 0f, 58f), 90f);
+            fm.Box(new Vector3(0f, 0.15f, 0f), new Vector3(1.4f, 0.3f, 1.4f), M("plyRed"));
+            fm.Box(new Vector3(0f, 3.6f, -0.4f), new Vector3(0.5f, 7f, 0.12f), M("plyCream"));
+            fm.Cyl(new Vector3(0f, 0.3f, -0.3f), new Vector3(0f, 7f, -0.3f), 0.025f, M("steelPlate"), 5);
+            fm.Sphere(new Vector3(0f, 7.25f, -0.3f), new Vector3(0.25f, 0.18f, 0.25f), M("brass"), 10, 5);
+            for (int k = 0; k < 12; k++) glow.Box(new Vector3(0f, 1.0f + k * 0.5f, -0.33f), new Vector3(0.36f, 0.12f, 0.02f), M(k > 8 ? "ledMagenta" : "bulbWarm"));
+            fm.Beam(new Vector3(0.8f, 0.05f, 0.6f), new Vector3(0.2f, 0.05f, 1.6f), 0.05f, 0.05f, M("timber"));
+            fm.Box(new Vector3(0.15f, 0.12f, 1.7f), new Vector3(0.35f, 0.2f, 0.2f), M("rust"));
+            fm.Emit(hsk, "Striker");
+            glow.Emit(hsk, "StrikerLights", false);
+            Col(hsk, new Vector3(0f, 3.5f, -0.4f), new Vector3(0.6f, 7f, 0.3f));
+            // more side stalls and food on the empty ground
+            Stall(d, new Vector3(-128f, 0f, 42f), 90f, "HOOPLA", 3);
+            Stall(d, new Vector3(128f, 0f, 72f), -90f, "COCONUT SHY", 1);
+            Stall(d, new Vector3(-122f, 0f, 104f), 0f, "SHOOTING", 2);
+            Stall(d, new Vector3(-36f, 0f, 92f), -90f, "HOOK A DUCK", 0);
+            Kiosk(d, new Vector3(66f, 0f, 114f), 180f, "HOT DOGS");
+            Kiosk(d, new Vector3(-62f, 0f, 146f), 90f, "CANDY FLOSS");
+            Kiosk(d, new Vector3(110f, 0f, 22f), 0f, "ICE CREAM");
         }
 
         // ================================================================ amusement arcades
@@ -236,6 +340,8 @@ namespace ZS.EditorTools.World
                 glow.Box(c + Vector3.up * 2.35f, new Vector3(1.15f, 0.3f, 1.1f), M("neonCyan"));
                 Col(a, c + Vector3.up * 1.2f, new Vector3(1.15f, 2.4f, 1.1f));
             }
+            fm.Emit(a, "ArcadeShell");   // before the booth: Emit flushes everything gathered so far
+            glow.Emit(a, "ArcadeNeon", false);
             var cb = Node(a, "ChangeBooth", new Vector3(0f, 0f, d - 3.2f));
             fm.Box(new Vector3(0f, 0.55f, 0f), new Vector3(3.4f, 1.1f, 2.2f), M("paintCream"));
             fm.Box(new Vector3(0f, 1.7f, -1.05f), new Vector3(3.4f, 1.2f, 0.04f), M("glass"));
@@ -255,8 +361,8 @@ namespace ZS.EditorTools.World
             }
             fm.Emit(a, "Arcade");
             glow.Emit(a, "ArcadeLights", false);
-            AddLight(a, new Vector3(-8f, h - 1f, d * 0.5f), new Color(0.85f, 0.55f, 1f), 2.6f, 15f);
-            AddLight(a, new Vector3(9f, h - 1f, d * 0.5f), new Color(0.6f, 0.9f, 1f), 2.6f, 15f);
+            AddLight(a, new Vector3(-8f, h - 1f, d * 0.5f), new Color(0.9f, 0.55f, 1f), 4.5f, 17f);
+            AddLight(a, new Vector3(9f, h - 1f, d * 0.5f), new Color(0.6f, 0.9f, 1f), 4.5f, 17f);
             Loot(a, new Vector3(-hw + 6f, 1.15f, d - 1.2f), "lt_store", 0.6f);
             Loot(a, new Vector3(hw - 2f, 0.1f, d - 2f), "lt_house", 0.5f);
             Loot(a, new Vector3(4f, 0.1f, 9.5f), "lt_kitchen", 0.45f);
@@ -433,7 +539,14 @@ namespace ZS.EditorTools.World
             fm.Cyl(post + new Vector3(0.18f, 1.25f, 0.17f), post + new Vector3(0.18f, 1.25f, 0.22f), 0.05f, M("paintRed"), 8);
             fm.Cyl(new Vector3(5.25f, 5.5f, 0f), new Vector3(5.25f, 5.9f, 0f), 0.18f, M("paintBlack"), 8);
             fm.Lathe(new Vector3(-5.25f, 5.6f, 0.4f), new[] { new Vector2(0.1f, 0f), new Vector2(0.35f, 0.6f) }, M("paintBlack"), 10);
-            glow.Sphere(new Vector3(5.25f, 6.05f, 0f), new Vector3(0.16f, 0.18f, 0.16f), M("beacon"), 8, 5);
+            fm.Sphere(new Vector3(5.25f, 6.05f, 0f), new Vector3(0.155f, 0.175f, 0.155f), M("paintOrange"), 8, 5);
+            // the beacon's lit state is its own object: the event switches it on while it runs
+            var beacon = Node(g, "Beacon", Vector3.zero);
+            var bm = new FunMesh();
+            bm.Sphere(new Vector3(5.25f, 6.05f, 0f), new Vector3(0.17f, 0.19f, 0.17f), M("beacon"), 8, 5);
+            bm.Emit(beacon, "BeaconGlow", false, false);
+            AddLight(beacon, new Vector3(5.25f, 6.1f, 0.5f), new Color(1f, 0.5f, 0.15f), 3f, 14f);
+            beacon.gameObject.SetActive(false);
             // the signs: closed (bilingual), and a survivor's chalk board pointing at the stash
             fm.Box(new Vector3(-2.6f, 2.3f, 0.12f), new Vector3(2.4f, 1.2f, 0.04f), M("paintWhite"));
             FunText.Bulbs(glow, "AR GAU", new Vector3(-2.6f, 2.55f, 0.16f), Vector3.left, Vector3.up, 0.32f, M("emberRed"));
@@ -455,15 +568,34 @@ namespace ZS.EditorTools.World
             fm.Box(new Vector3(0f, 2.3f, 0f), new Vector3(10.2f, 4.6f, 0.08f), M("shutter"));
             fm.Box(new Vector3(0f, 0.06f, 0f), new Vector3(10.2f, 0.12f, 0.14f), M("steelPlate"));
             fm.Emit(shutter, "ShutterCurtain", true, false);
-            Col(shutter, new Vector3(0f, 2.3f, 0f), new Vector3(10.2f, 4.6f, 0.2f), 0f, "ShutterBlock");
+            // The NavMesh is baked through the gate (the shutter is left out of the bake) and a carving obstacle
+            // closes it until the event switches the obstacle off with the blocker's collider.
+            shutter.gameObject.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
+            var block = Col(g, new Vector3(0f, 2.3f, 0f), new Vector3(10.2f, 4.6f, 0.2f), 0f, "ShutterBlock");
+            var obstacle = block.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+            obstacle.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
+            obstacle.size = new Vector3(10.2f, 4.6f, 0.4f);
+            obstacle.carving = true;
+            block.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
             var sw = Node(g, "Switch", post + Vector3.up * 1.4f);
             var swc = sw.gameObject.AddComponent<BoxCollider>();
             swc.size = new Vector3(0.7f, 0.9f, 0.5f);
             sw.gameObject.layer = Layers.Interactable;
+            var ev = sw.gameObject.AddComponent<CrescendoEvent>();
+            ev.eventName = "Pier Gate Run";
+            ev.prompt = "Open the pier gate (it will be loud)";
+            ev.holdTime = 1.5f;
+            ev.root = g;
+            ev.openPart = "Shutter";
+            ev.openOffset = new Vector3(0f, 4.5f, 0f);
+            ev.openSeconds = 7f;
+            ev.blockerName = "ShutterBlock";
+            ev.beaconName = "Beacon";
+            ev.noiseRadius = 260f;
+            ev.noiseSeconds = 90f;
             // Heras panels so the gate can't be walked round on the prom side
             PropImporter.Place(g, "Fence_Heras", new Vector3(-7.4f, -DeckTop, 3.6f), 90f);
             PropImporter.Place(g, "Fence_Heras", new Vector3(7.6f, -DeckTop, 3.9f), 90f);
-            AddLight(g, new Vector3(5.25f, 6.1f, 0.5f), new Color(1f, 0.5f, 0.15f), 2f, 10f);
             // the run's goal: the stash in the pavilion's back room
             var pv = front.Find("HeulwenPier/PierPavilion");
             if (pv)
@@ -724,6 +856,14 @@ namespace ZS.EditorTools.World
             }
             // scorch under the burger van
             fm.Face(L(116f, 80f, 0.045f), Vector3.up, Vector3.right, 4f, 3f, M("scorch"));
+            // puddles: wet British weather, and the only thing on the ground that carries the lights
+            var puddleAreas = new[] { (ParkW + 4f, ParkE - 4f, ParkS + 4f, ParkN - 4f, 0.035f, 70), (PromW, PromE, 1f, 15f, PromTop + 0.002f, 40), (-120f, 120f, 180f, 242f, 0.035f, 30) };
+            foreach (var (u0, u1, v0, v1, top, count) in puddleAreas)
+                for (int k = 0; k < count; k++)
+                {
+                    float s = R(1.2f, 4.5f);
+                    fm.Face(new Vector3(R(u0, u1), top, R(v0, v1)), Vector3.up, Quaternion.Euler(0f, R(0f, 360f), 0f) * Vector3.right, s, s * R(0.4f, 0.8f), M("puddle"));
+                }
             fm.Emit(ob, "Blood", false);
             // lost pushchairs and dropped prizes
             for (int k = 0; k < 6; k++) Pushchair(fm, new Vector3(R(-120f, 120f), 0.04f, R(20f, 160f)), R(0f, 360f), Chance(0.5f));

@@ -59,6 +59,7 @@ namespace ZS.EditorTools.World
         Transform root, front;
         System.Random rng;
         int lightCount, shadowLights;
+        bool sandbox;   // built by RegionSandbox (no sea, no Generated materials, day lighting)
         readonly FunMesh fm = new FunMesh(), glow = new FunMesh();
         readonly List<Transform> rotors = new List<Transform>();
 
@@ -114,7 +115,9 @@ namespace ZS.EditorTools.World
             var l = go.AddComponent<Light>();
             l.type = spotAngle > 0f ? LightType.Spot : LightType.Point;
             if (spotAngle > 0f) { l.spotAngle = spotAngle; l.innerSpotAngle = spotAngle * 0.6f; go.transform.localRotation = Quaternion.LookRotation(aim.sqrMagnitude > 0f ? aim : Vector3.down); }
-            l.color = c; l.intensity = intensity; l.range = range;
+            // the photos showed every light as a faint smudge: URP point lights fall off with distance squared, so the
+            // authored values (2-6) were too weak at 5-10 m; scaled here once for all of them
+            l.color = c; l.intensity = intensity * 3.5f; l.range = range;
             l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
             l.renderMode = LightRenderMode.Auto;
             lightCount++;
@@ -153,6 +156,7 @@ namespace ZS.EditorTools.World
             rng = new System.Random(1918);
             FunMat.Reset();
             lightCount = 0; shadowLights = 0; rotors.Clear();
+            sandbox = GameObject.Find("SandboxTerrain") != null;
             root = ctx.root;
             var f0 = TileLocal(0f, 0f);
             front = new GameObject("Heulwen_Seafront").transform;
@@ -178,6 +182,7 @@ namespace ZS.EditorTools.World
             Step("ghost train", BuildGhostTrain);
             Step("arcades", BuildArcades);
             Step("stalls and kiosks", BuildStallsAndKiosks);
+            Step("park dressing", BuildParkDressing);
             Step("pier gate (crescendo)", BuildPierGate);
             Step("showmen's yard", BuildShowmensYard);
             Step("the outbreak (dressing)", BuildOutbreak);
@@ -270,8 +275,8 @@ namespace ZS.EditorTools.World
                 px[y * 256 + x] = new Color32((byte)((nn.x * 0.5f + 0.5f) * 255), (byte)((nn.y * 0.5f + 0.5f) * 255), (byte)((nn.z * 0.5f + 0.5f) * 255), 255);
             }
             n.SetPixels32(px); n.Apply(true);
-            mat.SetTexture("_BumpMap", n); mat.EnableKeyword("_NORMALMAP"); mat.SetFloat("_BumpScale", 0.6f);
-            mat.SetTextureScale("_BaseMap", new Vector2(1f / 9f, 1f / 9f));
+            mat.SetTexture("_BumpMap", n); mat.EnableKeyword("_NORMALMAP"); mat.SetFloat("_BumpScale", 0.3f);
+            mat.SetTextureScale("_BaseMap", new Vector2(1f / 23f, 1f / 23f));   // 9 m read as a chequer of waves
             m.Face(Vector3.zero, Vector3.up, Vector3.right, 1500f, 1500f, mat);
             var sea = m.Emit(go.transform, "Sea", false);
             sea.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
@@ -291,13 +296,46 @@ namespace ZS.EditorTools.World
             RenderSettings.ambientEquatorColor = new Color(0.29f, 0.251f, 0.345f);   // #4A4058
             RenderSettings.ambientGroundColor = new Color(0.102f, 0.102f, 0.133f);   // #1A1A22
             RenderSettings.fogColor = new Color(0.361f, 0.416f, 0.525f);            // #5C6A86 sea fret
-            RenderSettings.fogDensity = 0.0072f;
-            var sky = new Material(Shader.Find("Skybox/Procedural")) { name = "FF_SandboxDuskSky" };
-            sky.SetFloat("_SunSize", 0.02f);
-            sky.SetFloat("_AtmosphereThickness", 1.9f);
-            sky.SetColor("_SkyTint", new Color(0.36f, 0.4f, 0.62f));
-            sky.SetColor("_GroundColor", new Color(0.2f, 0.21f, 0.26f));
-            sky.SetFloat("_Exposure", 0.75f);
+            // the bible's 0.0072 assumes a height-fog pass keeps the rides clear above the mist; without it the
+            // preview uses a thinner base layer
+            RenderSettings.fogDensity = 0.0045f;
+            // blue-hour sky painted here: indigo zenith, mauve band, an orange glow low in the west, cool east
+            const int SW = 1024, SH = 512;
+            var skyTex = new Texture2D(SW, SH, TextureFormat.RGBA32, false, false) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, name = "FF_SandboxDuskSky" };
+            var spx = new Color32[SW * SH];
+            // below the horizon and the cool horizon match the fog, so the fogged sea meets the sky without a band
+            Color zenith = new Color(0.1f, 0.12f, 0.24f), mid = new Color(0.25f, 0.21f, 0.4f), warm = new Color(0.93f, 0.52f, 0.27f), cool = new Color(0.4f, 0.42f, 0.56f), below = RenderSettings.fogColor;
+            for (int y = 0; y < SH; y++)
+            {
+                float elev = Mathf.Asin(Mathf.Cos((1f - y / (float)(SH - 1)) * Mathf.PI)) * Mathf.Rad2Deg;
+                for (int x = 0; x < SW; x++)
+                {
+                    float theta = (0.5f - x / (float)SW) * Mathf.PI * 2f;
+                    float west = Mathf.Max(0f, -Mathf.Cos(theta));
+                    Color horizon = Color.Lerp(cool, warm, west * west);
+                    Color col;
+                    if (elev < 0f) col = Color.Lerp(Color.Lerp(horizon, below, 0.5f), below, Mathf.Clamp01(-elev / 3f));
+                    else if (elev < 14f) col = Color.Lerp(horizon, mid, Mathf.Pow(elev / 14f, 0.7f));
+                    else col = Color.Lerp(mid, zenith, Mathf.Pow((elev - 14f) / 76f, 0.6f));
+                    if (elev > 2f && elev < 30f)
+                    {
+                        // noise sampled round a circle so the panorama has no seam where it wraps
+                        float cx = Mathf.Cos(theta), cz = Mathf.Sin(theta);
+                        float cloud = Mathf.PerlinNoise(cx * 9f + 20f, y * 0.09f + cz * 9f) * Mathf.PerlinNoise(cz * 3f + 7f, y * 0.03f + cx * 3f);
+                        float band = Mathf.Clamp01(1f - Mathf.Abs(elev - 12f) / 18f);
+                        col = Color.Lerp(col, Color.Lerp(new Color(0.18f, 0.15f, 0.27f), new Color(0.6f, 0.32f, 0.3f), west), Mathf.Clamp01((cloud - 0.22f) * 3f) * band * 0.8f);
+                    }
+                    spx[y * SW + x] = col;
+                }
+            }
+            skyTex.SetPixels32(spx);
+            skyTex.Apply(false);
+            var sky = new Material(Shader.Find("Skybox/Panoramic")) { name = "FF_SandboxDuskSky" };
+            sky.SetTexture("_MainTex", skyTex);
+            sky.SetFloat("_Mapping", 1f);
+            sky.SetFloat("_ImageType", 0f);
+            sky.SetFloat("_Exposure", 1f);
+            sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f));
             RenderSettings.skybox = sky;
             DynamicGI.UpdateEnvironment();
         }
@@ -314,16 +352,17 @@ namespace ZS.EditorTools.World
             Vector3 A(float u, float v, float y) { var t = TileLocal(u, v); return new Vector3(c.origin.x + t.x, c.origin.y + y, c.origin.z + t.y); }
             // Screenshots.Shot does not create its folder (only CaptureAll does); the sandbox's first shot threw without it
             System.IO.Directory.CreateDirectory(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../Logs/Shots")));
-            yield return ("01_aerial_from_sea", A(-150f, -190f, 78f), A(-20f, 85f, 6f));
-            yield return ("02_aerial_over_park", A(170f, 260f, 92f), A(-40f, 40f, 0f));
+            yield return ("01_aerial_from_sea", A(-95f, -95f, 52f), A(-10f, 80f, 4f));
+            yield return ("02_aerial_over_park", A(120f, 205f, 62f), A(-20f, 70f, 0f));
             yield return ("03_dusk_promenade", P(150f, 6f, 1.7f), P(-60f, 30f, 9f));
             yield return ("04_main_gate", P(6f, 2f, 1.7f), P(-20f, 70f, 13f));
             yield return ("05_under_the_wheel", P(-28f, 70f, 1.7f), P(-70f, 98f, 19f));
             yield return ("06_carousel_waltzer", P(68f, 26f, 1.7f), P(40f, 52f, 3.5f));
-            yield return ("07_arcade_interior", P(194f, 40f, 1.7f), P(194f, 24f, 1.6f));
+            yield return ("07_arcade_interior", P(209f, 27.5f, 1.7f), P(181f, 27f, 1.2f));
             yield return ("08_pier_deck", A(1.5f, -40f, 1.85f), A(0f, -270f, 4f));
             yield return ("09_beach_seawall", P(-150f, -32f, 1.7f), P(-70f, 60f, 14f));
-            yield return ("10_coaster_ghost_train", P(-40f, 150f, 1.7f), P(80f, 140f, 9f));
+            yield return ("10_coaster", P(12f, 108f, 1.7f), P(80f, 140f, 9f));
+            yield return ("15_ghost_train", P(-78f, 128f, 1.7f), P(-104f, 145f, 5f));
             yield return ("11_car_park_cordon", P(10f, 255f, 1.7f), P(0f, 160f, 8f));
             yield return ("12_safehouse", P(-246f, 4f, 1.7f), P(-262f, 16f, 2.2f));
             yield return ("13_pier_gate_crescendo", P(9f, 6f, 1.7f), A(0f, -12f, 2.5f));

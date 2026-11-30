@@ -386,6 +386,8 @@ namespace ZS.EditorTools.World
         { var s = T(tex, tile, smooth, normal, metalMap); s.hasCol = true; s.col = col; return s; }
         static Spec Plain(Color col, float smooth, float metal = 0f) => new Spec { hasCol = true, col = col, smooth = smooth, metal = metal, tile = 1f, normal = 1f };
         static Spec Glow(Color col, float k) => new Spec { hasCol = true, col = col * 0.6f, smooth = 0.7f, emis = col, emisK = k, tile = 1f, normal = 1f };
+        /// <summary>Large glowing panels (screens, lit windows): a dark albedo so the light, not the paint, reads.</summary>
+        static Spec Screen(Color col, float k) => new Spec { hasCol = true, col = col * 0.2f, smooth = 0.9f, emis = col, emisK = k, tile = 1f, normal = 1f };
 
         static void Define()
         {
@@ -398,28 +400,31 @@ namespace ZS.EditorTools.World
             specs["asphalt"] = TC("worn_asphalt", new Color(0.24f, 0.24f, 0.25f), 4f, 2.0f);
             specs["concrete"] = TC("rough_concrete", new Color(0.54f, 0.53f, 0.5f), 3f, 1.4f);
             specs["seawall"] = TC("rough_concrete", new Color(0.42f, 0.41f, 0.39f), 2.5f, 1.6f, 1.4f);
-            specs["deck"] = TC("wood_floor_deck", new Color(0.38f, 0.31f, 0.24f), 2.5f, 1.7f);
+            specs["deck"] = TC("wood_floor_deck", new Color(0.38f, 0.31f, 0.24f), 2.5f, 1.15f);   // 1.7 mirrored the sky white
             specs["planks"] = TC("weathered_brown_planks", new Color(0.4f, 0.32f, 0.24f), 2.5f, 1.3f);
             specs["timber"] = TC("weathered_brown_planks", new Color(0.48f, 0.4f, 0.31f), 2f, 0.85f);
             specs["groyne"] = TC("weathered_brown_planks", new Color(0.26f, 0.21f, 0.16f), 2f, 1.2f, 1.4f);
             specs["floor"] = TC("concrete_floor_worn_001", new Color(0.46f, 0.45f, 0.43f), 3f, 1.1f);
             specs["granite"] = TC("granite_tile", new Color(0.5f, 0.5f, 0.5f), 2f, 1f);
-            specs["rock"] = TC("coast_land_rocks_01", new Color(0.36f, 0.35f, 0.33f), 2.2f, 0.9f, 1.5f);
+            specs["rock"] = TC("coast_land_rocks_01", new Color(0.26f, 0.25f, 0.24f), 2.2f, 1.1f, 1.5f);
             // paint on steel: one neutral plate texture carries every colour
             // art bible "Last Light on the Prom": the rides' red and cream (#C8243A / #EDE6DA, white paint capped at 220)
             // are the only saturated paints; everything else is drained seaside pastel
             Color red = new Color(0.784f, 0.141f, 0.227f), cream = new Color(0.86f, 0.83f, 0.78f);
-            specs["paintRed"] = TC("metal_plate", red, 2f, 1.1f);
-            specs["paintCream"] = TC("metal_plate", cream, 2f, 1.0f);
-            specs["paintWhite"] = TC("metal_plate", new Color(0.8f, 0.8f, 0.77f), 2f, 1.0f);
-            specs["paintYellow"] = TC("metal_plate", new Color(0.62f, 0.5f, 0.24f), 2f, 1.0f);
-            specs["paintBlue"] = TC("metal_plate", new Color(0.18f, 0.22f, 0.32f), 2f, 1.0f);
-            specs["paintTeal"] = TC("metal_plate", new Color(0.22f, 0.36f, 0.37f), 2f, 1.0f);
-            specs["paintGreen"] = TC("metal_plate", new Color(0.22f, 0.29f, 0.23f), 2f, 1.0f);
-            specs["paintPurple"] = TC("metal_plate", new Color(0.3f, 0.22f, 0.32f), 2f, 1.0f);
-            specs["paintPink"] = TC("metal_plate", new Color(0.62f, 0.24f, 0.42f), 2f, 1.1f);
-            specs["paintBlack"] = TC("metal_plate", new Color(0.17f, 0.17f, 0.18f), 2f, 1.0f);
-            specs["paintOrange"] = TC("metal_plate", new Color(0.56f, 0.34f, 0.18f), 2f, 1.0f);
+            // painted steel carries the rusty-paint texture (chipped paint, rust in the seams); the first photos had
+            // it on metal_plate, which is diamond chequer plate and printed a tread pattern on every ride
+            const string P = "rusty_painted_metal";
+            specs["paintRed"] = TC(P, red, 2.5f, 1.3f, 0.7f);
+            specs["paintCream"] = TC(P, cream, 2.5f, 1.2f, 0.7f);
+            specs["paintWhite"] = TC(P, new Color(0.8f, 0.8f, 0.77f), 2.5f, 1.2f, 0.7f);
+            specs["paintYellow"] = TC(P, new Color(0.62f, 0.5f, 0.24f), 2.5f, 1.2f, 0.7f);
+            specs["paintBlue"] = TC(P, new Color(0.18f, 0.22f, 0.32f), 2.5f, 1.2f, 0.7f);
+            specs["paintTeal"] = TC(P, new Color(0.22f, 0.36f, 0.37f), 2.5f, 1.2f, 0.7f);
+            specs["paintGreen"] = TC(P, new Color(0.22f, 0.29f, 0.23f), 2.5f, 1.2f, 0.7f);
+            specs["paintPurple"] = TC(P, new Color(0.3f, 0.22f, 0.32f), 2.5f, 1.2f, 0.7f);
+            specs["paintPink"] = TC(P, new Color(0.62f, 0.24f, 0.42f), 2.5f, 1.3f, 0.7f);
+            specs["paintBlack"] = TC(P, new Color(0.17f, 0.17f, 0.18f), 2.5f, 1.2f, 0.7f);
+            specs["paintOrange"] = TC(P, new Color(0.56f, 0.34f, 0.18f), 2.5f, 1.2f, 0.7f);
             specs["rideSteel"] = TC("rusty_painted_metal", new Color(0.74f, 0.72f, 0.68f), 2f, 0.9f);
             specs["seaIron"] = TC("green_metal_rust", new Color(0.16f, 0.33f, 0.3f), 1.5f, 0.9f);
             specs["rust"] = T("rusty_metal_02", 1.5f, 1f, 1f, true);
@@ -439,7 +444,7 @@ namespace ZS.EditorTools.World
             specs["corrugated"] = TC("corrugated_iron", new Color(0.42f, 0.42f, 0.42f), 2f, 1.2f, 1f, true);
             specs["corrugatedPaint"] = TC("corrugated_iron", new Color(0.3f, 0.35f, 0.38f), 2f, 1.2f);
             specs["shutter"] = TC("painted_metal_shutter", new Color(0.5f, 0.5f, 0.48f), 2.5f, 1.1f);
-            specs["carpet"] = TC("dirty_carpet", new Color(0.28f, 0.16f, 0.24f), 2f, 0.5f);
+            specs["carpet"] = TC("dirty_carpet", new Color(0.28f, 0.16f, 0.24f), 1.1f, 0.5f);
             specs["ply"] = TC("plywood", new Color(0.6f, 0.5f, 0.38f), 2.4f, 1.0f);
             specs["plyBlack"] = TC("plywood", new Color(0.17f, 0.16f, 0.18f), 2.4f, 1.0f);
             specs["plyPurple"] = TC("plywood", new Color(0.27f, 0.2f, 0.3f), 2.4f, 1.0f);
@@ -483,25 +488,28 @@ namespace ZS.EditorTools.World
             // light (art bible): bulb chains 2700 K at +2 EV, LED chases magenta #FF2E88 and cyan #22D3EE at +3..+4 EV,
             // light boxes +1.5..+2 EV, the prom's sodium at 2000 K. Only emission above 1.0 blooms.
             Color k2700 = new Color(1f, 0.655f, 0.341f), magenta = new Color(1f, 0.18f, 0.533f), cyan = new Color(0.133f, 0.827f, 0.933f);
-            specs["bulbWarm"] = Glow(k2700, 4.5f);
-            specs["bulbWhite"] = Glow(new Color(1f, 0.72f, 0.48f), 4f);
+            // first photos: at 11-12x the LED and neon hues clipped to white under the tonemapper; at ~5x they keep
+            // their colour and still bloom
+            specs["bulbWarm"] = Glow(k2700, 4f);
+            specs["bulbWhite"] = Glow(new Color(1f, 0.72f, 0.48f), 3.6f);
             specs["bulbRed"] = Glow(new Color(1f, 0.3f, 0.25f), 4f);
-            specs["bulbAmber"] = Glow(new Color(1f, 0.55f, 0.2f), 4.5f);
+            specs["bulbAmber"] = Glow(new Color(1f, 0.55f, 0.2f), 4f);
             specs["bulbDead"] = Plain(new Color(0.3f, 0.28f, 0.25f), 0.85f);
-            specs["ledMagenta"] = Glow(magenta, 11f);
-            specs["ledCyan"] = Glow(cyan, 11f);
-            specs["neonPink"] = Glow(magenta, 12f);
-            specs["neonCyan"] = Glow(cyan, 12f);
-            specs["screenBlue"] = Glow(new Color(0.45f, 0.6f, 1f), 3f);
-            specs["screenOrange"] = Glow(new Color(1f, 0.6f, 0.3f), 3f);
-            specs["screenPurple"] = Glow(new Color(0.85f, 0.4f, 1f), 3f);
-            specs["lampGlobe"] = Glow(new Color(1f, 0.537f, 0.055f), 4.5f);
+            specs["ledMagenta"] = Glow(magenta, 2.8f);   // 5x still read pinkish white on the wheel's spokes
+            specs["ledCyan"] = Glow(cyan, 2.8f);
+            specs["neonPink"] = Glow(magenta, 3.6f);
+            specs["neonCyan"] = Glow(cyan, 3.6f);
+            specs["screenBlue"] = Screen(new Color(0.35f, 0.5f, 1f), 1.4f);
+            specs["screenOrange"] = Screen(new Color(1f, 0.45f, 0.15f), 1.4f);
+            specs["screenPurple"] = Screen(new Color(0.8f, 0.3f, 1f), 1.4f);
+            specs["lampGlobe"] = Glow(new Color(1f, 0.537f, 0.055f), 2.6f);   // 4.5 read as a pale disc, not sodium
+            specs["puddle"] = new Spec { hasCol = true, col = new Color(0.17f, 0.18f, 0.2f), smooth = 0.97f, tile = 1f, normal = 1f, clip = true };
             specs["lampDead"] = Plain(new Color(0.55f, 0.52f, 0.46f), 0.9f);
             specs["led4000"] = Glow(new Color(1f, 0.808f, 0.651f), 5f);
             specs["work5000"] = Glow(new Color(1f, 0.894f, 0.808f), 6f);
             specs["beacon"] = Glow(new Color(1f, 0.5f, 0.1f), 8f);
-            specs["windowLit"] = Glow(k2700, 1.6f);
-            specs["panelLight"] = Glow(new Color(0.9f, 0.93f, 1f), 3f);
+            specs["windowLit"] = Screen(k2700, 0.7f);
+            specs["panelLight"] = Glow(new Color(0.9f, 0.93f, 1f), 4f);
             specs["emberRed"] = Glow(new Color(1f, 0.1f, 0.06f), 3f);
         }
 

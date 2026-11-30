@@ -80,7 +80,7 @@ namespace ZS.EditorTools.World
                 m.Cyl(top + arm * 0.5f, top + arm * 0.5f + Vector3.down * 0.35f, 0.025f, iron, 5, false);
                 var lantern = top + arm + Vector3.down * 0.15f;
                 m.Cyl(lantern + Vector3.up * 0.12f, lantern + Vector3.up * 0.3f, 0.16f, iron, 8, true, 0.02f);
-                (lit ? g : m).Sphere(lantern - Vector3.up * 0.06f, new Vector3(0.15f, 0.2f, 0.15f), globe, 8, 5);
+                (lit ? g : m).Sphere(lantern - Vector3.up * 0.06f, new Vector3(0.15f, 0.2f, 0.15f), globe, 12, 8);
             }
             m.Sphere(p + Vector3.up * (h + 0.08f), Vector3.one * 0.09f, iron, 6, 4);
         }
@@ -682,6 +682,8 @@ namespace ZS.EditorTools.World
             BulbLine(glow, new Vector3(-W2, H + 1.25f, D2 + 0.32f), new Vector3(W2, H + 1.25f, D2 + 0.32f), 0.4f, "bulbAmber");
             BulbLine(glow, new Vector3(-6f, H + 2.95f, D2 + 0.37f), new Vector3(6f, H + 2.95f, D2 + 0.37f), 0.3f, "bulbRed");
             FunText.Bulbs(glow, "PIER PAVILION", new Vector3(0f, H + 1.75f, D2 + 0.4f), Vector3.left, Vector3.up, 1.0f, M("bulbWarm"), M("bulbDead"), rng);
+            fm.Emit(pv, "PavilionShell");   // before the bar: Emit flushes everything gathered so far
+            glow.Emit(pv, "PavilionBulbs", false);
             // inside: tea room, bar, stage
             fm.Box(new Vector3(0f, 0.25f, -6.2f), new Vector3(12f, 0.5f, 3.2f), M("deck"));
             Col(pv, new Vector3(0f, 0.25f, -6.2f), new Vector3(12f, 0.5f, 3.2f));
@@ -741,6 +743,7 @@ namespace ZS.EditorTools.World
             fm.Box(new Vector3(-3.4f, 2.45f, -hd - 0.2f), new Vector3(0.7f, 0.7f, 0.05f), M("paintWhite"));
             fm.Box(new Vector3(-3.4f, 2.45f, -hd - 0.24f), new Vector3(0.5f, 0.14f, 0.02f), M("paintGreen"));
             fm.Box(new Vector3(-3.4f, 2.45f, -hd - 0.24f), new Vector3(0.14f, 0.5f, 0.02f), M("paintGreen"));
+            fm.Emit(st, "StationWalls");   // before the door: Emit flushes everything gathered so far
             // the door, left ajar; planks nailed over the big window; sandbags at the step
             var door = Node(st, "Door", new Vector3(-hw + 3.1f - 0.55f, 0f, -hd), -70f);
             fm.Box(new Vector3(0.55f, 1.05f, 0f), new Vector3(1.08f, 2.1f, 0.05f), M("paintBlue"));
@@ -874,6 +877,16 @@ namespace ZS.EditorTools.World
             var prefab = CarPrefab(kind);
             if (!prefab) return null;
             var inst = PrefabBaker.Place(prefab, parent, W(u, v, 0.06f), FrameYaw + yaw);
+            // the car prefabs' materials live in Generated/, which a section worktree may not have: in the sandbox
+            // only, missing slots get a stand-in so the review photos aren't full of magenta (the world build has them)
+            if (sandbox)
+                foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    bool fix = false;
+                    for (int i = 0; i < mats.Length; i++) if (!mats[i]) { mats[i] = M(r.name.Contains("Glass") || r.name.Contains("Window") ? "glass" : Pick(new[] { "paintBlue", "paintRed", "paintCream", "paintBlack", "paintTeal" })); fix = true; }
+                    if (fix) r.sharedMaterials = mats;
+                }
             var veh = inst.GetComponent<Vehicle>();
             if (veh)
             {
@@ -922,6 +935,8 @@ namespace ZS.EditorTools.World
                 (Chance(0.6f) ? glow : fm).Box(p + new Vector3(1.15f, 7.96f, 0f), new Vector3(0.6f, 0.03f, 0.24f), M(Chance(0.6f) ? "led4000" : "lampDead"));
                 Col(cp, p + Vector3.up * 4f, new Vector3(0.22f, 8f, 0.22f));
             }
+            fm.Emit(cp, "LightingColumns");   // before the pay machine: Emit flushes everything gathered so far
+            glow.Emit(cp, "CarParkLights", false);
             // pay and display, a broken entrance barrier
             var pay = Node(cp, "PayAndDisplay", new Vector3(8f, 0f, 244f), 180f);
             fm.Box(new Vector3(0f, 0.8f, 0f), new Vector3(0.6f, 1.6f, 0.4f), M("paintBlue"));
