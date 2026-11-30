@@ -263,7 +263,7 @@ namespace ZS
             {
                 float a = (bearing + Random.Range(-20f, 20f) * attempt) * Mathf.Deg2Rad;
                 Vector3 c = player + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * Random.Range(rushDistance.x, rushDistance.y);
-                var terr = Terrain.activeTerrain;
+                var terr = WorldGround.TerrainAt(c);   // the open world has nine terrain tiles
                 if (terr) c.y = terr.SampleHeight(c) + terr.transform.position.y;
                 if (!NavMesh.SamplePosition(c, out var hit, 5f, NavMesh.AllAreas)) continue;
                 var path = new NavMeshPath();
@@ -320,7 +320,7 @@ namespace ZS
             {
                 Vector2 dir = Random.insideUnitCircle.normalized;
                 Vector3 c = player + new Vector3(dir.x, 0, dir.y) * Random.Range(hordeDistance.x, hordeDistance.y);
-                var terr = Terrain.activeTerrain;
+                var terr = WorldGround.TerrainAt(c);   // the open world has nine terrain tiles
                 if (terr) c.y = terr.SampleHeight(c) + terr.transform.position.y;
                 if (!NavMesh.SamplePosition(c, out var hit, 4f, NavMesh.AllAreas)) continue;
                 var path = new NavMeshPath();

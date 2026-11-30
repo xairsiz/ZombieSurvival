@@ -79,14 +79,15 @@ namespace ZS.EditorTools
             }
             var wb = GameObject.Find("Workbench");
             if (wb) Shot("16_workbench", wb.transform.position + wb.transform.forward * 2.6f + Vector3.up * 1.7f, wb.transform.position + Vector3.up * 0.9f, 60);
+            // the open world round the town: overview, tile transitions, roads into the sections, river and sea (W*.png)
+            World.WorldBuilder.Photos();
             Gallery();
         }
 
         static Vector3 G(float x, float z)
         {
-            var t = Terrain.activeTerrain;
-            float y = t ? t.SampleHeight(new Vector3(x, 0, z)) + t.transform.position.y : 0f;
-            return new Vector3(x, y, z);
+            // nine terrain tiles in the open world: sample the one under the point
+            return new Vector3(x, World.WorldBuilder.GroundY(x, z), z);
         }
 
         static Transform FindStartsWith(string prefix)
@@ -125,7 +126,7 @@ namespace ZS.EditorTools
             go.transform.LookAt(target);
             cam.fieldOfView = fov;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 450f;
+            cam.farClipPlane = pos.y > 200f ? 9000f : 1500f;   // the world photos look across 3 km (aerials further)
             var data = go.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;

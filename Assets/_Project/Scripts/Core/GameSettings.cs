@@ -88,15 +88,15 @@ namespace ZS
                     pc.baseFov = Fov;
                     if (pc.cam)
                     {
-                        pc.cam.farClipPlane = 175f * ViewScale;
+                        pc.cam.farClipPlane = WorldGround.FarClip(ViewScale);
                         var data = pc.cam.GetComponent<UniversalAdditionalCameraData>();
                         if (data) data.renderShadows = Shadows;
                     }
                 }
             }
-            var t = Terrain.activeTerrain;
-            if (t)
+            foreach (var t in Terrain.activeTerrains)   // the open world has nine terrain tiles
             {
+                if (!t) continue;
                 t.drawTreesAndFoliage = Grass > 0;
                 t.detailObjectDensity = Grass == 1 ? 0.4f : Grass == 2 ? 0.75f : 1f;
                 t.detailObjectDistance = Grass == 1 ? 40f : Grass == 2 ? 55f : 75f;

@@ -139,7 +139,13 @@ namespace ZS.EditorTools
             SetupLighting();
             // the town is built with single-step bevels (see MeshFactory.DefaultBevelSteps); it was the GPU's main cost
             MeshFactory.DefaultBevelSteps = 1;
-            try { MorristonBuilder.Build(ctx, world); }
+            MorristonBuilder.InWorld = World.WorldBuilder.Enabled;
+            try
+            {
+                MorristonBuilder.Build(ctx, world);
+                // the remaster's 3 x 3 km open world round the town, and its sections (World/WorldBuilder.cs)
+                World.WorldBuilder.Build(ctx, world);
+            }
             finally { MeshFactory.DefaultBevelSteps = 2; }
             Debug.Log($"[Builder] Map laid out: {ctx.containers.Count} searchable containers (in prefabs), {ctx.lootPoints.Count} loot spawn points");
 
@@ -341,7 +347,8 @@ namespace ZS.EditorTools
             gm.player = player;
             gm.firstSpawn = MorristonBuilder.FirstSpawn;
             gm.spawnPoints = MorristonBuilder.SpawnPoints.ToArray();
-            gm.regions = MorristonBuilder.Regions.ToArray();
+            // every named area in the scene: Morriston's, the countryside's and the sections'
+            gm.regions = Object.FindObjectsByType<RegionZone>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).OrderBy(r => r.name).ToArray();
             go.AddComponent<HUD>();
         }
 
@@ -397,7 +404,8 @@ namespace ZS.EditorTools
             }
             EditorUtility.SetDirty(surf);
             var tri = NavMesh.CalculateTriangulation();
-            Debug.Log($"[Builder] NavMesh baked in {(DateTime.Now - t0).TotalSeconds:0.0}s, {tri.indices.Length / 3} triangles, agent radius {NavMesh.GetSettingsByID(0).agentRadius}");
+            var b = data ? data.sourceBounds : default;
+            Debug.Log($"[Builder] NavMesh baked in {(DateTime.Now - t0).TotalSeconds:0.0}s, {tri.indices.Length / 3} triangles over {b.size.x:0} x {b.size.z:0} m, agent radius {NavMesh.GetSettingsByID(0).agentRadius}");
         }
     }
 
