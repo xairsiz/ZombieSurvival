@@ -182,12 +182,13 @@ namespace ZS.EditorTools.World
                 if (pit < 80f)
                 {
                     float rise = Mathf.Max(0f, pit);
-                    float benches = Mathf.Floor(rise / 9f) * 7f + Mathf.Min(rise % 9f, 2.2f) * 3.2f;   // 7 m faces with ledges
+                    float benches = Mathf.Floor(rise / 9f) * 7f + Mathf.Min(rise % 9f, 2.8f) * 2.5f;   // 7 m faces with ledges
                     h = Mathf.Min(h, QuarryFloor + benches);
                     // the haul road: a ramp out of the pit's south-west corner
                     Vector2 a = Quarry + new Vector2(-80f, -70f), b = Quarry + new Vector2(-200f, -170f);
+                    // the cutting's sides run out at about 35 degrees (a 14 m cap left sheer, stretched walls)
                     float d = OsmData.SegDist(p, a, b, out float tt);
-                    if (d < 14f) h = Mathf.Min(h, Mathf.Lerp(QuarryFloor + 0.5f, QuarryFloor + 9f, tt) + Mathf.Max(0f, d - 6f) * 0.6f);
+                    if (d < 80f) h = Mathf.Min(h, Mathf.Lerp(QuarryFloor + 0.5f, QuarryFloor + 9f, tt) + Mathf.Max(0f, d - 6f) * 0.7f);
                 }
             }
             // the farmyard is level
@@ -482,6 +483,8 @@ namespace ZS.EditorTools.World
                 }
                 t.data.SetAlphamaps(0, 0, t.splat);
                 EditorUtility.SetDirty(t.data);
+                // the control textures are sub-assets: mark them too, or the saved scene can come back all grass
+                foreach (var tex in t.data.alphamapTextures) EditorUtility.SetDirty(tex);
             }
         }
 

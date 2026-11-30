@@ -221,11 +221,11 @@ namespace ZS.EditorTools.World
                 bool pad = t.kind == TileKind.Section && WorldTerrain.PadDistance(t, x, z) <= 0f;
                 if (pad)
                 {
-                    // a neutral ground for the section to build on: grass, worn patches of mud
+                    // the section's ground to build on: the same paint as its margin, so no outline of the pad shows
                     w[(int)L.Grass] = 1f;
-                    w[(int)L.Mud] = Mathf.Clamp01((n1 - 0.6f) * 3f);
-                    if (t.sectionId == "bog") { w[(int)L.Moor] = 0.8f; w[(int)L.Mud] += 0.4f * n2; }
-                    if (t.sectionId == "funfair" || t.sectionId == "city") w[(int)L.Gravel] = Mathf.Clamp01((n3 - 0.55f) * 2f);
+                    w[(int)L.Meadow] = Mathf.Clamp01((n3 - 0.4f) * 2f);
+                    w[(int)L.Mud] = Mathf.Clamp01((n1 - 0.66f) * 3f) * 0.6f;
+                    if (t.sectionId == "bog") w[(int)L.Moor] = 0.7f;
                 }
                 else switch (t.kind)
                 {
@@ -269,7 +269,8 @@ namespace ZS.EditorTools.World
                     case TileKind.Docks:
                     {
                         bool apron = x > WorldTerrain.QuayX0 - 40f && z < -890f && z > WorldTerrain.QuayZ - 2f;
-                        if (apron) { w[(int)L.Pavement] = 1f; w[(int)L.Gravel] = Mathf.Clamp01((n1 - 0.5f) * 2.5f); w[(int)L.Mud] = Mathf.Clamp01((n2 - 0.72f) * 3f); }
+                        // worn hard standing: gravel and oily mud, slabs only in patches (all-slab read as a wooden deck)
+                        if (apron) { w[(int)L.Gravel] = 1f; w[(int)L.Pavement] = Mathf.Clamp01((n3 - 0.55f) * 2.5f) * 0.8f; w[(int)L.Mud] = Mathf.Clamp01((n1 - 0.55f) * 2.5f) * 0.7f + Mathf.Clamp01((n2 - 0.75f) * 3f); }
                         else { w[(int)L.Grass] = 0.8f; w[(int)L.Gravel] = Mathf.Clamp01((n1 - 0.45f) * 2f) * 0.8f; w[(int)L.Moor] = Mathf.Clamp01((n3 - 0.5f) * 2f); }
                         break;
                     }
@@ -283,7 +284,7 @@ namespace ZS.EditorTools.World
                         break;
                     }
                 }
-                if (!pad)
+                // pads too: a section's valley sides get rock, its beach gets sand
                 {
                     // steep ground shows rock; the quarry is all rock and gravel
                     float rock = WorldTerrain.S01((slope - 27f) / 12f);
@@ -480,11 +481,12 @@ namespace ZS.EditorTools.World
             int west = plantedCount;
             // the north-west: a spruce plantation in rows, gorse and the odd rowan or birch on the open moor
             var moor = G(TileKind.Moor);
-            for (float z = 996f; z < 1488f; z += 5.5f)
-            for (float x = -1486f; x < -1012f; x += 5.5f)
+            // rows 7 m apart, trees 6.5 m along a row, a quarter felled or windblown (6,000 at 5.5 m was too many objects)
+            for (float z = 996f; z < 1488f; z += 7f)
+            for (float x = -1486f; x < -1012f; x += 6.5f)
             {
                 var p = new Vector2(x + ctx.R(-0.8f, 0.8f), z + ctx.R(-0.8f, 0.8f));
-                if (!InPlantation(p.x, p.y) || !TreeSpot(p, 2f) || ctx.Chance(0.12f)) continue;
+                if (!InPlantation(p.x, p.y) || !TreeSpot(p, 2f) || ctx.Chance(0.25f)) continue;
                 Plant(PickFrom("spruce", ctx.R(0f, 1f)), p, ctx.R(0.85f, 1.15f), 3f, moor);
             }
             int plantation = plantedCount - west;
@@ -503,7 +505,7 @@ namespace ZS.EditorTools.World
             int hedges = 0;
             for (int k = 0; k < 9; k++)
             {
-                for (float s = 600f; s < 1500f; s += 2.3f)
+                for (float s = 600f; s < 1500f; s += 3.1f)
                 {
                     foreach (bool alongZ in new[] { true, false })
                     {
@@ -787,22 +789,24 @@ namespace ZS.EditorTools.World
             Vector3 G(float x, float z) => new Vector3(x, GroundY(x, z), z);
             Vector3 Eye(float x, float z) => G(x, z) + Vector3.up * 1.7f;
             float fog = RenderSettings.fogDensity;
+            bool fogOn = RenderSettings.fog;
             try
             {
-                // map views: the fog is thinned for these only, or a 3 km world is a grey card
-                RenderSettings.fogDensity = fog * 0.12f;
+                // map views: no fog for these only, or a 3 km world is a grey card (thinning it to 12% was not enough)
+                RenderSettings.fog = false;
                 Screenshots.Shot("W00_aerial_overview", new Vector3(-300f, 2300f, -2600f), new Vector3(0f, 0f, 150f), 60);
                 Screenshots.Shot("W01_aerial_north", new Vector3(200f, 650f, -300f), new Vector3(300f, 0f, 1200f), 60);
                 Screenshots.Shot("W02_aerial_south_bay", new Vector3(900f, 520f, -300f), new Vector3(300f, 0f, -1300f), 60);
                 Screenshots.Shot("W03_aerial_west_hills", new Vector3(-300f, 420f, 300f), new Vector3(-1100f, 30f, 200f), 60);
                 Screenshots.Shot("W04_aerial_farm_quarry", new Vector3(700f, 260f, 650f), new Vector3(1150f, 20f, 1100f), 60);
                 Screenshots.Shot("W05_aerial_docks_kilvey", new Vector3(500f, 240f, -1350f), new Vector3(1000f, 20f, -900f), 60);
-                RenderSettings.fogDensity = fog * 0.45f;
+                // ground views at the game's own fog: what the player sees
+                RenderSettings.fog = fogOn;
                 // tile transitions: standing on Morriston's edge, looking out
                 Screenshots.Shot("W10_edge_north", Eye(-150f, 470f), G(-150f, 640f) + Vector3.up * 4f, 68);
                 Screenshots.Shot("W11_edge_east", Eye(470f, 150f), G(650f, 150f) + Vector3.up * 2f, 68);
                 Screenshots.Shot("W12_edge_south", Eye(-200f, -470f), G(-200f, -660f) + Vector3.up * 2f, 68);
-                Screenshots.Shot("W13_edge_west", Eye(-470f, 250f), G(-680f, 250f) + Vector3.up * 6f, 68);
+                Screenshots.Shot("W13_edge_west", Eye(-506f, -47f) + Vector3.up * 0.3f, G(-700f, -95f) + Vector3.up * 5f, 68);   // on Caemawr Road: no tree in the lens
                 Screenshots.Shot("W14_corner_northeast", Eye(470f, 470f) + Vector3.up * 6f, G(640f, 640f), 68);
                 Screenshots.Shot("W15_corner_southwest", Eye(-470f, -470f) + Vector3.up * 6f, G(-650f, -650f), 68);
                 // roads into each section (in a freshly opened scene the layout is recomputed; heights come from the terrain)
@@ -815,7 +819,7 @@ namespace ZS.EditorTools.World
                 }
                 // the river and the sea
                 Screenshots.Shot("W30_river_bridge", Eye(585f, -40f) + Vector3.up * 2f, G(556f, 10f) + Vector3.up * 3f, 70);
-                Screenshots.Shot("W31_river_below_village", Eye(260f, 548f) + Vector3.up * 3f, G(420f, 574f) + Vector3.up * 1f, 66);
+                Screenshots.Shot("W31_river_below_village", Eye(260f, 539f) + Vector3.up * 3f, G(420f, 574f) + Vector3.up * 1f, 66);   // from the carriageway
                 Screenshots.Shot("W31b_river_north_edge", Eye(150f, 1470f) + Vector3.up * 6f, G(90f, 1530f), 66);
                 Screenshots.Shot("W32_river_mouth", Eye(520f, -1330f) + Vector3.up * 4f, G(470f, -1500f), 66);
                 Screenshots.Shot("W33_sea_funfair", Eye(-700f, -1420f) + Vector3.up * 3f, new Vector3(-1300f, 0f, -1650f), 66);
@@ -826,7 +830,7 @@ namespace ZS.EditorTools.World
                 foreach (var shot in WorldPlaces.PhotoSpots())
                     Screenshots.Shot(shot.name, shot.cam, shot.target, 66);
             }
-            finally { RenderSettings.fogDensity = fog; }
+            finally { RenderSettings.fogDensity = fog; RenderSettings.fog = fogOn; }
             // each section's own spots
             var world = GameObject.Find("World");
             var bctx = new BuildCtx();

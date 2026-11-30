@@ -44,6 +44,9 @@ namespace ZS.EditorTools.World
     {
         public static readonly List<WRoad> Roads = new List<WRoad>();
         public static Vector2 Roundabout = new Vector2(16f, 540f);
+        /// <summary>World roads run this far into a section's pad: the outer 40 m are the world's, and the sections start
+        /// their streets at local +-380 (funfair 382, riverside 380), so the two overlap by a metre or two.</summary>
+        public const float In = 39f;
         public const float RoundaboutR = 21f, RoundaboutIsland = 10.5f;
         public static float RoundaboutY;
         /// <summary>Road ends in Morriston that the world continues (their cordons are lifted).</summary>
@@ -140,25 +143,25 @@ namespace ZS.EditorTools.World
             var n1 = FromMorriston("A4067 Pentrepoeth Road", "Pentrepoeth Road", new Vector2(30f, 512f), 9.5f, Roundabout + new Vector2(0f, -RoundaboutR + 1f));
             n1.endH = float.NaN;
             Roads.Add(n1);
-            var n2 = Plain("A4067 Cwm Tawe Road", 9f, false, Roundabout + new Vector2(0f, RoundaboutR - 1f), new Vector2(8f, riv.y - P - 12f), new Vector2(riv.x, riv.y - P + 8f));
+            var n2 = Plain("A4067 Cwm Tawe Road", 9f, false, Roundabout + new Vector2(0f, RoundaboutR - 1f), new Vector2(8f, riv.y - P - 12f), new Vector2(riv.x, riv.y - P + 12f), new Vector2(riv.x, riv.y - P + In));
             n2.endH = WorldLayout.PadHeight["riverside"];
             Roads.Add(n2);
             // east: the main road out of Morriston Cross over the Tawe bridge into the bog
-            var e1 = FromMorriston("A48 Llansamlet Road", null, new Vector2(512f, 5f), 9.5f, new Vector2(560f, 3f), new Vector2(bog.x - P - 6f, bog.y), new Vector2(bog.x - P + 8f, bog.y));
+            var e1 = FromMorriston("A48 Llansamlet Road", null, new Vector2(512f, 5f), 9.5f, new Vector2(560f, 3f), new Vector2(bog.x - P - 6f, bog.y), new Vector2(bog.x - P + In, bog.y));
             e1.endH = WorldLayout.PadHeight["bog"];
             Roads.Add(e1);
             // south: Martin Street down into the city
-            var s1 = FromMorriston("A4067 Martin Street", "Martin Street", new Vector2(110f, -512f), 8.5f, new Vector2(40f, -575f), new Vector2(city.x, city.y + P + 14f), new Vector2(city.x, city.y + P - 8f));
+            var s1 = FromMorriston("A4067 Martin Street", "Martin Street", new Vector2(110f, -512f), 8.5f, new Vector2(40f, -575f), new Vector2(city.x, city.y + P + 14f), new Vector2(city.x, city.y + P - In));
             s1.endH = WorldLayout.PadHeight["city"];
             Roads.Add(s1);
             // west: Caemawr Road over the wooded hills and down to the seafront funfair
             var w1 = FromMorriston("B4489 Heol y Bryniau", "Caemawr Road", new Vector2(-512f, -45f), 7.5f,
                 new Vector2(-600f, -70f), new Vector2(-700f, -95f), new Vector2(-800f, -170f), new Vector2(-880f, -290f), new Vector2(-950f, -400f),
-                new Vector2(-1010f, -480f), new Vector2(fun.x, fun.y + P + 14f), new Vector2(fun.x, fun.y + P - 8f));
+                new Vector2(-1010f, -480f), new Vector2(fun.x, fun.y + P + 14f), new Vector2(fun.x, fun.y + P - In));
             w1.endH = WorldLayout.PadHeight["funfair"];
             Roads.Add(w1);
             // the seafront link between the funfair's east entry and the city's west entry
-            var sf = Plain("A4067 Ffordd y Môr", 9f, false, new Vector2(fun.x + P - 8f, fun.y), new Vector2(fun.x + P + 30f, fun.y + 4f), new Vector2(city.x - P - 30f, city.y + 4f), new Vector2(city.x - P + 8f, city.y));
+            var sf = Plain("A4067 Ffordd y Môr", 9f, false, new Vector2(fun.x + P - In, fun.y), new Vector2(fun.x + P + 30f, fun.y + 4f), new Vector2(city.x - P - 30f, city.y + 4f), new Vector2(city.x - P + In, city.y));
             sf.startH = WorldLayout.PadHeight["funfair"]; sf.endH = WorldLayout.PadHeight["city"];
             Roads.Add(sf);
             // the dual carriageway across the north, through the roundabout and over the Tawe
@@ -217,7 +220,7 @@ namespace ZS.EditorTools.World
                 for (int i = n - 1; i >= 0; i--)
                 {
                     if (i < n - 1) dist += Vector2.Distance(r.pts[i], r.pts[i + 1]);
-                    if (!float.IsNaN(r.endH)) sm[i] = Mathf.Lerp(r.endH, sm[i], WorldTerrain.S01((dist - 8f) / 36f));
+                    if (!float.IsNaN(r.endH)) sm[i] = Mathf.Lerp(r.endH, sm[i], WorldTerrain.S01((dist - In) / 36f));
                 }
                 for (int i = 0; i < n; i++) r.prof[i] = sm[i];
             }

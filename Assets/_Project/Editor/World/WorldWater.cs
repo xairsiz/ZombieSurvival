@@ -149,11 +149,12 @@ namespace ZS.EditorTools.World
                     foreach (float s in new[] { -1f, 1f })
                     {
                         var p = Line[i] + n * hw * s;
-                        v.Add(new Vector3(p.x, y, p.y)); uv.Add(p / 14f);
+                        v.Add(new Vector3(p.x, y, p.y)); uv.Add(p / 24f);
                     }
                     if (i == start) continue;
+                    // wound clockwise seen from above, so the surface faces up (the first build drew it face down)
                     int b0 = (i - start - 1) * 2, b1 = (i - start) * 2;
-                    t.Add(b0); t.Add(b1); t.Add(b0 + 1); t.Add(b0 + 1); t.Add(b1); t.Add(b1 + 1);
+                    t.Add(b0); t.Add(b0 + 1); t.Add(b1); t.Add(b0 + 1); t.Add(b1 + 1); t.Add(b1);
                 }
                 Surface(root, "River Tawe", v, uv, t, mat);
                 start = end;
@@ -161,7 +162,7 @@ namespace ZS.EditorTools.World
             // the sea: 250 m cells over the bay and out to the horizon, skipping cells well inland
             {
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-                const float cell = 250f;
+                const float cell = 125f;          // 250 m cells left a staircase where the sea met the far hills
                 for (float z = -7000f; z < -250f; z += cell)
                 for (float x = -7000f; x < 7000f; x += cell)
                 {
@@ -174,7 +175,7 @@ namespace ZS.EditorTools.World
                     if (!any) continue;
                     int s = v.Count;
                     v.Add(new Vector3(x, 0f, z)); v.Add(new Vector3(x + cell, 0f, z)); v.Add(new Vector3(x, 0f, z + cell)); v.Add(new Vector3(x + cell, 0f, z + cell));
-                    foreach (var q in new[] { new Vector2(x, z), new Vector2(x + cell, z), new Vector2(x, z + cell), new Vector2(x + cell, z + cell) }) uv.Add(q / 14f);
+                    foreach (var q in new[] { new Vector2(x, z), new Vector2(x + cell, z), new Vector2(x, z + cell), new Vector2(x + cell, z + cell) }) uv.Add(q / 36f);
                     t.Add(s); t.Add(s + 2); t.Add(s + 1); t.Add(s + 1); t.Add(s + 2); t.Add(s + 3);
                 }
                 Surface(root, "Swansea Bay", v, uv, t, mat);
@@ -205,7 +206,7 @@ namespace ZS.EditorTools.World
         public static Material WaterMaterial(string genDir)
         {
             if (waterMat) return waterMat;
-            const string dir = "Assets/_Project/Art/Remaster/world/Water", path = dir + "/WaterNormal.png";
+            const string dir = "Assets/_Project/Art/Remaster/world/Water", path = dir + "/WaterNormal_v2.png";
             PrototypeBuilder.EnsureFolder(dir);
             if (!File.Exists(path)) File.WriteAllBytes(path, RippleNormals(512));
             AssetDatabase.ImportAsset(path);
@@ -217,11 +218,12 @@ namespace ZS.EditorTools.World
                 ti.SaveAndReimport();
             }
             var m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "WorldWater", enableInstancing = true };
-            m.SetColor("_BaseColor", new Color(0.085f, 0.115f, 0.11f));
-            m.SetFloat("_Smoothness", 0.9f);
+            // murky green-brown and a little less glossy: the first pass read as bright blue cartoon water
+            m.SetColor("_BaseColor", new Color(0.055f, 0.07f, 0.06f));
+            m.SetFloat("_Smoothness", 0.8f);
             m.SetFloat("_Metallic", 0f);
             m.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path));
-            m.SetFloat("_BumpScale", 0.55f);
+            m.SetFloat("_BumpScale", 0.22f);     // 0.55 read as a glittering checkerboard on the open sea
             m.EnableKeyword("_NORMALMAP");
             m.SetFloat("_EnvironmentReflections", 1f);
             m.SetFloat("_SpecularHighlights", 1f);
@@ -236,9 +238,10 @@ namespace ZS.EditorTools.World
         {
             var rng = new System.Random(4242);
             var waves = new List<(float kx, float ky, float amp, float ph)>();
-            for (int i = 0; i < 28; i++)
+            // finer ripples (wave numbers up to 22 per tile): the first map's big blobs looked like puddles
+            for (int i = 0; i < 40; i++)
             {
-                int kx = rng.Next(-9, 10), ky = rng.Next(-9, 10);
+                int kx = rng.Next(-22, 23), ky = rng.Next(-22, 23);
                 if (kx == 0 && ky == 0) ky = 3;
                 float k = Mathf.Sqrt(kx * kx + ky * ky);
                 waves.Add((kx, ky, 1f / Mathf.Pow(k, 1.6f), (float)rng.NextDouble() * Mathf.PI * 2f));

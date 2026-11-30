@@ -290,6 +290,9 @@ namespace ZS.EditorTools.World
         {
             var g = Group("Dociau Glan-y-Môr");
             float qz = WorldTerrain.QuayZ;
+            // claim the big pieces' ground first, so the clutter below keeps out of them
+            WorldBuilder.Reserve(new Vector2(760f, -955f), 20f, 26f, 180f); WorldBuilder.Reserve(new Vector2(1330f, -945f), 18f, 22f, 180f);
+            WorldBuilder.Reserve(new Vector2(1375f, -1055f), 70f, 80f, 0f); WorldBuilder.Reserve(Evac, 56f, 56f, 0f);
             // the quay wall: concrete face down into the water, a cap along the edge, bollards
             var wall = WorldBuilder.Node(g, "QuayWall");
             for (float x = WorldTerrain.QuayX0; x < WorldTerrain.QuayX1; x += 20f)
@@ -315,6 +318,38 @@ namespace ZS.EditorTools.World
                 for (int l = 0; l < levels; l++)
                     Buildings.ShippingContainer(ctx, G(p) + Vector3.up * (l * 2.62f), 90f + ctx.R(-2f, 2f), cc[ctx.Ri(0, cc.Length)], l == 0 && ctx.Chance(0.3f)).SetParent(cont, true);
                 WorldBuilder.Reserve(p, 3f, 7f, 90f);
+            }
+            // a second, smaller yard by the quay's west end, so the apron is never empty for long
+            for (int row = 0; row < 3; row++)
+            for (int k = 0; k < 6; k++)
+            {
+                if (ctx.Chance(0.2f)) continue;
+                var p = new Vector2(655f + k * 7.2f, -1150f + row * 13f);
+                int levels = ctx.Ri(1, 3);
+                for (int l = 0; l < levels; l++)
+                    Buildings.ShippingContainer(ctx, G(p) + Vector3.up * (l * 2.62f), 90f + ctx.R(-3f, 3f), cc[ctx.Ri(0, cc.Length)], l == 0 && ctx.Chance(0.3f)).SetParent(cont, true);
+                WorldBuilder.Reserve(p, 3f, 7f, 90f);
+            }
+            // quay lamps (sodium, the bible's one place for orange light besides the dual carriageway), and the clutter
+            // of a working dock: pallets, drums, skips, the cars of people who never sailed
+            var lamp = P("StreetLamp");
+            for (float x = WorldTerrain.QuayX0 + 25f; x < WorldTerrain.QuayX1 - 10f; x += 48f) if (lamp) Place(lamp, g, new Vector2(x, qz + 7f), 180f);
+            var pallet = P("PalletStack");
+            for (int i = 0; i < 40; i++)
+            {
+                var p = new Vector2(ctx.R(640f, 1420f), ctx.R(-1168f, -915f));
+                if (WorldBuilder.MaskAround(p, 3f) != WorldBuilder.Free) continue;
+                float r = ctx.R(0f, 1f);
+                var what = r < 0.35f && pallet ? pallet : r < 0.65f ? Pick("barrel") : r < 0.8f ? Pick("skip") : Pick("trash");
+                if (what) Place(what, g, p, ctx.R(0f, 360f));
+                WorldBuilder.Reserve(p, 3f, 3f, 0f, 0.5f);
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                var p = new Vector2(ctx.R(650f, 1400f), ctx.R(-1150f, -925f));
+                if (WorldBuilder.MaskAround(p, 4f) != WorldBuilder.Free) continue;
+                Vehicle(AnyCar(0.3f), p, ctx.R(0f, 360f));
+                WorldBuilder.Reserve(p, 3f, 5f, 0f, 0.5f);
             }
             // warehouses, oil tanks
             var wa = P("Warehouse_A"); var wb = P("Warehouse_B");
@@ -704,7 +739,7 @@ namespace ZS.EditorTools.World
         public static IEnumerable<(string name, Vector3 cam, Vector3 target)> PhotoSpots()
         {
             Vector3 Gy(Vector2 p, float up) => new Vector3(p.x, WorldBuilder.GroundY(p.x, p.y) + up, p.y);
-            yield return ("W40_farm", Gy(WorldTerrain.FarmYard + new Vector2(-40f, -50f), 2.2f), Gy(WorldTerrain.FarmYard + new Vector2(10f, 5f), 3f));
+            yield return ("W40_farm", Gy(WorldTerrain.FarmYard + new Vector2(-12f, -46f), 2.0f), Gy(WorldTerrain.FarmYard + new Vector2(14f, 6f), 3f));
             yield return ("W41_fields_hedges", Gy(new Vector2(780f, 760f), 1.8f), Gy(new Vector2(1000f, 900f), 2f));
             yield return ("W42_quarry", Gy(WorldTerrain.Quarry + new Vector2(-170f, -150f), 4f), Gy(WorldTerrain.Quarry + new Vector2(-15f, -25f), 0f));
             yield return ("W43_docks_cranes", Gy(new Vector2(700f, -1060f), 1.8f), Gy(new Vector2(1000f, -1150f), 18f));
