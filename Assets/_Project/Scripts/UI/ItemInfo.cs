@@ -107,7 +107,7 @@ namespace ZS
         /// <summary>"0.45 kg", "12.4 kg", invariant culture (a Turkish Windows must not print "12,4").</summary>
         public static string Kg(float w) => (w < 1f && w > 0f ? w.ToString("0.##", Inv) : w.ToString("0.0", Inv)) + " KG";
 
-        /// <summary>Condition in words (DayZ's five), for weapons and anything else that wears.</summary>
+        /// <summary>Condition in words (five steps, research S3), for weapons and anything else that wears.</summary>
         public static string ConditionWord(float d)
         {
             if (d <= 0.0001f) return "Broken";
@@ -220,7 +220,7 @@ namespace ZS
     /// <summary>
     /// Item pictures for the UI (rework 2). The inventory uses full renders of each item's own 3D model
     /// (IconBaker: studio light, outline, transparent background) from Resources/ItemIcons; the HUD's quick slots
-    /// and toasts use flat ink silhouettes of the same renders (Left 4 Dead 2's white HUD items). Falls back to
+    /// and toasts use flat ink silhouettes of the same renders (flat white HUD items, research S5). Falls back to
     /// the item's older baked icon when a render is missing.
     /// </summary>
     public static class UIIcons
@@ -257,12 +257,16 @@ namespace ZS
         {
             if (!c) return "ground";
             if (c is CorpseLoot) return "body";
-            string n = (c.containerName ?? "").ToLowerInvariant();
-            if (n.Contains("body") || n.Contains("corpse")) return "body";
-            if (n.Contains("fridge") || n.Contains("freezer")) return "fridge";
-            if (n.Contains("boot") || n.Contains("trunk") || n.Contains("glove") || n.Contains("car") || n.Contains("van")) return "car";
-            if (n.Contains("bin") || n.Contains("skip")) return "bin";
-            if (n.Contains("crate") || n.Contains("box") || n.Contains("locker") || n.Contains("chest") || n.Contains("toolbox")) return "crate";
+            // whole words only: "cabinet" contains "bin", "scarf" contains "car" (the first tour drew a kitchen
+            // cabinet as a wheelie bin)
+            string n = " " + (c.containerName ?? "").ToLowerInvariant().Replace('-', ' ') + " ";
+            bool Has(params string[] words) { foreach (var w in words) if (n.Contains(" " + w + " ") || n.Contains(" " + w + "s ")) return true; return false; }
+            if (Has("body", "corpse")) return "body";
+            if (Has("fridge", "freezer")) return "fridge";
+            if (Has("cabinet", "cupboard", "drawer", "wardrobe", "shelf", "dresser", "counter")) return "cupboard";
+            if (Has("boot", "trunk", "glovebox", "glove", "car", "van")) return "car";
+            if (Has("bin", "skip", "dumpster")) return "bin";
+            if (Has("crate", "box", "locker", "chest", "toolbox")) return "crate";
             return "cupboard";
         }
     }

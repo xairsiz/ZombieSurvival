@@ -4,9 +4,9 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Status icons ("moodles", after Project Zomboid), rework 2 (UI006). A generic board of conditions that any
-    /// system can raise: <c>Moodles.Set("thirst", 3, "Parched", "Stamina comes back at half speed.")</c>, then
-    /// <c>Moodles.Clear("thirst")</c> when it passes. Only conditions that are not fine show, ranked by level.
+    /// Status chips (the master plan's condition chips, UI3), rework 2 (UI006). A generic board of conditions that any
+    /// system can raise: <c>StatusChips.Set("thirst", 3, "Parched", "Stamina comes back at half speed.")</c>, then
+    /// <c>StatusChips.Clear("thirst")</c> when it passes. Only conditions that are not fine show, ranked by level.
     ///
     /// Levels run 1 (mild) to 4 (dire). The HUD draws each as a dark plate with the condition's glyph in ink; the level
     /// shows by the frame's colour (ink, amber, red, red with a red fill and a pulse at 4) and by 1-4 pips, never by
@@ -16,11 +16,11 @@ namespace ZS
     /// bleeding, injured, pain, infected, tired, cold, hot, wet, heavy, panic, torch, noise); a new id can bring its
     /// own texture with <see cref="RegisterIcon"/>, or borrow one with <see cref="Alias"/>.
     ///
-    /// The HUD feeds hunger, thirst, stamina, health and bleeding from PlayerStats itself (MoodleFeed). As soon as
+    /// The HUD feeds hunger, thirst, stamina, health and bleeding from PlayerStats itself (StatusFeed). As soon as
     /// another system calls Set or Clear for one of those ids, it owns it and the built-in feed leaves it alone;
     /// <see cref="Release"/> hands it back.
     /// </summary>
-    public static class Moodles
+    public static class StatusChips
     {
         public const int MaxLevel = 4;
 
@@ -34,6 +34,14 @@ namespace ZS
             /// <summary>Unscaled time the entry appeared or changed level (the HUD shakes it and names it for 3 s).</summary>
             public float changedAt;
             public int rise;   // +1 when the level went up at changedAt, -1 down, 0 new
+            /// <summary>How fast the stat behind it moves: -3..3 chevrons, minus = falling (research S7, trend arrows).</summary>
+            public int trend;
+        }
+
+        /// <summary>Trend chevrons for a condition: -3..3, negative when its stat is falling. 0 hides them.</summary>
+        public static void SetTrend(string id, int trend)
+        {
+            if (id != null && active.TryGetValue(id, out var e)) e.trend = Mathf.Clamp(trend, -3, 3);
         }
 
         static readonly Dictionary<string, Entry> active = new Dictionary<string, Entry>();
@@ -56,9 +64,9 @@ namespace ZS
 
         /// <summary>
         /// Mirrors a whole external status registry each tick, e.g. the survival stream's Conditions:
-        /// <code>Moodles.BeginMirror(); foreach (var c in Conditions.Active) Moodles.Mirror(c.id, c.severity, c.label, c.tooltip, c.icon, c.positive, c.priority); Moodles.EndMirror();</code>
+        /// <code>StatusChips.BeginMirror(); foreach (var c in Conditions.Active) StatusChips.Mirror(c.id, c.severity, c.label, c.tooltip, c.icon, c.positive, c.priority); StatusChips.EndMirror();</code>
         /// Ids that were mirrored last time but not this time are cleared. Turn the HUD's own feed off with
-        /// <see cref="MoodleFeed.Enabled"/> = false when the registry covers hunger, thirst, stamina, health and bleeding.
+        /// <see cref="StatusFeed.Enabled"/> = false when the registry covers hunger, thirst, stamina, health and bleeding.
         /// </summary>
         public static void BeginMirror() => mirroredNow.Clear();
 
@@ -81,8 +89,10 @@ namespace ZS
         /// <summary>Draw order between equal levels: lower comes first. Unknown ids sort after these.</summary>
         static readonly Dictionary<string, int> priority = new Dictionary<string, int>
         {
-            ["bleeding"] = 0, ["health"] = 1, ["infected"] = 2, ["sick"] = 2, ["injured"] = 3, ["fracture"] = 3, ["pain"] = 4, ["thirst"] = 5, ["hunger"] = 6,
-            ["cold"] = 7, ["hot"] = 8, ["heavy"] = 9, ["stamina"] = 10, ["tired"] = 11, ["panic"] = 12, ["wet"] = 13,
+            // the master plan's order (UI3): Bleeding > Infection/Sick > Thirst > Hunger > Pain > Panic > Injured > Overloaded > Winded
+            ["bleeding"] = 0, ["infected"] = 1, ["sick"] = 1, ["thirst"] = 2, ["hunger"] = 3, ["pain"] = 4, ["panic"] = 5,
+            ["health"] = 6, ["injured"] = 6, ["fracture"] = 6, ["heavy"] = 7, ["overloaded"] = 7, ["encumbered"] = 7, ["stamina"] = 8,
+            ["cold"] = 9, ["hot"] = 10, ["wet"] = 11, ["tired"] = 12, ["fatigue"] = 12,
         };
 
         /// <summary>Raised whenever a condition appears, changes level or goes (the HUD plays a soft tick on a rise).</summary>
@@ -227,11 +237,11 @@ namespace ZS
     }
 
     /// <summary>
-    /// The HUD's own feed into <see cref="Moodles"/> from PlayerStats (4 times a second). The levels re-express the
+    /// The HUD's own feed into <see cref="StatusChips"/> from PlayerStats (4 times a second). The levels re-express the
     /// rules that are already in PlayerStats, so each step means something happens: health stops coming back when
     /// food or water drop to 60 or below, stamina comes back at half speed under 20, and at 0 you lose health.
     /// </summary>
-    public static class MoodleFeed
+    public static class StatusFeed
     {
         // thresholds on 0..100 (100 = full); level n applies at or below T[n-1]
         public static readonly float[] NeedSteps = { 60f, 35f, 20f, 0.001f };
@@ -257,16 +267,18 @@ namespace ZS
         }
 
         /// <summary>Turn the built-in feed off when another registry (the survival stream's Conditions) mirrors
-        /// everything into <see cref="Moodles"/> instead.</summary>
+        /// everything into <see cref="StatusChips"/> instead.</summary>
         public static bool Enabled = true;
+
+        static float lastAt = -1f, lastHealth, healthRate;
 
         public static void FromStats(PlayerStats s)
         {
             if (!s || !Enabled) return;
-            if (s.IsDead) { Moodles.ClearAll(); return; }
+            if (s.IsDead) { StatusChips.ClearAll(); return; }
 
             int h = NeedLevel(s.hunger);
-            Moodles.Feed("hunger", h, h > 0 ? hungerNames[h - 1] : null, h switch
+            StatusChips.Feed("hunger", h, h > 0 ? hungerNames[h - 1] : null, h switch
             {
                 1 => "Your wounds stop healing on their own until you eat.",
                 2 => "Your wounds will not heal until you eat.",
@@ -276,7 +288,7 @@ namespace ZS
             });
 
             int t = NeedLevel(s.thirst);
-            Moodles.Feed("thirst", t, t > 0 ? thirstNames[t - 1] : null, t switch
+            StatusChips.Feed("thirst", t, t > 0 ? thirstNames[t - 1] : null, t switch
             {
                 1 => "Your wounds stop healing on their own until you drink.",
                 2 => "Your wounds will not heal until you drink.",
@@ -287,7 +299,7 @@ namespace ZS
 
             float st = s.stamina / Mathf.Max(1f, s.maxStamina);
             int w = !s.CanSprint ? 3 : st < 0.25f ? 2 : st < 0.5f ? 1 : 0;
-            Moodles.Feed("stamina", w, w == 3 ? "Spent" : w == 2 ? "Winded" : "Out of breath", w switch
+            StatusChips.Feed("stamina", w, w == 3 ? "Spent" : w == 2 ? "Winded" : "Breathing hard", w switch
             {
                 1 => "Breathing hard. Stamina comes back once you stop running.",
                 2 => "Winded: little stamina left for sprinting or swinging.",
@@ -295,8 +307,15 @@ namespace ZS
                 _ => null
             });
 
+            // health's trend: an exponential average of its rate over about 2 s; 1 chevron at 0.2 HP/s, 2 at 1, 3 at 3
+            float now = Time.time, dt = Mathf.Max(0.01f, now - lastAt);
+            if (lastAt > 0f && dt < 2f) healthRate += ((s.health - lastHealth) / dt - healthRate) * (1f - Mathf.Exp(-dt / 2f));
+            lastAt = now; lastHealth = s.health;
+            float ar = Mathf.Abs(healthRate);
+            int hpTrend = (ar >= 3f ? 3 : ar >= 1f ? 2 : ar >= 0.2f ? 1 : 0) * (healthRate < 0f ? -1 : 1);
+
             int hp = HealthLevel(s.health, s.maxHealth);
-            Moodles.Feed("health", hp, hp > 0 ? healthNames[hp - 1] : null, hp switch
+            StatusChips.Feed("health", hp, hp > 0 ? healthNames[hp - 1] : null, hp switch
             {
                 1 => "Health comes back slowly while you are fed, watered and not bleeding.",
                 2 => "Injured. Rest fed and watered, or use painkillers or a first-aid kit.",
@@ -304,12 +323,13 @@ namespace ZS
                 4 => "Critical. One more hit could finish you.",
                 _ => null
             });
+            if (!StatusChips.IsExternal("health")) StatusChips.SetTrend("health", hpTrend);
 
-            Moodles.Feed("bleeding", s.bleeding ? 3 : 0, "Bleeding", "You are losing health. Use a bandage or a first-aid kit.");
+            StatusChips.Feed("bleeding", s.bleeding ? 3 : 0, "Bleeding", "You are losing health. Use a bandage or a first-aid kit.");
 
             var fl = Flashlight.I;
             bool torch = fl && fl.On;
-            Moodles.Feed("torch", torch ? 1 : 0, "Torch on", "Lights your way, and lets the dead see you from further off at night.", true);
+            StatusChips.Feed("torch", torch ? 1 : 0, "Torch on", "Lights your way, and lets the dead see you from further off at night.", true);
         }
     }
 }

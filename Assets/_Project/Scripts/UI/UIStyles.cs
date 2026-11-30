@@ -436,20 +436,71 @@ namespace ZS
             return v;
         }
 
+        // ---- letter spacing as one label (rework 2): IMGUI has no tracking, so a tracked line used to be drawn glyph
+        // by glyph, three labels a glyph over the world (outline and underlay). Instead, a space set in a small
+        // rich-text size goes between the letters: a space is a fixed fraction of the em (0.2 in Barlow), so
+        // "<size=12> </size>" is a 2.4 px gap in one label. (Barlow has no hair or thin space, which was tried
+        // first.) Falls back to glyph by glyph if the space measures nothing.
+        static readonly Dictionary<int, float> spaceEm = new Dictionary<int, float>();
+        static readonly Dictionary<string, string> spaced = new Dictionary<string, string>();
+        static readonly Dictionary<string, float> spacedWidth = new Dictionary<string, float>();
+
+        /// <summary>The advance of a space as a fraction of the font size, for a weight (measured once at 100 px).</summary>
+        static float SpaceEm(Weight w)
+        {
+            if (spaceEm.TryGetValue((int)w, out float v)) return v;
+            var st = Style(100, w);
+            v = (st.CalcSize(new GUIContent("H H")).x - st.CalcSize(new GUIContent("HH")).x) / 100f;
+            spaceEm[(int)w] = v;
+            return v;
+        }
+
+        /// <summary>The text with small spaces between its letters for this tracking, or null when that can't work.</summary>
+        static string Spaced(string text, int size, Weight w, float tracking)
+        {
+            float em = SpaceEm(w);
+            if (em < 0.05f || text.IndexOf('<') >= 0 || text.IndexOf('>') >= 0) return null;
+            string key = text + "\u0001" + size + "\u0001" + (int)w + "\u0001" + tracking.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (spaced.TryGetValue(key, out var s)) return s;
+            int gapSize = Mathf.Max(1, Mathf.RoundToInt(tracking / em));
+            string gap = "<size=" + gapSize.ToString(System.Globalization.CultureInfo.InvariantCulture) + "> </size>";
+            var sb = new System.Text.StringBuilder(text.Length * (gap.Length + 1));
+            for (int i = 0; i < text.Length; i++)
+            {
+                sb.Append(text[i]);
+                if (i < text.Length - 1) sb.Append(gap);
+            }
+            s = sb.ToString();
+            if (spaced.Count > 4000) { spaced.Clear(); spacedWidth.Clear(); }
+            spaced[key] = s;
+            spacedWidth[key] = Style(size, w).CalcSize(new GUIContent(s)).x;
+            return s;
+        }
+
         /// <summary>Width of a letter-spaced line (see <see cref="Tracked"/>).</summary>
         public static float TrackedWidth(string text, int size, Weight w, float tracking)
         {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            if (tracking >= 0.05f && Spaced(text, size, w, tracking) != null)
+                return spacedWidth[text + "\u0001" + size + "\u0001" + (int)w + "\u0001" + tracking.ToString(System.Globalization.CultureInfo.InvariantCulture)];
             float x = 0f;
             foreach (char c in text) x += CharWidth(c, size, w) + tracking;
             return Mathf.Max(0f, x - tracking);
         }
 
-        /// <summary>Letter-spaced capitals for headers and labels (IMGUI has no tracking, so it draws glyph by glyph).</summary>
+        /// <summary>Letter-spaced capitals for headers and labels: one label with hair spaces when the font allows,
+        /// glyph by glyph otherwise.</summary>
         public static void Tracked(Rect r, string text, int size, Weight w, Color color, float tracking, TextAnchor anchor = TextAnchor.MiddleLeft, bool shadow = true)
         {
             if (string.IsNullOrEmpty(text)) return;
             if (tracking < 0.05f) { T(r, text, size, w, color, anchor, shadow); return; }
-            if (Event.current.type != EventType.Repaint) return;   // glyph-by-glyph text has nothing to lay out
+            if (Event.current.type != EventType.Repaint) return;   // tracked text has nothing to lay out
+            string one = Spaced(text, size, w, tracking);
+            if (one != null)
+            {
+                Text2(r, one, Style(size, w, anchor), color, shadow);
+                return;
+            }
             float width = TrackedWidth(text, size, w, tracking);
             float x = anchor == TextAnchor.MiddleCenter || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.LowerCenter ? r.center.x - width * 0.5f
                     : anchor == TextAnchor.MiddleRight || anchor == TextAnchor.UpperRight || anchor == TextAnchor.LowerRight ? r.xMax - width : r.x;

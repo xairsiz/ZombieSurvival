@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// The UI's own pictograms (rework 2, UI006): status icons (moodles), container and equipment glyphs, small
+    /// The UI's own pictograms (rework 2, UI006): status icons (status chips), container and equipment glyphs, small
     /// marks. Each glyph is an original vector drawing on a 24-unit grid (y down, 2-unit padding, strokes at least
     /// 1.6 units), defined here as a signed distance function and rasterised with analytic anti-aliasing: one ink,
     /// solid silhouettes, no faces, no text, no shading. That is what keeps them from reading as emoji (research C1).
@@ -251,6 +251,8 @@ namespace ZS
                 return Min(palm, fingers, thumb);
             },
             ["check"] = p => Line(p, 1.35f, V(4.6f, 12.6f), V(9.6f, 17.6f), V(19.6f, 6.4f)),
+            // a trend chevron pointing down (drawn flipped for up); not in Ids: it is a mark, painted at run time
+            ["chevron"] = p => Line(p, 2.6f, V(4f, 7f), V(12f, 16f), V(20f, 7f)),
             ["cross"] = p => Mathf.Min(Seg(p, V(6f, 6f), V(18f, 18f), 1.35f), Seg(p, V(18f, 6f), V(6f, 18f), 1.35f)),
             ["lock"] = p =>
             {

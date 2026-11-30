@@ -14,7 +14,7 @@ namespace ZS.EditorTools
     /// Rework 2 (UI005/UI006): renders every item's own 3D model to a transparent icon, and bakes the UI's vector
     /// glyphs to PNGs. Must run with graphics (never -nographics: that once gave every icon 0xCD bytes).
     ///   -batchmode -executeMethod ZS.EditorTools.IconBaker.Batch
-    /// Item icons (research S5, Unturned's method): an orthographic camera in an empty scene, a key light from the top
+    /// Item icons (research S5: photograph each item's own model): an orthographic camera in an empty scene, a key light from the top
     /// left, a cool fill and a rim from behind; guns side-on with the muzzle to the right into a 2:1 picture, melee laid
     /// flat along its length and turned about it until its broad face shows (the old bake showed the machete edge-on
     /// as a hairline), everything else three-quarter from 20 degrees above. Rendered at twice the size and filtered
