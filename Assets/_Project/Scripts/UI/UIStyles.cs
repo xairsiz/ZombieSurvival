@@ -36,39 +36,113 @@ namespace ZS
         public const int XS = 18, S = 20, M = 23, L = 28, XL = 38, XXL = 58, Display = 120;
         public enum Weight { Regular, Medium, SemiBold, Bold }
 
-        /// <summary>The one typeface of the UI, as a swappable asset: a family name under Resources/Fonts with
-        /// -Regular/-Medium/-SemiBold/-Bold files. Barlow Condensed (SIL OFL) is already in the project; swap the
-        /// family here (and drop its files in Resources/Fonts) to change every screen at once.</summary>
-        public static string Family = "BarlowCondensed";
+        /// <summary>
+        /// The three faces of the UI (rework 2, research S9). Condensed (Barlow Condensed): labels, titles, numbers.
+        /// Semi (Barlow Semi Condensed): short sentences that need a little more width, stat labels. Body (Atkinson
+        /// Hyperlegible, made by the Braille Institute for low-vision readers): descriptions, tooltips, help text.
+        /// All three are SIL OFL fonts from the google/fonts repository (Credits/ui.md).
+        /// </summary>
+        public enum Face { Condensed, Semi, Body }
 
-        static readonly Font[] fonts = new Font[4];
+        /// <summary>The faces as swappable assets: family names under Resources/Fonts with -Regular/-Medium/-SemiBold/
+        /// -Bold files (Atkinson Hyperlegible has Regular and Bold only; the in-between weights fall back to those).</summary>
+        public static string Family = "BarlowCondensed";
+        public static string SemiFamily = "BarlowSemiCondensed";
+        public static string BodyFamily = "AtkinsonHyperlegible";
+
+        static readonly Font[] fonts = new Font[12];
         static readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
         static Texture2D white, gradH, gradV, vignette, radial, arc, drop, title, grunge, ring;
 
-        public static Font FontFor(Weight w)
+        public static Font FontFor(Weight w) => FontFor(w, Face.Condensed);
+
+        public static Font FontFor(Weight w, Face face)
         {
-            int i = (int)w;
+            int i = (int)face * 4 + (int)w;
             if (fonts[i]) return fonts[i];
-            string file = Family + (w == Weight.Bold ? "-Bold" : w == Weight.SemiBold ? "-SemiBold" : w == Weight.Medium ? "-Medium" : "-Regular");
+            string family = face == Face.Body ? BodyFamily : face == Face.Semi ? SemiFamily : Family;
+            if (face == Face.Body) w = w >= Weight.SemiBold ? Weight.Bold : Weight.Regular;
+            string file = family + (w == Weight.Bold ? "-Bold" : w == Weight.SemiBold ? "-SemiBold" : w == Weight.Medium ? "-Medium" : "-Regular");
             fonts[i] = Resources.Load<Font>("Fonts/" + file);
+            // a missing face falls back to the condensed family (scripts-only player builds carry no new fonts)
+            if (!fonts[i] && face != Face.Condensed) fonts[i] = FontFor(w, Face.Condensed);
             if (!fonts[i]) fonts[i] = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             return fonts[i];
         }
 
-        /// <summary>Cached label style for a size / weight / alignment.</summary>
+        /// <summary>Cached label style for a size / weight / alignment (Barlow Condensed).</summary>
         public static GUIStyle Style(int size, Weight w = Weight.Medium, TextAnchor anchor = TextAnchor.UpperLeft, bool wrap = false)
+            => Style(size, w, anchor, wrap, Face.Condensed);
+
+        /// <summary>Cached label style for a face / size / weight / alignment.</summary>
+        public static GUIStyle Style(int size, Weight w, TextAnchor anchor, bool wrap, Face face)
         {
-            int key = size * 1000 + (int)w * 100 + (int)anchor * 2 + (wrap ? 1 : 0);
+            int key = (int)face * 1000000 + size * 1000 + (int)w * 100 + (int)anchor * 2 + (wrap ? 1 : 0);
             if (styles.TryGetValue(key, out var s) && s != null) return s;
             s = new GUIStyle(GUI.skin.label)
             {
-                font = FontFor(w), fontSize = size, fontStyle = FontStyle.Normal, alignment = anchor, richText = true,
+                font = FontFor(w, face), fontSize = size, fontStyle = FontStyle.Normal, alignment = anchor, richText = true,
                 wordWrap = wrap, clipping = wrap ? TextClipping.Clip : TextClipping.Overflow,
                 padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0)
             };
             s.normal.textColor = Text;
             styles[key] = s;
             return s;
+        }
+
+        /// <summary>Body text (Atkinson Hyperlegible) wrapped in a rect; returns the height it took.</summary>
+        public static float Body(Rect r, string text, int size, Color color, Weight w = Weight.Regular, bool shadow = false)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var st = Style(size, w, TextAnchor.UpperLeft, true, Face.Body);
+            float h = st.CalcHeight(new GUIContent(text), r.width);
+            Text2(new Rect(r.x, r.y, r.width, h), text, st, color, shadow);
+            return h;
+        }
+
+        /// <summary>Height of wrapped body text at a width.</summary>
+        public static float BodyHeight(string text, int size, float width, Weight w = Weight.Regular)
+            => string.IsNullOrEmpty(text) ? 0f : Style(size, w, TextAnchor.UpperLeft, true, Face.Body).CalcHeight(new GUIContent(text), width);
+
+        /// <summary>A label in Barlow Semi Condensed.</summary>
+        public static void Semi(Rect r, string text, int size, Weight w, Color color, TextAnchor anchor = TextAnchor.UpperLeft, bool shadow = true)
+            => Text2(r, text, Style(size, w, anchor, false, Face.Semi), color, shadow);
+
+        /// <summary>
+        /// Numbers that change (ammo, counts, weight) in fixed-width cells so they do not jitter as digits change
+        /// (Barlow's figures are proportional). Every character takes the width of a "0"; '.', ',', ' ', '/' take
+        /// less. Returns the width drawn.
+        /// </summary>
+        public static float Digits(Rect r, string text, int size, Weight w, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool shadow = true)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float width = DigitsWidth(text, size, w);
+            if (Event.current.type != EventType.Repaint) return width;
+            float x = anchor == TextAnchor.MiddleRight || anchor == TextAnchor.UpperRight || anchor == TextAnchor.LowerRight ? r.xMax - width
+                    : anchor == TextAnchor.MiddleCenter || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.LowerCenter ? r.center.x - width * 0.5f : r.x;
+            var vAnchor = anchor == TextAnchor.UpperLeft || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.UpperRight ? TextAnchor.UpperCenter
+                        : anchor == TextAnchor.LowerLeft || anchor == TextAnchor.LowerCenter || anchor == TextAnchor.LowerRight ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter;
+            var st = Style(size, w, vAnchor);
+            foreach (char c in text)
+            {
+                float cw = DigitCell(c, size, w);
+                if (c != ' ') Text2(new Rect(x - 4, r.y, cw + 8, r.height), c.ToString(), st, color, shadow);
+                x += cw;
+            }
+            return width;
+        }
+
+        public static float DigitsWidth(string text, int size, Weight w)
+        {
+            float x = 0f;
+            foreach (char c in text) x += DigitCell(c, size, w);
+            return x;
+        }
+
+        static float DigitCell(char c, int size, Weight w)
+        {
+            if (c >= '0' && c <= '9') return CharWidth('0', size, w);
+            return CharWidth(c, size, w);
         }
 
         // legacy names used around the code base
