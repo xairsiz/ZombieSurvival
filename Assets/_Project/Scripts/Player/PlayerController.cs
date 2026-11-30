@@ -100,6 +100,7 @@ namespace ZS
             Vector2 look = Vector2.zero;
             if (input && mouse != null)
                 look = mouse.delta.ReadValue() * mouseSensitivity * lookMultiplier;
+            if (GameSettings.InvertY) look.y = -look.y;   // settings screen option
             LookDelta = look;
             yaw += look.x;
             pitch -= look.y;

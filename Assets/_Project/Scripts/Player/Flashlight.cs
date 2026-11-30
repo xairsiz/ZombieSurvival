@@ -71,7 +71,7 @@ namespace ZS
         {
             if (!beam.enabled && !Available)
             {
-                GameManager.NotifyThrottled("No light: hold a Flashlight, or tape one to your gun (craft a Weapon Light).", UIStyles.Muted);
+                GameManager.NotifyThrottled("No light. Hold a torch, or tape one under your gun (craft a Weapon Light).", UIStyles.Muted);
                 return;
             }
             beam.enabled = !beam.enabled;

@@ -145,7 +145,7 @@ namespace ZS
         {
             if (Stats) Stats.Died += OnPlayerDied;
             if (player && firstSpawn) player.Teleport(firstSpawn.position, firstSpawn.eulerAngles.y);
-            Notify("The safehouse won't feed you. Check the crate, then find food, water and a weapon. F1 for controls.", UIStyles.Yellow);
+            Notify("The safehouse won't feed you for long. F1 shows the controls.", UIStyles.Yellow);
             GameSettings.Apply();
             // (Shader.WarmupAllShaders would be the obvious thing here, but in Unity 6.5 with URP it trips an engine
             // assertion about keyword spaces, so shaders are left to compile on first use.)

@@ -459,7 +459,7 @@ namespace ZS.EditorTools
                 PlaceVehicle(Pick(PL.ContainsKey("carWorn") ? "carWorn" : "carWreck"), dress, SitePoint(pf, 0f, 3.2f), yaw + 90f);
                 PlaceVehicle(Pick("carWreck"), dress, SitePoint(pf, 6.6f, 6.5f), yaw + ctx.R(-30f, 30f));
                 PlaceAt(Pick("litter"), dress, SitePoint(pf, -4.5f, -5.5f), 0);
-                sites.Add(("Petrol Station", pf.c, 26f, "Dry pumps, but there is always a can somewhere.", ZombieVariant.Walker, 0f, 6));
+                sites.Add(("Petrol Station", pf.c, 26f, "The pumps ran dry on day two. There is always a can somewhere.", ZombieVariant.Walker, 0f, 6));
             }
             else Debug.LogWarning("[Morriston] no room for the petrol station");
 
@@ -484,7 +484,7 @@ namespace ZS.EditorTools
                 Color mesh = new Color(0.5f, 0.52f, 0.54f);
                 Vector3 c0 = V3(SitePoint(tf, -23f, 19f)), c1 = V3(SitePoint(tf, -23f, -20f)), c2 = V3(SitePoint(tf, 23f, -20f)), c3 = V3(SitePoint(tf, 23f, 19f));
                 Props.Fence(dress, c0, c1, mesh, false); Props.Fence(dress, c1, c2, mesh, false); Props.Fence(dress, c2, c3, mesh, false);
-                sites.Add(("Trading Estate", tf.c, 34f, "Warehouses. Tools, timber, and the men who worked there.", ZombieVariant.Brute, 0.3f, 9));
+                sites.Add(("Trading Estate", tf.c, 34f, "Tools, timber and the night shift. The night shift is still here.", ZombieVariant.Brute, 0.3f, 9));
             }
             else Debug.LogWarning("[Morriston] no room for the trading estate");
 
@@ -515,7 +515,7 @@ namespace ZS.EditorTools
                 Color tin = new Color(0.42f, 0.4f, 0.36f);
                 Vector3 c0 = V3(SitePoint(sf, -18f, 14.5f)), c1 = V3(SitePoint(sf, -18f, -15f)), c2 = V3(SitePoint(sf, 18f, -15f)), c3 = V3(SitePoint(sf, 18f, 14.5f));
                 Props.Fence(dress, c0, c1, tin, false); Props.Fence(dress, c1, c2, tin, false); Props.Fence(dress, c2, c3, tin, false);
-                sites.Add(("Scrapyard", sf.c, 26f, "Engine parts, if you can stand the smell.", ZombieVariant.Crawler, 0.3f, 6));
+                sites.Add(("Scrapyard", sf.c, 26f, "Engine parts for anyone who can stand the smell.", ZombieVariant.Crawler, 0.3f, 6));
             }
             else Debug.LogWarning("[Morriston] no room for the scrapyard");
 
@@ -535,7 +535,7 @@ namespace ZS.EditorTools
                 Color picket = new Color(0.5f, 0.42f, 0.3f);
                 Vector3 c0 = V3(SitePoint(af, -15f, 11.5f)), c1 = V3(SitePoint(af, -15f, -12f)), c2 = V3(SitePoint(af, 15f, -12f)), c3 = V3(SitePoint(af, 15f, 11.5f));
                 Props.Fence(dress, c0, c1, picket, true); Props.Fence(dress, c1, c2, picket, true); Props.Fence(dress, c2, c3, picket, true);
-                sites.Add(("Allotments", af.c, 22f, "Somebody's runner beans are still coming up.", ZombieVariant.Walker, 0f, 4));
+                sites.Add(("Allotments", af.c, 22f, "Somebody's runner beans are still coming up. Somebody is still here.", ZombieVariant.Walker, 0f, 4));
             }
             else Debug.LogWarning("[Morriston] no room for the allotments");
             Debug.Log($"[Morriston] set-piece sites: {string.Join(", ", sites.Select(s => s.name))}");
@@ -1037,7 +1037,7 @@ namespace ZS.EditorTools
                         // facing outward, at whoever arrives
                         PlaceAt(P["SignRoadClosed"], sp, p, Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg);
                     }
-                AddRegion("Morriston Cross", c, 45f, 2, "Police roadblock. It didn't hold.");
+                AddRegion("Morriston Cross", c, 45f, 2, "The police roadblock held for an afternoon.");
                 AddSpawner(c, 30f, 8, ZombieVariant.Police, 0.6f);
                 AddLootPoint(c + new Vector2(18, 0), "lt_police", sp);
                 AddLootPoint(c + new Vector2(-18, 4), "lt_police", sp);
@@ -1078,7 +1078,7 @@ namespace ZS.EditorTools
                         PlaceAt(P["HerasFence"], sp, c + new Vector2(-6f + i * 3.4f, -17f), 0f);
                 for (int i = 0; i < 5; i++) PlaceAt(P["AmmoCrate"], sp, c + Random2(ctx, 3f, 12f), ctx.R(0, 90));
                 for (int i = 0; i < 4; i++) PlaceAt(Pick("barrel"), sp, c + Random2(ctx, 4f, 14f), 0);
-                AddRegion("Army Checkpoint", c, 40f, 2, "The army set up here. Best guns, worst company.");
+                AddRegion("Army Checkpoint", c, 40f, 2, "The army dug in here. The best guns in town, and the worst company.");
                 AddSpawner(c, 25f, 10, ZombieVariant.Soldier, 0.8f);
             }
 
@@ -1091,7 +1091,7 @@ namespace ZS.EditorTools
                 Vector2 toRoad = (rp - c).normalized;
                 PlaceVehicle(P["FireEngine"], sp, c + toRoad * 14f + new Vector2(-toRoad.y, toRoad.x) * 3f, Mathf.Atan2(toRoad.x, toRoad.y) * Mathf.Rad2Deg + 15f, 3.3f, 1.1f);
                 PlaceVehicle(P["FireEngine"], sp, c + toRoad * 13f - new Vector2(-toRoad.y, toRoad.x) * 4f, Mathf.Atan2(toRoad.x, toRoad.y) * Mathf.Rad2Deg - 20f, 3.3f, 1.1f);
-                AddRegion("Morriston Fire Station", c, 35f, 2, "Fire engines that never left.");
+                AddRegion("Morriston Fire Station", c, 35f, 2, "The engines never left the yard. Neither did the crews.");
                 AddSpawner(c, 25f, 6, ZombieVariant.Firefighter, 0.7f);
             }
             // No crafting stations are placed in the world any more: you build a Workbench from a kit (planks and nails,
@@ -1294,14 +1294,14 @@ namespace ZS.EditorTools
             if (woodfield.Count > 0)
             {
                 var c = new Vector2(woodfield.Average(p => p.x), woodfield.Average(p => p.y));
-                AddRegion("Woodfield Street", c, 150f, 1, "Morriston's high street.");
+                AddRegion("Woodfield Street", c, 150f, 1, "Morriston's high street. Shutters down, doors kicked in.");
                 AddSpawner(c, 40f, 8);
             }
             var tab = osm.ways.FirstOrDefault(w => w.Name != null && w.Name.Contains("Tabernacle"));
             if (tab != null)
             {
                 var tc = TerrainBuilder.Bounds(tab.pts).center;
-                AddRegion("Tabernacle Chapel", tc, 35f, 3, "The congregation never left. They can't see you. They can hear you.");
+                AddRegion("Tabernacle Chapel", tc, 35f, 3, "The congregation never left. They cannot see you, but they can hear you.");
                 var ts = AddSpawner(tc, 24f, 6);
                 ts.blindWeight = 1.6f; ts.walkerWeight = 0.5f;       // the chapel belongs to the blind ones: go quietly
             }
@@ -1322,7 +1322,7 @@ namespace ZS.EditorTools
                 if (x1 > x0 && z1 > z0)
                 {
                     var pc = new Vector2((x0 + x1) * 0.5f, (z0 + z1) * 0.5f);
-                    AddRegion("Morriston Park", pc, Mathf.Max(x1 - x0, z1 - z0) * 0.5f, 1, "Dogs. Stay off the grass.");
+                    AddRegion("Morriston Park", pc, Mathf.Max(x1 - x0, z1 - z0) * 0.5f, 1, "Something got to the dogs first. Stay off the grass.");
                     var parkSpawner = AddSpawner(pc, 40f, 5);
                     parkSpawner.houndWeight = 0.45f; parkSpawner.runnerWeight = 0.1f;   // packs of infected dogs
                     if (P.ContainsKey("Playground") && OsmData.PointInPolygon(pc, park.pts) && !InBuilding(pc, 6f)) PlaceAt(P["Playground"], ctx.props, pc, ctx.R(0f, 360f));
@@ -1331,11 +1331,14 @@ namespace ZS.EditorTools
             foreach (var name in new[] { "Bethania Chapel", "Matalan", "Iceland", "Castle Bingo" })
             {
                 var w = osm.ways.FirstOrDefault(x => x.Name == name);
-                if (w != null) AddRegion(name, TerrainBuilder.Bounds(w.pts).center, 30f, 2, "");
+                if (w != null) AddRegion(name, TerrainBuilder.Bounds(w.pts).center, 30f, 2,
+                    name == "Bethania Chapel" ? "The pews are full again. Nobody is singing." :
+                    name == "Castle Bingo" ? "Eyes down. Nobody is calling the numbers now." :
+                    "The shelves went first. Then the people who emptied them.");
             }
             var clase = rb.roads.Where(r => r.name == "Clase Road").SelectMany(r => r.pts).ToList();
-            if (clase.Count > 0) AddRegion("Clase Road", new Vector2(clase.Average(p => p.x), clase.Average(p => p.y)), 120f, 0, "");
-            AddRegion("Graig", new Vector2(-330f, 0f), 200f, 0, "The hills above town.");
+            if (clase.Count > 0) AddRegion("Clase Road", new Vector2(clase.Average(p => p.x), clase.Average(p => p.y)), 120f, 0, "Terraces climbing the hill, every door a gamble.");
+            AddRegion("Graig", new Vector2(-330f, 0f), 200f, 0, "The hills above town. Wind, bracken and nowhere to hide.");
 
             // player spawns: Woodfield Street looking south toward the Tabernacle spire, plus a few others
             Vector2 first = FirstSpawnXZ;
@@ -1347,7 +1350,7 @@ namespace ZS.EditorTools
             {
                 FirstSpawn = marker.transform;
                 SpawnPoints.Insert(0, marker.transform);
-                AddRegion("Safehouse", new Vector2(marker.transform.position.x, marker.transform.position.z), 10f, 5, "Home, for now.");
+                AddRegion("Safehouse", new Vector2(marker.transform.position.x, marker.transform.position.z), 10f, 5, "Home, for now. Keep the door shut.");
             }
             else FirstSpawn = street;
             foreach (var p in new[] { new Vector2(-200f, -120f), new Vector2(150f, 200f), new Vector2(-120f, 250f), new Vector2(250f, -250f) })

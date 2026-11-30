@@ -4,39 +4,52 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Look of the immediate-mode UI: one condensed font family (Barlow Condensed, SIL OFL) in a fixed type scale,
-    /// white at three opacities for hierarchy, amber as the only accent, red only for danger. Panels are soft
-    /// gradients and hairlines instead of heavy boxes. Everything here is cached; nothing is built per frame.
+    /// Look of the immediate-mode UI (remaster, 2026-11-30). One condensed family (Barlow Condensed, SIL OFL) in a
+    /// fixed type scale; warm bone white at three opacities for hierarchy; amber as the one accent; red only for
+    /// danger, dark blood red for damage. Panels are dark, slightly grimy (a CC0 grunge map from ambientCG) with
+    /// hairlines instead of boxes. Body text is never under 19 px at 1080p (Xbox accessibility guideline 101);
+    /// the 13 and 15 px sizes are for one- or two-word capital labels only. Everything here is cached.
     /// </summary>
     public static class UIStyles
     {
-        // palette
-        public static readonly Color Text = new Color(0.96f, 0.95f, 0.92f);
-        public static readonly Color Muted = new Color(0.96f, 0.95f, 0.92f, 0.62f);
-        public static readonly Color Faint = new Color(0.96f, 0.95f, 0.92f, 0.4f);
-        public static readonly Color Accent = new Color(0.91f, 0.64f, 0.24f);
-        public static readonly Color Red = new Color(0.9f, 0.3f, 0.3f);
-        public static readonly Color Green = new Color(0.45f, 0.8f, 0.48f);
-        public static readonly Color Blue = new Color(0.48f, 0.68f, 0.95f);
+        // colour tokens (remaster research R2): ink, ink-2, ink-3, amber, danger, ally, scrim.
+        // ink-2 is for solid panels; ink-3 for hairlines and disabled things; danger colours shapes, not small text.
+        public static readonly Color Text = new Color(0.949f, 0.933f, 0.902f);       // ink #F2EEE6
+        public static readonly Color Muted = new Color(0.949f, 0.933f, 0.902f, 0.7f); // ink-2 (#AEABA6 on the scrim)
+        public static readonly Color Faint = new Color(0.949f, 0.933f, 0.902f, 0.45f);// ink-3
+        public static readonly Color Accent = new Color(0.941f, 0.647f, 0.192f);     // amber #F0A531: the one accent
+        public static readonly Color Red = new Color(1f, 0.42f, 0.353f);             // danger #FF6B5A
+        public static readonly Color Blood = new Color(0.5f, 0.04f, 0.03f);          // damage arcs, title smear
+        public static readonly Color Green = new Color(0.5f, 0.8f, 0.46f);
+        public static readonly Color Blue = new Color(0.353f, 0.706f, 0.91f);        // ally #5AB4E8
         public static readonly Color Orange = Accent;
-        public static readonly Color Yellow = new Color(0.98f, 0.82f, 0.38f);
-        public static readonly Color Gold = new Color(0.95f, 0.75f, 0.32f);
-        public static readonly Color Ink = new Color(0.04f, 0.045f, 0.05f);
+        public static readonly Color Yellow = new Color(0.98f, 0.82f, 0.4f);
+        public static readonly Color Gold = new Color(0.95f, 0.76f, 0.34f);
+        public static readonly Color Ink = new Color(0.055f, 0.063f, 0.071f);        // scrim #0E1012 (dark text on light chips)
+        public static readonly Color PanelBg = new Color(0.055f, 0.063f, 0.071f, 0.92f);
         public static readonly Color Hairline = new Color(1f, 1f, 1f, 0.12f);
+        public static readonly Color RowBg = new Color(0.07f, 0.075f, 0.082f, 0.8f);
+        public static readonly Color RowHover = new Color(1f, 0.93f, 0.8f, 0.1f);
 
-        // type scale
-        public const int XS = 12, S = 14, M = 18, L = 24, XL = 32, XXL = 48, Display = 96;
+        // type scale (1080p reference, font size in px; Barlow Condensed's body height is about 0.9 of it).
+        // XS (labels, legends) keeps a body height of at least 18 px; body text uses M and up.
+        public const int XS = 18, S = 20, M = 23, L = 28, XL = 38, XXL = 58, Display = 120;
         public enum Weight { Regular, Medium, SemiBold, Bold }
+
+        /// <summary>The one typeface of the UI, as a swappable asset: a family name under Resources/Fonts with
+        /// -Regular/-Medium/-SemiBold/-Bold files. Barlow Condensed (SIL OFL) is already in the project; swap the
+        /// family here (and drop its files in Resources/Fonts) to change every screen at once.</summary>
+        public static string Family = "BarlowCondensed";
 
         static readonly Font[] fonts = new Font[4];
         static readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
-        static Texture2D white, gradH, gradV, vignette, radial;
+        static Texture2D white, gradH, gradV, vignette, radial, arc, drop, title, grunge, ring;
 
         public static Font FontFor(Weight w)
         {
             int i = (int)w;
             if (fonts[i]) return fonts[i];
-            string file = w == Weight.Bold ? "BarlowCondensed-Bold" : w == Weight.SemiBold ? "BarlowCondensed-SemiBold" : w == Weight.Medium ? "BarlowCondensed-Medium" : "BarlowCondensed-Regular";
+            string file = Family + (w == Weight.Bold ? "-Bold" : w == Weight.SemiBold ? "-SemiBold" : w == Weight.Medium ? "-Medium" : "-Regular");
             fonts[i] = Resources.Load<Font>("Fonts/" + file);
             if (!fonts[i]) fonts[i] = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             return fonts[i];
@@ -80,6 +93,11 @@ namespace ZS
             }
         }
 
+        /// <summary>The distressed DEAD VALLEY wordmark (Barlow Condensed Bold worn with CC0 rust and scratch maps).</summary>
+        public static Texture2D Title => title ? title : (title = Resources.Load<Texture2D>("UIRemaster/Title_DeadValley"));
+        /// <summary>Grime for panels and screens: white with the dirt in alpha, drawn tinted and tiled.</summary>
+        public static Texture2D Grunge => grunge ? grunge : (grunge = Resources.Load<Texture2D>("UIRemaster/Grunge_Panel"));
+
         /// <summary>Left-to-right alpha ramp (0 → 1), for soft panels behind HUD clusters.</summary>
         public static Texture2D GradientH => gradH ? gradH : (gradH = Ramp(true));
         /// <summary>Bottom-to-top alpha ramp (1 at the bottom).</summary>
@@ -98,44 +116,82 @@ namespace ZS
             return t;
         }
 
-        /// <summary>Dark corners, clear centre.</summary>
-        public static Texture2D Vignette
+        static Texture2D Make(int w, int h, System.Func<float, float, float> alpha)
         {
-            get
-            {
-                if (vignette) return vignette;
-                const int N = 128;
-                vignette = new Texture2D(N, N, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
-                for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
-                    float d = Mathf.Sqrt(dx * dx * 0.8f + dy * dy);
-                    vignette.SetPixel(x, y, new Color(1, 1, 1, Mathf.SmoothStep(0f, 1f, (d - 0.55f) / 0.6f)));
-                }
-                vignette.Apply();
-                return vignette;
-            }
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(alpha((x + 0.5f) / w, (y + 0.5f) / h)) * 255f));
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
         }
 
-        /// <summary>Soft round blob (glows, shadows behind text).</summary>
-        public static Texture2D Radial
+        /// <summary>Dark corners, clear centre.</summary>
+        public static Texture2D Vignette => vignette ? vignette : (vignette = Make(128, 128, (u, v) =>
         {
-            get
-            {
-                if (radial) return radial;
-                const int N = 64;
-                radial = new Texture2D(N, N, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
-                for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N * 0.5f, N * 0.5f)) / (N * 0.5f);
-                    radial.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d)));
-                }
-                radial.Apply();
-                return radial;
-            }
+            float dx = u * 2f - 1f, dy = v * 2f - 1f;
+            float d = Mathf.Sqrt(dx * dx * 0.8f + dy * dy);
+            return Mathf.SmoothStep(0f, 1f, (d - 0.55f) / 0.6f);
+        }));
+
+        /// <summary>Soft round blob (glows, shadows behind text).</summary>
+        public static Texture2D Radial => radial ? radial : (radial = Make(64, 64, (u, v) =>
+        {
+            float d = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f;
+            return Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d);
+        }));
+
+        /// <summary>A soft crescent for the damage-direction indicator: bright in the middle, fading at the tips.
+        /// Drawn above the centre of the screen and rotated towards the hit.</summary>
+        public static Texture2D Arc => arc ? arc : (arc = Make(256, 64, (u, v) =>
+        {
+            // a circle segment: u across, v outwards; the band bows upwards in the middle
+            float x = u * 2f - 1f;
+            float bow = 0.55f - 0.35f * x * x;                     // centre line of the band (texture v)
+            float band = 1f - Mathf.Abs(v - bow) / 0.22f;
+            float tips = 1f - x * x;
+            return Mathf.SmoothStep(0f, 1f, band) * tips * tips;
+        }));
+
+        /// <summary>A blood-drop glyph (bleeding status).</summary>
+        public static Texture2D Drop => drop ? drop : (drop = Make(64, 64, (u, v) =>
+        {
+            // teardrop: a circle at the bottom and a cone to the tip at the top
+            Vector2 p = new Vector2(u - 0.5f, v - 0.36f);
+            float circle = 0.25f - p.magnitude;
+            float cone = v > 0.36f ? (0.25f * (1f - (v - 0.36f) / 0.56f)) - Mathf.Abs(u - 0.5f) : -1f;
+            float d = Mathf.Max(circle, cone);
+            return Mathf.Clamp01(d * 64f + 0.5f);
+        }));
+
+        static Texture2D softBox;
+        /// <summary>Dark backdrop for HUD clusters: solid at one end, fading out along x, with soft top and bottom
+        /// edges (the plain gradients left hard horizontal edges over bright skies).</summary>
+        public static Texture2D SoftBox => softBox ? softBox : (softBox = Make(256, 64, (u, v) =>
+        {
+            float across = 1f - Mathf.SmoothStep(0f, 1f, u);                     // solid at u = 0
+            float ends = Mathf.SmoothStep(0f, 1f, Mathf.Min(v, 1f - v) / 0.35f);
+            return across * ends;
+        }));
+
+        /// <summary>A soft dark cluster backdrop; solidLeft = which side is darkest.</summary>
+        public static void SoftShade(Rect r, float alpha, bool solidLeft)
+        {
+            if (solidLeft) { Tex(r, SoftBox, new Color(0, 0, 0, alpha)); return; }
+            var m = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(new Vector2(-1, 1), r.center);
+            Tex(r, SoftBox, new Color(0, 0, 0, alpha));
+            GUI.matrix = m;
         }
+
+        /// <summary>A thin ring (hold-to-interact progress, menu spinner).</summary>
+        public static Texture2D Ring => ring ? ring : (ring = Make(128, 128, (u, v) =>
+        {
+            float d = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f;
+            return Mathf.Clamp01((0.06f - Mathf.Abs(d - 0.88f)) * 128f * 0.5f + 0.5f);
+        }));
 
         // ------------------------------------------------------------------ drawing
         public static Color A(Color c, float a) { c.a *= a; return c; }
@@ -143,7 +199,7 @@ namespace ZS
         public static void Rect(Rect r, Color c)
         {
             var old = GUI.color;
-            GUI.color = c;
+            GUI.color = c * old;   // multiplied, so a cluster can be faded as a whole
             GUI.DrawTexture(r, White);
             GUI.color = old;
         }
@@ -152,15 +208,46 @@ namespace ZS
         {
             if (!t) return;
             var old = GUI.color;
-            GUI.color = c;
+            GUI.color = c * old;   // multiplied, so a cluster can be faded as a whole
             GUI.DrawTexture(r, t, mode);
+            GUI.color = old;
+        }
+
+        /// <summary>Part of a texture (uv in 0..1, origin bottom-left) stretched over a rect.</summary>
+        public static void TexUV(Rect r, Texture t, Color c, Rect uv)
+        {
+            if (!t) return;
+            var old = GUI.color;
+            GUI.color = c * old;
+            GUI.DrawTextureWithTexCoords(r, t, uv);
+            GUI.color = old;
+        }
+
+        /// <summary>A texture repeated at its own pixel size (scale = screen units per texture pixel).</summary>
+        public static void Tiled(Rect r, Texture t, Color c, float scale = 1f, Vector2 offset = default)
+        {
+            if (!t) return;
+            var old = GUI.color;
+            GUI.color = c * old;   // multiplied, so a cluster can be faded as a whole
+            float tw = t.width * scale, th = t.height * scale;
+            GUI.DrawTextureWithTexCoords(r, t, new Rect(offset.x + r.x / tw, offset.y - r.yMax / th, r.width / tw, r.height / th));
             GUI.color = old;
         }
 
         public static void Panel(Rect r, Color c, bool small = false)
         {
-            float radius = Mathf.Min(small ? 2f : 4f, Mathf.Min(r.width, r.height) * 0.5f);
-            GUI.DrawTexture(r, White, ScaleMode.StretchToFill, true, 0f, c, 0f, radius);
+            float radius = Mathf.Min(small ? 2f : 3f, Mathf.Min(r.width, r.height) * 0.5f);
+            GUI.DrawTexture(r, White, ScaleMode.StretchToFill, true, 0f, c * GUI.color, 0f, radius);
+        }
+
+        /// <summary>The standard dark panel: near-black, a little grime, a hairline frame and an amber cap.</summary>
+        public static void Sheet(Rect r, float alpha = 1f, bool cap = true)
+        {
+            // a plain quad: the rounded-rect path of DrawTexture came out far more transparent than its alpha
+            Rect(r, A(PanelBg, alpha));
+            Tiled(r, Grunge, new Color(0.5f, 0.46f, 0.4f, 0.07f * alpha), 0.9f);
+            Outline(r, A(Hairline, alpha));
+            if (cap) Rect(new Rect(r.x, r.y, r.width, 2), A(Accent, alpha));
         }
 
         /// <summary>1 px outline.</summary>
@@ -176,16 +263,31 @@ namespace ZS
         public static void Shade(Rect r, float alpha, bool fromRight)
         {
             var m = GUI.matrix;
-            if (!fromRight)
-            {
-                GUIUtility.ScaleAroundPivot(new Vector2(-1, 1), r.center);
-            }
+            if (!fromRight) GUIUtility.ScaleAroundPivot(new Vector2(-1, 1), r.center);
             Tex(r, GradientH, new Color(0, 0, 0, alpha));
+            GUI.matrix = m;
+        }
+
+        /// <summary>A colour that is solid at the left edge and fades out to the right.</summary>
+        public static void FadeRight(Rect r, Color c)
+        {
+            var m = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(new Vector2(-1, 1), r.center);
+            Tex(r, GradientH, c);
             GUI.matrix = m;
         }
 
         /// <summary>Dark backdrop that fades upwards (for bottom-anchored clusters).</summary>
         public static void ShadeUp(Rect r, float alpha) => Tex(r, GradientV, new Color(0, 0, 0, alpha));
+
+        /// <summary>Dark backdrop that fades downwards (for top-anchored clusters).</summary>
+        public static void ShadeDown(Rect r, float alpha)
+        {
+            var m = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(new Vector2(1, -1), r.center);
+            Tex(r, GradientV, new Color(0, 0, 0, alpha));
+            GUI.matrix = m;
+        }
 
         public static void Bar(Rect r, float fill, Color c, Color bg)
         {
@@ -194,14 +296,50 @@ namespace ZS
             if (fill > 0.001f) Rect(new Rect(r.x, r.y, r.width * fill, r.height), c);
         }
 
-        /// <summary>Text with a soft 1 px drop shadow (readable on any background).</summary>
+        /// <summary>A bar cut into equal cells; the last partial cell is drawn partly. ghost (≥ fill) shows recent loss.</summary>
+        public static void SegBar(Rect r, float fill, int cells, float gap, Color c, Color bg, float ghost = -1f, Color ghostColor = default)
+        {
+            float cw = (r.width - gap * (cells - 1)) / cells;
+            fill = Mathf.Clamp01(fill);
+            for (int i = 0; i < cells; i++)
+            {
+                var cell = new Rect(r.x + i * (cw + gap), r.y, cw, r.height);
+                Rect(cell, bg);
+                float a = i / (float)cells, b = (i + 1) / (float)cells;
+                if (ghost > fill)
+                {
+                    float g = Mathf.Clamp01((Mathf.Min(ghost, b) - a) / (b - a));
+                    if (g > 0f) Rect(new Rect(cell.x, cell.y, cell.width * g, cell.height), ghostColor);
+                }
+                float f = Mathf.Clamp01((fill - a) / (b - a));
+                if (f > 0f) Rect(new Rect(cell.x, cell.y, cell.width * f, cell.height), c);
+            }
+        }
+
+        /// <summary>True while the HUD draws text straight over the 3D world: text then gets a thin dark outline and
+        /// an underlay (research R2: gradients alone fail contrast over the bright seafront sky and the bog fog).</summary>
+        public static bool WorldText;
+
+        /// <summary>Text with a soft drop shadow (readable on any background); outlined while <see cref="WorldText"/>.</summary>
         public static void Text2(Rect r, string text, GUIStyle style, Color color, bool shadow = true)
         {
             var old = style.normal.textColor;
             if (shadow && text != null && text.IndexOf("<color", System.StringComparison.Ordinal) < 0)
             {
-                style.normal.textColor = new Color(0, 0, 0, color.a * 0.6f);
-                GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
+                if (WorldText && Event.current.type == EventType.Repaint)
+                {
+                    // a faint rim up-left and a firmer underlay down-right: reads over sky and fog, and costs two
+                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame)
+                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.4f);
+                    GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
+                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.7f);
+                    GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
+                }
+                else
+                {
+                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.65f);
+                    GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
+                }
             }
             style.normal.textColor = color;
             GUI.Label(r, text, style);
@@ -213,34 +351,121 @@ namespace ZS
 
         public static Vector2 Measure(string text, int size, Weight w) => Style(size, w).CalcSize(new GUIContent(text));
 
+        static readonly Dictionary<long, float> charW = new Dictionary<long, float>();
+        static float CharWidth(char c, int size, Weight w)
+        {
+            long key = ((long)c << 20) | ((long)size << 4) | (long)w;
+            if (charW.TryGetValue(key, out float v)) return v;
+            v = c == ' ' ? Style(size, w).CalcSize(new GUIContent("a a")).x - Style(size, w).CalcSize(new GUIContent("aa")).x
+                         : Style(size, w).CalcSize(new GUIContent(c.ToString())).x;
+            charW[key] = v;
+            return v;
+        }
+
+        /// <summary>Width of a letter-spaced line (see <see cref="Tracked"/>).</summary>
+        public static float TrackedWidth(string text, int size, Weight w, float tracking)
+        {
+            float x = 0f;
+            foreach (char c in text) x += CharWidth(c, size, w) + tracking;
+            return Mathf.Max(0f, x - tracking);
+        }
+
+        /// <summary>Letter-spaced capitals for headers and labels (IMGUI has no tracking, so it draws glyph by glyph).</summary>
+        public static void Tracked(Rect r, string text, int size, Weight w, Color color, float tracking, TextAnchor anchor = TextAnchor.MiddleLeft, bool shadow = true)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (tracking < 0.05f) { T(r, text, size, w, color, anchor, shadow); return; }
+            if (Event.current.type != EventType.Repaint) return;   // glyph-by-glyph text has nothing to lay out
+            float width = TrackedWidth(text, size, w, tracking);
+            float x = anchor == TextAnchor.MiddleCenter || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.LowerCenter ? r.center.x - width * 0.5f
+                    : anchor == TextAnchor.MiddleRight || anchor == TextAnchor.UpperRight || anchor == TextAnchor.LowerRight ? r.xMax - width : r.x;
+            var vAnchor = anchor == TextAnchor.UpperLeft || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.UpperRight ? TextAnchor.UpperLeft
+                        : anchor == TextAnchor.LowerLeft || anchor == TextAnchor.LowerCenter || anchor == TextAnchor.LowerRight ? TextAnchor.LowerLeft : TextAnchor.MiddleLeft;
+            var st = Style(size, w, vAnchor);
+            foreach (char c in text)
+            {
+                float cw = CharWidth(c, size, w);
+                if (c != ' ') Text2(new Rect(x, r.y, cw + 4, r.height), c.ToString(), st, color, shadow);
+                x += cw + tracking;
+            }
+        }
+
+        /// <summary>Small section header: amber tick, letter-spaced caps, a hairline to the right.</summary>
+        public static void Header(Rect r, string text, Color? color = null, bool line = true)
+        {
+            Rect(new Rect(r.x, r.center.y - 6, 3, 12), Accent);
+            string up = text.ToUpperInvariant();
+            Tracked(new Rect(r.x + 12, r.y, r.width - 12, r.height), up, XS, Weight.Bold, color ?? Muted, 1.6f);
+            if (line)
+            {
+                float w = TrackedWidth(up, XS, Weight.Bold, 1.6f);
+                Rect(new Rect(r.x + 24 + w, r.center.y, Mathf.Max(0, r.width - 24 - w), 1), Hairline);
+            }
+        }
+
         // ------------------------------------------------------------------ controls
         static int hoverId = -1;
+        static readonly Dictionary<int, float> hoverAnim = new Dictionary<int, float>();
+        static float lastAnimFrame = -1f;
+        /// <summary>Set by settings rows under the mouse; the settings screen prints it as the help line.</summary>
+        public static string HoverHint;
+
+        /// <summary>Eased 0..1 hover amount for a control, advanced on repaint in unscaled time (menus run paused).</summary>
+        static float HoverAmount(int key, bool hover)
+        {
+            hoverAnim.TryGetValue(key, out float v);
+            if (Event.current.type == EventType.Repaint)
+            {
+                float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
+                v = Mathf.MoveTowards(v, hover ? 1f : 0f, dt * (hover ? 9f : 5f));
+                hoverAnim[key] = v;
+            }
+            return v * v * (3f - 2f * v);
+        }
+
+        static int KeyOf(string label, Rect r) => label.GetHashCode() ^ ((int)r.y * 7919) ^ ((int)r.x * 104729);
+
+        static void HoverSound(int id, bool hover)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (hover && hoverId != id) { hoverId = id; AudioFX.Play2D("ui_hover", 0.5f, 1f, 0.02f); }
+            else if (!hover && hoverId == id) hoverId = -1;
+        }
 
         /// <summary>
-        /// Flat menu button: caps text, amber bar + tint on hover, hover/click sounds. kind 0 = list button (left aligned),
+        /// Buttons. kind 0 = menu list item (big caps, slides right on hover with an amber bar),
         /// 1 = solid button (centred), 2 = subtle small button.
         /// </summary>
         public static bool Btn(Rect r, string label, bool enabled = true, int kind = 1, int fontSize = M)
         {
             var e = Event.current;
             bool hover = enabled && r.Contains(e.mousePosition);
-            int id = GUIUtility.GetControlID(FocusType.Passive) ^ label.GetHashCode();
-            if (hover && hoverId != id && e.type == EventType.Repaint) { hoverId = id; AudioFX.Play2D("ui_hover", 0.5f, 1f, 0.02f); }
-            else if (!hover && hoverId == id && e.type == EventType.Repaint) hoverId = -1;
+            int id = KeyOf(label, r);
+            HoverSound(id, hover);
+            float h = HoverAmount(id, hover);
+            string up = label.ToUpperInvariant();
 
             if (kind == 0)
             {
-                if (hover) { Tex(r, GradientH, A(Accent, 0.18f)); Rect(new Rect(r.x, r.y + 4, 3, r.height - 8), Accent); }
-                T(new Rect(r.x + 18, r.y, r.width - 18, r.height), label.ToUpperInvariant(), fontSize, Weight.SemiBold,
-                    !enabled ? Faint : hover ? Color.white : Muted, TextAnchor.MiddleLeft);
+                if (h > 0.01f)
+                {
+                    FadeRight(new Rect(r.x, r.y, r.width * (0.4f + 0.6f * h), r.height), A(Accent, 0.16f * h));
+                    Rect(new Rect(r.x, r.y + r.height * 0.18f, 3, r.height * 0.64f), A(Accent, h));
+                }
+                Color c = !enabled ? A(Text, 0.28f) : Color.Lerp(Muted, Color.white, h);
+                Tracked(new Rect(r.x + 22 + 10 * h, r.y, r.width - 32, r.height), up, fontSize, Weight.SemiBold, c, fontSize >= L ? 2.2f : 1.4f);
             }
             else
             {
-                Color bg = !enabled ? new Color(1, 1, 1, 0.04f) : hover ? A(Accent, kind == 2 ? 0.25f : 0.9f) : new Color(1, 1, 1, kind == 2 ? 0.06f : 0.1f);
-                Panel(r, bg, true);
-                if (!hover && enabled && kind == 1) Outline(r, new Color(1, 1, 1, 0.14f));
-                T(r, label.ToUpperInvariant(), fontSize, Weight.SemiBold,
-                    !enabled ? Faint : hover && kind == 1 ? Ink : Text, TextAnchor.MiddleCenter, kind != 1 || !hover);
+                // kind 3 = the primary action: solid amber, dark letters, brightening on hover
+                Color bg = !enabled ? new Color(1, 1, 1, 0.04f)
+                         : kind == 3 ? Color.Lerp(Accent, new Color(1f, 0.8f, 0.45f), h)
+                         : kind == 2 ? Color.Lerp(new Color(1, 1, 1, 0.06f), A(Accent, 0.28f), h)
+                         : Color.Lerp(new Color(1, 1, 1, 0.08f), A(Accent, 0.92f), h);
+                Rect(r, bg);
+                if (enabled && kind == 1) Outline(r, A(Color.Lerp(new Color(1, 1, 1, 0.18f), Accent, h), 1f));
+                Color tc = !enabled ? Faint : kind == 3 ? Ink : kind == 1 ? Color.Lerp(Text, Ink, h) : Text;
+                Tracked(r, up, fontSize, Weight.Bold, tc, 1.4f, TextAnchor.MiddleCenter, kind == 2 || (kind == 1 && h < 0.5f));
             }
             if (enabled && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
             {
@@ -256,28 +481,45 @@ namespace ZS
         {
             var e = Event.current;
             bool hover = r.Contains(e.mousePosition);
-            T(r, label.ToUpperInvariant(), M, Weight.SemiBold, active ? Text : hover ? Muted : Faint, TextAnchor.MiddleCenter);
-            if (active) Rect(new Rect(r.x + 6, r.yMax - 3, r.width - 12, 3), Accent);
+            int id = KeyOf(label, r);
+            HoverSound(id, hover && !active);
+            float h = HoverAmount(id, hover || active);
+            Tracked(r, label.ToUpperInvariant(), M, Weight.SemiBold, active ? Text : Color.Lerp(Faint, Muted, h), 1.4f, TextAnchor.MiddleCenter);
+            float uw = (r.width - 12) * (active ? 1f : h * 0.4f);
+            if (uw > 1f) Rect(new Rect(r.center.x - uw * 0.5f, r.yMax - 3, uw, active ? 3 : 1), active ? Accent : Muted);
             if (e.type == EventType.MouseDown && e.button == 0 && hover) { e.Use(); AudioFX.Play2D("ui_click", 0.5f); return true; }
             return false;
         }
 
         static int dragSlider = -1;
 
+        /// <summary>One settings row's frame: hover highlight, label, and the help line when hovered.</summary>
+        static void Row(Rect r, string label, string hint, out bool hover)
+        {
+            hover = r.Contains(Event.current.mousePosition);
+            if (hover)
+            {
+                Tex(r, GradientH, new Color(1f, 0.92f, 0.8f, 0.05f));
+                Rect(new Rect(r.x, r.y + 6, 2, r.height - 12), Accent);
+                if (hint != null) HoverHint = hint;
+            }
+            T(new Rect(r.x + 16, r.y, r.width * 0.45f, r.height), label, M, Weight.Medium, hover ? Text : Muted, TextAnchor.MiddleLeft);
+        }
+
         /// <summary>Thin slider with a value readout.</summary>
-        public static float Slider(Rect r, string label, float value, float min, float max, string format = "0")
+        public static float Slider(Rect r, string label, float value, float min, float max, string format = "0", string hint = null)
         {
             var e = Event.current;
-            int id = GUIUtility.GetControlID(FocusType.Passive);
-            T(new Rect(r.x, r.y, r.width * 0.45f, r.height), label.ToUpperInvariant(), S, Weight.SemiBold, Muted, TextAnchor.MiddleLeft);
-            var track = new Rect(r.x + r.width * 0.45f, r.center.y - 2, r.width * 0.42f, 4);
+            int id = KeyOf(label, r);
+            Row(r, label, hint, out bool hover);
+            var track = new Rect(r.x + r.width * 0.5f, r.center.y - 2, r.width * 0.38f, 4);
             float t = Mathf.InverseLerp(min, max, value);
             Rect(track, new Color(1, 1, 1, 0.12f));
             Rect(new Rect(track.x, track.y, track.width * t, track.height), Accent);
-            var knob = new Rect(track.x + track.width * t - 6, track.center.y - 8, 12, 16);
-            Panel(knob, Text, true);
-            T(new Rect(track.xMax + 10, r.y, r.xMax - track.xMax - 10, r.height), value.ToString(format, System.Globalization.CultureInfo.InvariantCulture), S, Weight.SemiBold, Text, TextAnchor.MiddleRight);
-            var hit = new Rect(track.x - 8, r.y, track.width + 16, r.height);
+            var knob = new Rect(track.x + track.width * t - 5, track.center.y - 9, 10, 18);
+            Panel(knob, hover || dragSlider == id ? Color.white : Text, true);
+            T(new Rect(track.xMax + 10, r.y, r.xMax - track.xMax - 18, r.height), value.ToString(format, System.Globalization.CultureInfo.InvariantCulture), M, Weight.SemiBold, Text, TextAnchor.MiddleRight);
+            var hit = new Rect(track.x - 10, r.y, track.width + 20, r.height);
             if (e.type == EventType.MouseDown && e.button == 0 && hit.Contains(e.mousePosition)) { dragSlider = id; e.Use(); }
             if (dragSlider == id)
             {
@@ -292,20 +534,29 @@ namespace ZS
             return value;
         }
 
-        /// <summary>Row with a label and a choice that cycles on click (e.g. LOW / MEDIUM / HIGH).</summary>
-        public static int Choice(Rect r, string label, int index, string[] options)
+        /// <summary>Row with a label and a choice: click the arrows (or left / right half) to step through the options.</summary>
+        public static int Choice(Rect r, string label, int index, string[] options, string hint = null)
         {
             var e = Event.current;
-            T(new Rect(r.x, r.y, r.width * 0.45f, r.height), label.ToUpperInvariant(), S, Weight.SemiBold, Muted, TextAnchor.MiddleLeft);
-            var box = new Rect(r.x + r.width * 0.45f, r.y + 3, r.width * 0.55f, r.height - 6);
+            Row(r, label, hint, out _);
+            var box = new Rect(r.x + r.width * 0.5f, r.y + 5, r.width * 0.5f - 8, r.height - 10);
             bool hover = box.Contains(e.mousePosition);
-            Panel(box, hover ? A(Accent, 0.22f) : new Color(1, 1, 1, 0.07f), true);
-            T(new Rect(box.x + 10, box.y, 24, box.height), "‹", M, Weight.Bold, Faint, TextAnchor.MiddleLeft);
-            T(new Rect(box.xMax - 34, box.y, 24, box.height), "›", M, Weight.Bold, Faint, TextAnchor.MiddleRight);
-            T(box, options[Mathf.Clamp(index, 0, options.Length - 1)].ToUpperInvariant(), S, Weight.SemiBold, Text, TextAnchor.MiddleCenter);
-            if (e.type == EventType.MouseDown && hover)
+            bool left = hover && e.mousePosition.x < box.center.x;
+            Panel(box, hover ? new Color(1f, 0.9f, 0.75f, 0.1f) : new Color(1, 1, 1, 0.05f), true);
+            T(new Rect(box.x + 12, box.y, 24, box.height), "‹", L, Weight.Bold, hover && left ? Accent : Faint, TextAnchor.MiddleLeft);
+            T(new Rect(box.xMax - 36, box.y, 24, box.height), "›", L, Weight.Bold, hover && !left ? Accent : Faint, TextAnchor.MiddleRight);
+            int i = Mathf.Clamp(index, 0, options.Length - 1);
+            Tracked(box, options[i].ToUpperInvariant(), S, Weight.Bold, Text, 1.2f, TextAnchor.MiddleCenter);
+            // position pips under the value (short lists only)
+            if (options.Length <= 6)
             {
-                index = e.button == 1 || e.mousePosition.x < box.center.x - box.width * 0.25f ? index - 1 : index + 1;
+                float pw = 10f, pg = 4f, total = options.Length * pw + (options.Length - 1) * pg;
+                for (int k = 0; k < options.Length; k++)
+                    Rect(new Rect(box.center.x - total * 0.5f + k * (pw + pg), box.yMax - 4, pw, 2), k == i ? Accent : new Color(1, 1, 1, 0.14f));
+            }
+            if (e.type == EventType.MouseDown && hover && (e.button == 0 || e.button == 1))
+            {
+                index = e.button == 1 || left ? index - 1 : index + 1;
                 index = (index + options.Length) % options.Length;
                 GUI.changed = true;
                 e.Use();
@@ -314,11 +565,42 @@ namespace ZS
             return index;
         }
 
+        public static bool Toggle(Rect r, string label, bool value, string hint = null) => Choice(r, label, value ? 1 : 0, OffOn, hint) == 1;
+        static readonly string[] OffOn = { "Off", "On" };
+
+        /// <summary>A read-only row: label on the left, value text on the right (key bindings).</summary>
+        public static void InfoRow(Rect r, string label, string value)
+        {
+            Row(r, label, null, out _);
+            KeyCaps(new Rect(r.x + r.width * 0.5f, r.y, r.width * 0.5f - 8, r.height), value);
+        }
+
+        /// <summary>Draws "SHIFT + W" style text as key caps, left to right ("/" separates alternatives).</summary>
+        public static void KeyCaps(Rect r, string keys)
+        {
+            float x = r.x;
+            foreach (var raw in keys.Split(' '))
+            {
+                if (raw.Length == 0) continue;
+                if (raw == "/" || raw == "+" || raw == "or")
+                {
+                    T(new Rect(x, r.y, 24, r.height), raw, S, Weight.SemiBold, Faint, TextAnchor.MiddleCenter);
+                    x += 24;
+                    continue;
+                }
+                float w = Mathf.Max(30f, Measure(raw, S, Weight.Bold).x + 18f);
+                KeyCap(new Rect(x, r.center.y - 14, w, 28), raw);
+                x += w + 6;
+            }
+        }
+
         /// <summary>Small key-cap, e.g. [E].</summary>
         public static void KeyCap(Rect r, string key)
         {
-            Panel(r, new Color(1, 1, 1, 0.9f), true);
-            T(r, key, S, Weight.Bold, Ink, TextAnchor.MiddleCenter, false);
+            Panel(new Rect(r.x, r.y + 2, r.width, r.height), new Color(0, 0, 0, 0.45f), true);
+            Panel(r, new Color(0.93f, 0.91f, 0.86f, 0.95f), true);
+            Rect(new Rect(r.x + 2, r.yMax - 3, r.width - 4, 2), new Color(0, 0, 0, 0.18f));
+            T(new Rect(r.x, r.y - 1, r.width, r.height), key, S, Weight.Bold, Ink, TextAnchor.MiddleCenter, false);
         }
 
         public static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
