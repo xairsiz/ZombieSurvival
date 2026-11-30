@@ -54,7 +54,6 @@ namespace ZS
         Vector3 vel;
         float yawRate, grindAt = -9f;
         float sideLoad;      // how much of the tyres' sideways grip the last step used, 0..1 (1 = sliding)
-        AudioSource skid;
 
         Vector3 Forward => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         Vector3 Right => Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
@@ -73,7 +72,6 @@ namespace ZS
             Speed = 0f;
             aLongSmooth = 0f; LoadShift = 0f;
             shiftCutUntil = limiterAt = -9f;
-            if (skid) skid.Stop();
         }
 
         // ------------------------------------------------------------------ the box
@@ -90,7 +88,7 @@ namespace ZS
             if (target != 0 && ClutchPedal < 0.6f && !automatic && !Stalled) { Grind("Hold C (clutch) to change gear"); return; }
             Gear = target;
             if (target != 0) shiftCutUntil = Time.time + shiftCut;
-            AudioFX.Play2D("rl_bolt", 0.35f, 0.7f, 0.06f);
+            AudioFX.Play2D("car_gear", 0.5f);
         }
 
         void Grind(string hint)
@@ -118,7 +116,6 @@ namespace ZS
             Stalled = true;
             Rpm = 0f;
             StopEngineAudio();
-            AudioFX.Play("car_off", transform.position, 0.8f, 1.1f);
             GameManager.Notify("Stalled. Clutch down (C) and press R to start it", UIStyles.Accent);
         }
 
@@ -265,18 +262,7 @@ namespace ZS
         {
             float speed = vel.magnitude;
             float amount = Mathf.Clamp01((Mathf.Abs(SlipAngle) - 8f) / 22f) * Mathf.Clamp01(speed / 8f) + Wheelspin * 0.7f * Mathf.Clamp01(speed / 3f + 0.4f);
-            if (amount > 0.02f && !skid)
-            {
-                skid = gameObject.AddComponent<AudioSource>();
-                skid.loop = true; skid.playOnAwake = false; skid.spatialBlend = 0.5f; skid.dopplerLevel = 0f;
-                skid.minDistance = 5f; skid.maxDistance = 70f; skid.rolloffMode = AudioRolloffMode.Linear;
-                skid.clip = AudioFX.Ensure() ? AudioFX.I.Resolve("car_skid", out _) : null;
-            }
-            if (!skid || !skid.clip) return;
-            if (amount > 0.02f && !skid.isPlaying) skid.Play();
-            skid.volume = Mathf.Clamp01(amount) * 0.7f * (AudioFX.I ? AudioFX.I.masterVolume : 1f);
-            skid.pitch = 0.85f + 0.3f * Mathf.Clamp01(speed / 25f);
-            if (amount <= 0.02f && skid.isPlaying) skid.Stop();
+            // the squeal itself is VehicleAudio's (recorded tyre loops per surface); a hard slide still carries
             if (amount > 0.3f) NoiseSystem.Emit(transform.position, 30f);
         }
     }
