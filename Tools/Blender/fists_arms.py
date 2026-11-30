@@ -91,12 +91,13 @@ def run(f):
 
 
 # ------------------------------------------------------------------ the punches
-def punch_track(side, keys):
-    """keys: [(frame, target, ease)] for the punching hand -> a function of the frame."""
+def punch_track(side, keys, up=1.0):
+    """keys: [(frame, target, ease)] for the punching hand -> a function of the frame. up: how much a raised elbow
+    is penalised (a hook lifts it on purpose)."""
     pos = Track([(k[0], k[1]["wrist"], k[2]) for k in keys])
     dr = Track([(k[0], k[1]["dir"], k[2]) for k in keys])
     pa = Track([(k[0], k[1]["palm"], k[2]) for k in keys])
-    return lambda f: {"wrist": pos.at(f), "dir": nrm(dr.at(f)), "palm": nrm(pa.at(f)), "out": keys[0][1]["out"]}
+    return lambda f: {"wrist": pos.at(f), "dir": nrm(dr.at(f)), "palm": nrm(pa.at(f)), "out": keys[0][1]["out"], "up": up}
 
 
 def sh_track(keys):
@@ -130,6 +131,26 @@ cross_sh = {"R": sh_track([(0, (0, 0, 0), "smooth"), (C["load"], C["shoulderLoad
 
 def cross(f):
     return {"R": cross_R(f), "L": cross_L(f), "shoulder": {"R": cross_sh["R"](f), "L": cross_sh["L"](f)}}
+
+
+# ------------------------------------------------------------------ Hook (the heavy punch, right mouse button)
+# The master plan's FST_HookR: 0.85 s; wind-up to 0.18 s (back 4, down 3, out 5 cm); a horizontal arc with the elbow
+# raised and bent near 90 degrees; contact at 0.30 s, the fist palm down; follow-through to about 10 degrees left of
+# the middle by 0.40 s; back to the guard by 0.85 s. The left fist stays up guarding the chin (moves under 3 cm).
+H = P["hook"]
+HOOK_N, HOOK_HIT = H["frames"], H["hit"]
+hook_R = punch_track("R", [(0, G["R"], "smooth"), (H["load"], fist(*H["windup"]), "out2"),
+                           (H["mid"], fist(*H["arc"]), "in2"), (HOOK_HIT, fist(*H["R"]), "in2"),
+                           (H["follow"], fist(*H["through"]), "out2"), (H["back"], offset(G["R"], (0, 0.01, 0.0)), "out"),
+                           (HOOK_N - 1, G["R"], "smooth")], up=H.get("elbowUp", 0.15))
+hook_L = punch_track("L", [(0, G["L"], "smooth"), (HOOK_HIT, fist(*H["L"]), "smooth"), (HOOK_N - 1, G["L"], "smooth")])
+hook_sh = {"R": sh_track([(0, (0, 0, 0), "smooth"), (H["load"], H["shoulderLoad"], "out2"), (HOOK_HIT, H["shoulderR"], "in2"),
+                          (H["follow"], H["shoulderR"], "smooth"), (H["back"], (0, 0, 0), "out")]),
+           "L": sh_track([(0, (0, 0, 0), "smooth"), (HOOK_HIT, H["shoulderL"], "smooth"), (HOOK_N - 1, (0, 0, 0), "smooth")])}
+
+
+def hook(f):
+    return {"R": hook_R(f), "L": hook_L(f), "shoulder": {"R": hook_sh["R"](f), "L": hook_sh["L"](f)}}
 
 
 # ------------------------------------------------------------------ Inspect
@@ -178,6 +199,7 @@ clips = [("Idle", IDLE_N, based(idle), fixed(TIGHT), None, True),
          ("Run", RUN_N, based(run, P.get("runShoulders")), fixed(f"fist:{cfg.get('runFist', 80)}"), None, True),
          ("Jab", JAB_N, based(jab), fixed(TIGHT), JAB_HIT + 1, False),
          ("Cross", CROSS_N, based(cross), fixed(TIGHT), CROSS_HIT + 1, False),
+         ("Hook", HOOK_N, based(hook), fixed(TIGHT), HOOK_HIT + 1, False),
          ("Inspect", INSPECT_N, based(inspect), lambda f: {s: f"fist:{insp_fing[s].at(f):.0f}" for s in ("R", "L")}, None, False)]
 only = cfg.get("only")
 report = []
@@ -189,7 +211,7 @@ for name, n, pose, fing, hit, loop in clips:
 if cfg.get("renders"):
     def frames(rep):
         n = rep["frames"]
-        if rep["name"] in ("Jab", "Cross"):
+        if rep["name"] in ("Jab", "Cross", "Hook"):
             h = rep["hitFrame"]
             return sorted({1, max(1, h - 3), max(1, h - 1), h, min(n, h + 3), min(n, h + 7), n})
         return sorted({1, n // 4, n // 2, 3 * n // 4, n} if rep["name"] != "Inspect" else set(range(1, n + 1, 10)))

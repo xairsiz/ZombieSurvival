@@ -388,7 +388,28 @@ class Rig:
         e2 = u.cross(e1)
         return c, r, e1, e2
 
-    def solve_side(self, s, wrist_c, hand_dir_c=None, palm_c=None, grip=None, prev_theta=None, elbow_out=0.6, forearm_c=None):
+    def lens_report(self):
+        """The master plan's lens keep-out (GUN2) on the drawn mesh: the arms' evaluated vertices in camera space; the
+        nearest one to the eye inside the 50-degree view widened by 0.02 m, and how many sit at 0 < depth < 0.10 m in
+        it. Returns (nearest metres, count)."""
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = self.arms.evaluated_get(dg)
+        me = ev.to_mesh()
+        M = self.arms.matrix_world
+        near, bad = 9.0, 0
+        for v in me.vertices:
+            d = self.w2c(M @ v.co)
+            z = d.y
+            if z <= 0.0:
+                continue
+            if abs(d.x) <= 0.829 * z + 0.02 and abs(d.z) <= 0.4663 * z + 0.02:
+                near = min(near, d.length)
+                if z < 0.10:
+                    bad += 1
+        ev.to_mesh_clear()
+        return near, bad
+
+    def solve_side(self, s, wrist_c, hand_dir_c=None, palm_c=None, grip=None, prev_theta=None, elbow_out=0.6, forearm_c=None, elbow_up=1.0, dry=False):
         """Places one arm. Fist: wrist_c (camera point), hand_dir_c (where the fist should point; the wrist is made
         straight, so the forearm's direction is used, chosen as close to it as the reach circle allows) and palm_c
         (which way the palm faces). Grip: grip = (point, handle up, edge forward) in camera space; the hand turns with
@@ -428,7 +449,7 @@ class Rig:
             fdir = (Wp - E).normalized()
             bend = math.degrees(fdir.angle(want))
             # elbows down and out: a raised or tucked-in elbow is penalised, and so is a jump from the last frame
-            up_pen = max(0.0, (E - S).dot(-down) + 0.02) * 400.0
+            up_pen = max(0.0, (E - S).dot(-down) + 0.02) * 400.0 * elbow_up     # a hook lifts the elbow on purpose
             in_pen = max(0.0, -(E - S).dot(side_out) * elbow_out) * 300.0
             cont = 0.0
             if prev_theta is not None:
@@ -437,6 +458,8 @@ class Rig:
             cost = bend + up_pen + in_pen + cont
             if best is None or cost < best[0]:
                 best = (cost, th, E, fdir)
+        if dry:                                            # only scoring a candidate grip (the bat's left hand)
+            return best[0] + pulled * 2000.0, math.degrees(best[3].angle(want))
         _, th, E, fdir = best
         if Rh is None:
             # a straight wrist: the hand's own axis along the forearm, its palm turned towards palm_c
@@ -521,6 +544,7 @@ class Rig:
         for n in chain + ["Arm_R", "Arm_L"]:
             pb[n].matrix_basis = self.idle_basis[n]
         prev = {"R": None, "L": None}
+        self._follow_roll = {}
         rep = {"name": name, "frames": n_frames, "length": (n_frames - (0 if loop else 1)) / FPS, "loop": loop,
                "hitFrame": hit_frame or 1, "hitTime": ((hit_frame or 1) - 1) / FPS,
                "wristR": [], "wristL": [], "elbowErr": 0.0, "pulled": 0.0, "nearLens": 9.0, "rightInView": 0, "leftInView": 0}
@@ -537,7 +561,7 @@ class Rig:
                 if "grip" in ps:
                     prev[s] = self.solve_side(s, None, grip=(ps["grip"], ps["up"], ps["fwd"]), prev_theta=prev[s], elbow_out=ps.get("out", 0.6), forearm_c=ps.get("forearm"))
                 else:
-                    prev[s] = self.solve_side(s, ps["wrist"], hand_dir_c=ps["dir"], palm_c=ps["palm"], prev_theta=prev[s], elbow_out=ps.get("out", 0.6))
+                    prev[s] = self.solve_side(s, ps["wrist"], hand_dir_c=ps["dir"], palm_c=ps["palm"], prev_theta=prev[s], elbow_out=ps.get("out", 0.6), elbow_up=ps.get("up", 1.0))
             self.update()
             for s in SIDES:
                 if "grip" not in pose[s] and "follow" not in pose[s]:
@@ -550,9 +574,30 @@ class Rig:
                     g, gu, gf = self.wpos("Grip_R"), self.wpos("GripUp_R"), self.wpos("GripFwd_R")
                     U = (gu - g).normalized()
                     F = gf - g
-                    F = (F - U * F.dot(U)).normalized() * ps.get("flip", 1.0)
+                    F = (F - U * F.dot(U)).normalized()
                     to_c = lambda v: V((v.dot(self.B.col[0]), v.dot(self.B.col[1]), v.dot(self.B.col[2])))
-                    prev[s] = self.solve_side(s, None, grip=(self.w2c(g - U * ps["follow"]), to_c(U), to_c(F)), prev_theta=prev[s], elbow_out=ps.get("out", 0.5))
+                    # A hand can hold a round handle at any turn about it, with the palm either side, and a little
+                    # higher or lower on it: the hold that leaves the straightest wrist is used (holding it exactly
+                    # like the right hand bent the left wrist 80-100 degrees), kept close to the last frame's so the
+                    # hand doesn't spin or slide on the handle.
+                    pr = getattr(self, "_follow_roll", {}).get(s)
+                    best = None
+                    sp0 = ps["follow"]
+                    for sp in (sp0 * 0.85, sp0, sp0 * 1.2):
+                        gp = self.w2c(g - U * sp)
+                        for flip in (1.0, -1.0):
+                            for k in range(24):
+                                ang = math.radians(k * 15.0)
+                                F2 = Quaternion(U, ang) @ (F * flip)
+                                cost, bend = self.solve_side(s, None, grip=(gp, to_c(U), to_c(F2)), prev_theta=prev[s], elbow_out=ps.get("out", 0.5), dry=True)
+                                if pr is not None:
+                                    d = abs((ang - pr[1] + math.pi) % (2 * math.pi) - math.pi)
+                                    cost += math.degrees(d) * ps.get("rollStick", 0.2) + (0.0 if flip == pr[0] else 25.0) + abs(sp - pr[2]) * 300.0
+                                if best is None or cost < best[0]:
+                                    best = (cost, flip, ang, F2, bend, sp, gp)
+                    self._follow_roll = getattr(self, "_follow_roll", {})
+                    self._follow_roll[s] = (best[1], best[2], best[5])
+                    prev[s] = self.solve_side(s, None, grip=(best[6], to_c(U), to_c(best[3])), prev_theta=prev[s], elbow_out=ps.get("out", 0.5))
                     self.update()
             for s, m in fingers_at(f - 1).items():
                 for n2, mat in self.fingers(s, m).items():
@@ -564,6 +609,10 @@ class Rig:
                 rep["pulled"] = max(rep["pulled"], self._pulled[s])
                 rep["nearLens"] = min(rep["nearLens"], self.arm_near_lens(s))
             # the hand counts as seen when its middle knuckle is (the wrist joint sits 15 cm behind it, often under the frame)
+            if f % 2 == 1:
+                ln, lb = self.lens_report()
+                rep["lensNearest"] = round(min(rep.get("lensNearest", 9.0), ln), 3)
+                rep["lensTooClose"] = rep.get("lensTooClose", 0) + lb
             rep["rightInView"] += 1 if self.in_view(self.wpos("Bone_R.009")) else 0
             rep["leftInView"] += 1 if self.in_view(self.wpos("Bone_L.009")) else 0
             for s in SIDES:
@@ -588,6 +637,7 @@ class Rig:
         rep["nearLens"] = round(rep["nearLens"], 3)
         if n_frames <= 40:
             print(f"WRISTS {name}: R {[round(b) for b in rep['wristR']]} L {[round(b) for b in rep['wristL']]}")
+        print(f"LENS {name}: nearest arm vertex in the widened 50-degree view {rep.get('lensNearest', 9.0)} m; vertices at depth under 0.10 m in it: {rep.get('lensTooClose', 0)}")
         print(f"CLIP {name}: {n_frames} frames; wrist bend max R {rep['wristMaxR']:.1f} L {rep['wristMaxL']:.1f} deg; elbow error up to {rep['elbowErr']} cm; "
               f"pulled in up to {rep['pulled']} cm; arm nearest the lens in view {rep['nearLens']} m; hands in view R {rep['rightInView']:.0%} L {rep['leftInView']:.0%}")
         return rep

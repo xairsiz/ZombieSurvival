@@ -93,18 +93,24 @@ namespace ZS.EditorTools
                 grip = new Vector3(0.5f, 0.52f, 0.28f), muzzle = new Vector3(0.5f, 0.82f, 1f), sight = new Vector3(0.5f, 1.06f, 0.32f),
                 sightMount = new Vector3(0.5f, 0.97f, 0.4f), leftHand = new Vector3(0.5f, 0.5f, 0.7f), spec = 0.25f,
                 parts = new[] { new Part("Pump", new Vector3(0f, 0.45f, 0.59f), new Vector3(1f, 0.86f, 0.81f)) } },
-            // the bat is modelled with nails: they become the nails mod
-            new Spec { kind = WeaponModelKind.BaseballBat, file = "CreativeTrioWeapons/weapons/Baseball Bat.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.84f,
-                grip = new Vector3(0.5f, 0.1f, 0.5f), spec = 0.1f, parts = new[] { new Part("Nails", "minor:0.45") } },
+            // Rework 2, melee stream (WPN008; eighth playtest: "the machete looks like a flat beige stick"): the bat,
+            // crowbar, machete and torch are textured CC0 models from Poly Haven (SourceAssets/Rework2/melee, packed to
+            // GLB by Tools/Blender/melee_gltf2glb.py; Credits/melee.md), through the textured path the wrench uses.
+            // The bat's nails mod no longer shows on the model (the CreativeTrio bat carried the nails).
+            new Spec { kind = WeaponModelKind.BaseballBat, file = "SourceAssets/Rework2/melee/baseball_bat/baseball_bat.glb", melee = true, pbr = true, length = 0.86f,
+                grip = new Vector3(0.5f, 0.12f, 0.5f) },
             // the wrench: holgcool's 18-inch pipe wrench (Sketchfab, CC BY), textured; the stylised CreativeTrio wrench read
             // as a flat grey toy next to the real guns (sixth playtest)
             // held on the taped part of the handle (17-48% from its end in the photos)
             new Spec { kind = WeaponModelKind.Wrench, file = "SourceAssets/Sketchfab/holgcool_PipeWrench.glb", melee = true, pbr = true, length = 0.45f,
                 grip = new Vector3(0.5f, 0.25f, 0.5f) },
-            new Spec { kind = WeaponModelKind.Crowbar, file = "CreativeTrioWeapons/weapons/Crowbar.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.7f,
-                grip = new Vector3(0.5f, 0.12f, 0.5f), spec = 0.4f },
-            new Spec { kind = WeaponModelKind.Machete, file = "CreativeTrioWeapons/weapons/Machete.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.6f,
-                grip = new Vector3(0.5f, 0.1f, 0.5f), spec = 0.7f },
+            new Spec { kind = WeaponModelKind.Crowbar, file = "SourceAssets/Rework2/melee/crowbar_01/crowbar_01.glb", melee = true, pbr = true, length = 0.6f,
+                grip = new Vector3(0.5f, 0.16f, 0.5f) },
+            // the head finder (the wider end goes up) picks the flared pommel over the narrow blade tip: turned back over
+            new Spec { kind = WeaponModelKind.Machete, file = "SourceAssets/Rework2/melee/machete/machete.glb", melee = true, pbr = true, length = 0.62f,
+                euler = new Vector3(0, 0, 180), grip = new Vector3(0.5f, 0.12f, 0.5f) },
+            new Spec { kind = WeaponModelKind.Flashlight, file = "SourceAssets/Rework2/melee/small_plastic_torch/small_plastic_torch.glb", melee = true, pbr = true, length = 0.23f,
+                grip = new Vector3(0.5f, 0.38f, 0.5f) },
         };
 
         /// <summary>Other models in the packs, shown in the probe for comparison.</summary>

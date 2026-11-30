@@ -2,11 +2,23 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace ZS.EditorTools
 {
+    /// <summary>Batch entry: rebuilds only the melee weapons' textured models and the melee and fists viewmodels, in
+    /// place. -executeMethod ZS.EditorTools.MeleeImporter.Batch</summary>
+    public static class MeleeImporter
+    {
+        public static void Batch()
+        {
+            try { EditorApplication.Exit(ViewmodelImporter.RebuildMelee() > 0 ? 0 : 1); }
+            catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+    }
+
     /// <summary>
     /// The melee weapons' and the fists' first-person arms (rework 2, melee stream: WPN008, WPN009). Kept apart from
     /// the guns' import (ViewmodelImporter.cs) so the two can change in parallel; it shares the importer's helpers
@@ -36,25 +48,50 @@ namespace ZS.EditorTools
             public float wristMax = 25f;
         }
 
+        // Rework 2 (WPN008, WPN009; eighth playtest: "with melee weapons you still haven't raised the left arm", "my right
+        // wrist bends crooked: make proper fists like CS:GO Danger Zone"). Every clip is authored and solved frame by
+        // frame in Blender (Tools/Blender/melee_rig.py; melee_arms.py with configs in Tools/Blender/melee, fists_arms.py
+        // with Tools/Blender/fists/fists.json): both arms in every clip, the swings in the rig itself (PunchR the
+        // forehand, PunchL the backhand), a bare fist's wrist straight on every frame.
+        static readonly Dictionary<string, string> SwingClips = new Dictionary<string, string>
+            { { "Idle", "Idle" }, { "Walk", "Walk" }, { "Run", "Run" }, { "PunchL", "PunchL" }, { "PunchR", "PunchR" } };
+
         static readonly MeleePack[] MeleePacks =
         {
-            new MeleePack { id = "melee1h", fbx = "source/ArmMelee1H.fbx", report = "source/ArmMelee1H.json", hideLeft = true,
-                            weapons = new[] { "baseball_bat", "crowbar", "machete", "wrench" },
-                            clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
-            // the torch pointed ahead, low on the right (Tools/Blender/fp_melee/torch.json): it was still the old box
-            // hand (sixth playtest)
-            // Re-posed 2026-11-30 (WPN003): it was held pointing ahead along the forearm with the wrist bent 93 degrees.
-            // Now pointed ahead-left and up from a fist low on the right, the wrist bent 50: the rig's 20 cm upper arm
-            // can't bring a fist far enough out to hold a torch level with a straight wrist (the beam is the camera's)
-            new MeleePack { id = "torch", fbx = "source/ArmTorch.fbx", report = "source/ArmTorch.json", hideLeft = true, wristMax = 55f,
-                            weapons = new[] { "flashlight" },
-                            clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
-            // the boxing guard, calmed to 30% of its bounce in Blender and played slower: standing still, the hands
-            // pumped as if running (sixth playtest)
-            new MeleePack { id = "fists", fbx = "source/ArmFists.fbx", report = "source/ArmFists.json", fists = true, idleSpeed = 0.6f,
+            // the weapon in the right fist, the left fist up in a loose guard; the bat too (a two-handed hold bent the
+            // left wrist 80-100 degrees on these arms: open work)
+            new MeleePack { id = "melee1h", fbx = "source/R2_Melee1H.fbx", report = "source/R2_Melee1H.json",
+                            weapons = new[] { "baseball_bat", "crowbar", "machete", "wrench" }, clips = SwingClips },
+            // the torch pointed ahead from a fist low on the right (the beam is the camera's), the left fist guarding
+            new MeleePack { id = "torch", fbx = "source/R2_Torch.fbx", report = "source/R2_Torch.json", wristMax = 55f,
+                            weapons = new[] { "flashlight" }, clips = SwingClips },
+            // the guard low in both corners, breathing; a left jab, a right cross, the sprint and an inspect
+            new MeleePack { id = "fists", fbx = "source/R2_Fists.fbx", report = "source/R2_Fists.json", fists = true,
                             weapons = new[] { "fists" },
-                            clips = new Dictionary<string, string> { { "Idle", "Idle" }, { "PunchL", "Jab" }, { "PunchR", "Cross" } } },
+                            clips = new Dictionary<string, string> { { "Idle", "Idle" }, { "Walk", "Walk" }, { "Run", "Run" }, { "PunchL", "Jab" }, { "PunchR", "Cross" }, { "Hook", "Hook" }, { "Inspect", "Inspect" } } },
         };
+
+        /// <summary>The melee weapons' textured models (pickups, icons and the one in the fist), then their viewmodels.</summary>
+        public static int RebuildMelee()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Project/Data/ItemDatabase.asset");
+            if (!db) { Debug.LogError("[Viewmodel] no ItemDatabase"); return 0; }
+            var melee = db.items.OfType<WeaponDefinition>().Where(w => w.IsMelee).ToList();
+            foreach (var w in melee)
+            {
+                var spec = WeaponImporter.SpecFor(w.model);
+                if (spec == null || !spec.pbr) continue;
+                var im = WeaponImporter.TryBuild(w);
+                if (!im) { Debug.LogError($"[Viewmodel] {w.id}'s textured model didn't build"); continue; }
+                im.gameObject.name = w.displayName;
+                w.modelPrefab = PrefabBaker.Save(im.gameObject, $"{PrefabBaker.PrefabDir}/Weapons/{w.id}.prefab", false);
+                EditorUtility.SetDirty(w);
+            }
+            int n = BuildMeleeAll(db.items.OfType<WeaponDefinition>().ToDictionary(w => w.id));
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Viewmodel] melee batch: {n} melee and fists viewmodels rebuilt");
+            return n;
+        }
 
         /// <summary>Builds every melee and fists viewmodel and points its weapon at it. Returns how many were built.</summary>
         static int BuildMeleeAll(Dictionary<string, WeaponDefinition> byId)
@@ -142,10 +179,14 @@ namespace ZS.EditorTools
             animator.runtimeAnimatorController = MakeController(p, clips);
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            AddInspect((AnimatorController)animator.runtimeAnimatorController, clips);
+            AddHook((AnimatorController)animator.runtimeAnimatorController, clips);
             var vm = go.AddComponent<RiggedViewModel>();
             vm.animator = animator;
             vm.headCam = head;
             vm.reloadLength = 1f;
+            vm.hasWalk = clips.ContainsKey("Walk");
+            vm.hasRun = clips.ContainsKey("Run");
             // the grip-pose rule: a fist round a handle keeps its wrist near straight (the fists' guard is only reported)
             var hold = MeasureHold(go.transform, rig.transform, "arms", Vector3.forward, Vector3.zero);
             vm.wristBend = hold.wristBend;
@@ -159,20 +200,111 @@ namespace ZS.EditorTools
             // the arm from the shoulder, and the hand, which hangs on its IK controller under the rig's root
             if (mp.hideLeft) vm.foldAway = new[] { shL, FindDeep(rig.transform, "IK_Hand_Cntrl_L") }.Where(t => t).ToArray();
             ClipReport Rep(string take) => report?.clips?.FirstOrDefault(c => c.name == take);
-            if (mp.fists)
+            // the punches and the swings: the game's swing timer decides the damage, the clip lands with it
+            if (mp.clips.ContainsKey("PunchL") && mp.clips.ContainsKey("PunchR"))
             {
-                var jab = Rep(mp.clips["PunchL"]);
-                var cross = Rep(mp.clips["PunchR"]);
+                var left = Rep(mp.clips["PunchL"]);
+                var right = Rep(mp.clips["PunchR"]);
                 vm.punchLLength = clips.TryGetValue("PunchL", out var cl) ? cl.length : 0f;
                 vm.punchRLength = clips.TryGetValue("PunchR", out var cr) ? cr.length : 0f;
-                vm.punchLHit = jab != null ? jab.hitTime : vm.punchLLength * 0.3f;
-                vm.punchRHit = cross != null ? cross.hitTime : vm.punchRLength * 0.3f;
-                if (jab == null || cross == null) Debug.LogError($"[Viewmodel] {def.id}: no hit times in {mp.report}; the punches land at 30% of their clips");
+                vm.punchLHit = left != null ? left.hitTime : vm.punchLLength * 0.3f;
+                vm.punchRHit = right != null ? right.hitTime : vm.punchRLength * 0.3f;
+                if (left == null || right == null) Debug.LogError($"[Viewmodel] {def.id}: no hit times in {mp.report}; the blows land at 30% of their clips");
             }
+            // the inspect, the hit-stop and every clip's wrists measured again here, from Unity's own bind poses
+            var mv = go.AddComponent<MeleeViewModel>();
+            mv.animator = animator;
+            mv.inspectLength = clips.TryGetValue("Inspect", out var ic) ? ic.length : 0f;
+            // the heavy punch (master plan MEL5/MEL7: the right hook on the right mouse button)
+            if (clips.TryGetValue("Hook", out var hc))
+            {
+                var hr = Rep(mp.clips["Hook"]);
+                mv.hookLength = hc.length;
+                mv.hookHit = hr != null ? hr.hitTime : hc.length * 0.35f;
+                if (hr == null) Debug.LogError($"[Viewmodel] {def.id}: no hook hit time in {mp.report}");
+            }
+            mv.handR = FindDeep(rig.transform, "Hand_R");
+            mv.handL = FindDeep(rig.transform, "Hand_L");
+            mv.knuckleR = FindDeep(rig.transform, "Bone_R.009");
+            mv.knuckleL = FindDeep(rig.transform, "Bone_L.009");
+            var names = new List<string>();
+            var wr = new List<float>();
+            var wl = new List<float>();
+            foreach (var kv in clips.OrderBy(c => c.Key))
+            {
+                names.Add(kv.Key);
+                wr.Add(WorstWrist(rig, kv.Value, "R"));
+                wl.Add(WorstWrist(rig, kv.Value, "L"));
+            }
+            mv.clipNames = names.ToArray();
+            mv.wristR = wr.ToArray();
+            mv.wristL = wl.ToArray();
+            clips["Idle"].SampleAnimation(rig, 0f);
             ModelBuilder.SetLayerRecursive(go, Layers.Default);
             Debug.Log($"[Viewmodel] {def.id}: gloved arms ({mp.id}), turned {yaw:0} deg; held: {held}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}" +
-                      (mp.fists ? $"; jab lands at {vm.punchLHit:0.00}s, cross at {vm.punchRHit:0.00}s" : ""));
+                      $"; left blow lands at {vm.punchLHit:0.00}s, right at {vm.punchRHit:0.00}s; worst wrist bends " +
+                      string.Join(", ", names.Select((n, i) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} R {1:0.0} L {2:0.0}", n, wr[i], wl[i]))));
             return go;
+        }
+
+        /// <summary>Adds the heavy punch's state (when the rig has a Hook clip), timed by PunchSpeed like the punches.</summary>
+        static void AddHook(AnimatorController ac, Dictionary<string, AnimationClip> clips)
+        {
+            if (!ac || !clips.TryGetValue("Hook", out var clip)) return;
+            var sm = ac.layers[0].stateMachine;
+            var loco = sm.states.FirstOrDefault(s => s.state.name == "Locomotion").state;
+            var st = sm.AddState("Hook");
+            st.motion = clip;
+            st.speedParameterActive = true;
+            st.speedParameter = "PunchSpeed";
+            if (loco)
+            {
+                var back = st.AddTransition(loco);
+                back.hasExitTime = true; back.exitTime = 0.9f; back.hasFixedDuration = true; back.duration = 0.15f;
+            }
+            EditorUtility.SetDirty(ac);
+        }
+
+        /// <summary>Adds the inspect state (when the rig has the clip): played once, then back to the idle.</summary>
+        static void AddInspect(AnimatorController ac, Dictionary<string, AnimationClip> clips)
+        {
+            if (!ac || !clips.TryGetValue("Inspect", out var clip)) return;
+            var sm = ac.layers[0].stateMachine;
+            var loco = sm.states.FirstOrDefault(s => s.state.name == "Locomotion").state;
+            var st = sm.AddState("Inspect");
+            st.motion = clip;
+            if (loco)
+            {
+                var back = st.AddTransition(loco);
+                back.hasExitTime = true; back.exitTime = 0.95f; back.hasFixedDuration = true; back.duration = 0.2f;
+            }
+            EditorUtility.SetDirty(ac);
+        }
+
+        /// <summary>
+        /// The worst wrist bend of one hand through a clip, degrees, sampled at 30 per second: the bind pose's forearm
+        /// (elbow to wrist, which the rig's bind pose holds straight) carried by the posed hand, against the posed
+        /// forearm. The same measure as MeasureHold, here for every frame and both hands.
+        /// </summary>
+        static float WorstWrist(GameObject rig, AnimationClip clip, string side)
+        {
+            var hand = FindDeep(rig.transform, $"Hand_{side}");
+            var fore = FindDeep(rig.transform, $"Forearm_{side}");
+            var arms = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(s => System.Array.IndexOf(s.bones, hand) >= 0);
+            if (!hand || !fore || !arms || !arms.sharedMesh) return -1f;
+            int ih = System.Array.IndexOf(arms.bones, hand), ifo = System.Array.IndexOf(arms.bones, fore);
+            var bp = arms.sharedMesh.bindposes;
+            if (ih < 0 || ifo < 0 || ih >= bp.Length || ifo >= bp.Length) return -1f;
+            Vector3 handBind = bp[ih].inverse.GetColumn(3), foreBind = bp[ifo].inverse.GetColumn(3);
+            Vector3 nLocal = bp[ih].MultiplyVector((handBind - foreBind).normalized).normalized;
+            float worst = 0f;
+            int n = Mathf.Max(1, Mathf.RoundToInt(clip.length * 30f));
+            for (int i = 0; i <= n; i++)
+            {
+                clip.SampleAnimation(rig, clip.length * i / n);
+                worst = Mathf.Max(worst, Vector3.Angle(hand.position - fore.position, hand.rotation * nLocal));
+            }
+            return worst;
         }
     }
 }

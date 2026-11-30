@@ -45,6 +45,11 @@ namespace ZS
         RiggedViewModel rigged;     // the animated arms and gun, when the weapon has one (ART001, WPN003)
         /// <summary>The animated first-person rig in the hands, or null (procedural arms). Tests read its counters.</summary>
         public RiggedViewModel Rigged => rigged;
+        MeleeViewModel meleeVm;
+        /// <summary>The melee and fists arms' extras (inspect, hit-stop), when the weapon in hand has them.</summary>
+        public MeleeViewModel MeleeArms => meleeVm;
+        /// <summary>The rig plays the swing itself (both arms animated), so the whole-rig swing pose is off.</summary>
+        bool RigSwings => rigged && rigged.punchRLength > 0f && rigged.punchLLength > 0f;
         Transform weaponPivot;
         float nextFireTime, reloadTimer, reloadDuration, aimT, spreadBloom, equipT, sprintT;
         bool reloading, clearingJam, jammed;
@@ -225,6 +230,7 @@ namespace ZS
             // (editable in the editor) or the placeholder, held by the procedural arms
             model = WeaponModelFactory.CreateView(Current, EquippedStack);
             rigged = model.GetComponent<RiggedViewModel>();
+            meleeVm = model.GetComponent<MeleeViewModel>();   // melee stream: inspect and hit-stop on the melee arms
             model.transform.SetParent(weaponPivot, false);
             ModelBuilder.SetShadows(model.gameObject, false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.receiveShadows = true;
@@ -300,6 +306,10 @@ namespace ZS
                 else if (w.IsMelee)
                 {
                     if (mouse.leftButton.isPressed && swingTimer < 0f) StartSwing();
+                    // the heavy punch (melee stream, master plan MEL7): the right hook on the right mouse button
+                    else if (heavyPunchOn && mouse.rightButton.wasPressedThisFrame && swingTimer < 0f && meleeVm && meleeVm.HasHook) StartSwing(true);
+                    // the inspect (melee stream): R does nothing else with the fists or a melee weapon in hand
+                    else if (kb.rKey.wasPressedThisFrame && swingTimer < 0f && meleeVm) meleeVm.Inspect();
                 }
             }
 
@@ -699,10 +709,15 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ melee
-        public void StartSwing()
+        /// <summary>
+        /// Starts a swing. heavy: the fists' right hook (melee stream, master plan MEL7 and RC27): twice the damage and
+        /// push, 12/5 of the stamina, timed by its own clip (0.83 s, the blow at 0.30 s), a longer hit-stop.
+        /// </summary>
+        public void StartSwing(bool heavy = false)
         {
             var w = Current;
-            float cost = w.staminaCost * mastery.MeleeStaminaMultiplier(w) * ModMult(m => m.staminaMultiplier);
+            heavy &= heavyPunchOn && meleeVm && meleeVm.HasHook;
+            float cost = w.staminaCost * mastery.MeleeStaminaMultiplier(w) * ModMult(m => m.staminaMultiplier) * (heavy ? HeavyStamina : 1f);
             if (!stats.TrySpendStamina(cost))
             {
                 if (Time.time > tiredNotifyTime)
@@ -713,17 +728,75 @@ namespace ZS
                 return;
             }
             float speed = mastery.SwingSpeedMultiplier(w) * ModMult(m => m.swingSpeedMultiplier);
+            heavySwing = heavy;
+            if (heavy)
+            {
+                swingDuration = meleeVm.hookLength / speed;
+                swingHitFrac = Mathf.Clamp01(meleeVm.hookHit / meleeVm.hookLength);
+                swingTimer = 0f;
+                swingHitDone = false;
+                lastSwingAt = Time.time;
+                punchSide = 0;                            // the right hand: the next light punch is the jab
+                meleeVm.Hook(swingDuration, swingHitFrac);
+                AudioFX.Play2D("swing", 0.6f, 1.05f);
+                return;
+            }
             swingDuration = w.swingTime / speed;
+            swingHitFrac = Mathf.Clamp01(w.hitTime / Mathf.Max(0.01f, w.swingTime));
             swingTimer = 0f;
             swingHitDone = false;
+            // a pause of 0.6 s starts the combo again: the jab first with the fists, the forehand first with a weapon
+            // (melee stream, research: Danger Zone's light punches alternate and reset; the machete opens forehand)
+            if (comboResetSeconds > 0f && Time.time - lastSwingAt > swingDuration + comboResetSeconds) punchSide = w.weaponClass == WeaponClass.Unarmed ? 0 : 1;
+            lastSwingAt = Time.time;
             punchSide = 1 - punchSide;
-            // the gloved fists throw a real jab (left) or cross (right), timed to land with the hit
-            if (rigged && w.weaponClass == WeaponClass.Unarmed)
+            // the gloved fists throw a real jab (left) or cross (right), and a melee weapon a forehand (right) or a
+            // backhand (left), both arms animated in the rig, timed to land with the hit (melee stream, rework 2)
+            if (rigged && (w.weaponClass == WeaponClass.Unarmed || RigSwings))
+            {
+                if (meleeVm) meleeVm.StopInspect();
                 rigged.Punch(punchSide == 1, swingDuration, Mathf.Clamp01(w.hitTime / Mathf.Max(0.01f, w.swingTime)));
+            }
             AudioFX.Play2D("swing", 0.5f, w.weaponClass == WeaponClass.Unarmed ? 1.3f : 0.9f);
         }
 
-        float hitStopUntil;
+        float hitStopUntil, lastSwingAt = -10f, swingHitFrac;
+        bool heavySwing;
+        // Rework 2 melee rules (rule-change register RC27, master plan MEL7/MEL8), as switches until WorldRules carries them
+        [Header("Melee rules (rework 2: RC27, MEL7, MEL8)")]
+        [Tooltip("The fists' heavy punch (the right hook) on the right mouse button")]
+        public bool heavyPunchOn = true;
+        [Tooltip("The heavy punch's damage and push against a light punch (Danger Zone's 1:2)")]
+        public float heavyDamageMultiplier = 2f;
+        [Tooltip("The heavy punch's stamina against a light punch (RC27: 12 against 5)")]
+        public float heavyStaminaMultiplier = 12f / 5f;
+        [Tooltip("Hit-stop by weapon and by kill (MEL8); off: the old 40 ms fists, 70 ms everything else")]
+        public bool hitStopByWeapon = true;
+        [Tooltip("After this long without a swing the combo starts again (jab first, forehand first); 0: never")]
+        public float comboResetSeconds = 0.6f;
+        float HeavyDamage => heavyDamageMultiplier;
+        float HeavyStamina => heavyStaminaMultiplier;
+        /// <summary>True while the swing in progress is the heavy punch.</summary>
+        public bool HeavySwing => swingTimer >= 0f && heavySwing;
+
+        /// <summary>
+        /// How long a blow that connects freezes the swing and the arms, seconds: heavier weapons longer, a kill longer
+        /// still (melee stream; the research's table, Sakurai's hit-stop rule). Was 40 ms for fists and 70 for all else.
+        /// </summary>
+        float HitStopFor(WeaponDefinition w, bool kill)
+        {
+            if (!hitStopByWeapon) return w.weaponClass == WeaponClass.Unarmed ? 0.04f : 0.07f;
+            switch (w.model)
+            {
+                case WeaponModelKind.Fists: return kill ? 0.055f : 0.04f;
+                case WeaponModelKind.Machete: return kill ? 0.07f : 0.05f;
+                case WeaponModelKind.Flashlight: return kill ? 0.065f : 0.05f;
+                case WeaponModelKind.Crowbar: return kill ? 0.08f : 0.06f;
+                case WeaponModelKind.Wrench: return kill ? 0.09f : 0.07f;
+                case WeaponModelKind.BaseballBat: return kill ? 0.09f : 0.07f;
+                default: return w.weaponClass == WeaponClass.Unarmed ? 0.04f : 0.07f;
+            }
+        }
 
         void UpdateSwing(float dt)
         {
@@ -732,7 +805,7 @@ namespace ZS
             if (Time.time < hitStopUntil) return;
             swingTimer += dt;
             var w = Current;
-            float hitFrac = Mathf.Clamp01(w.hitTime / Mathf.Max(0.01f, w.swingTime));
+            float hitFrac = swingHitFrac;
             if (!swingHitDone && swingTimer / swingDuration >= hitFrac)
             {
                 swingHitDone = true;
@@ -751,8 +824,8 @@ namespace ZS
             bool broken = EquippedStack != null && EquippedStack.IsBroken;
             if (targets.Count > 0)
             {
-                hitStopUntil = Time.time + (w.weaponClass == WeaponClass.Unarmed ? 0.04f : 0.07f);
                 float baseDmg = w.damage * mastery.MeleeDamageMultiplier(w) * ModMult(m => m.damageMultiplier) * (broken ? 0.4f : 1f) * (PlayerSkills.Local ? PlayerSkills.Local.MeleeMultiplier : 1f);
+                if (heavySwing) baseDmg *= HeavyDamage;
                 bool anyKill = false, anyHead = false;
                 for (int i = 0; i < targets.Count; i++)
                 {
@@ -767,7 +840,7 @@ namespace ZS
                         direction = (tg.point - origin).normalized,
                         headshot = tg.head,
                         melee = true,
-                        knockback = w.knockback * mastery.KnockbackMultiplier(w) * (i == 0 ? 1f : 0.75f),
+                        knockback = w.knockback * mastery.KnockbackMultiplier(w) * (i == 0 ? 1f : 0.75f) * (heavySwing ? HeavyDamage : 1f),
                         weapon = w
                     };
                     bool killed = tg.zombie.TakeDamage(info);
@@ -777,19 +850,26 @@ namespace ZS
                     // still a beat before it drops (WC4)
                     Vector3 swingDir = (info.direction + pivotT.right * (punchSide == 1 ? -0.6f : 0.6f)).normalized;
                     if (killed) KillFreeze.Hold(tg.zombie, w.weaponClass == WeaponClass.Unarmed ? 0.045f : 0.06f);
-                    else HitFlinch.Hit(tg.zombie, tg.point, swingDir, (w.weaponClass == WeaponClass.Unarmed ? 0.25f : 0.4f) * (i == 0 ? 1f : 0.7f), tg.head);
+                    else HitFlinch.Hit(tg.zombie, tg.point, swingDir, (w.weaponClass == WeaponClass.Unarmed ? (heavySwing ? 0.45f : 0.25f) : 0.4f) * (i == 0 ? 1f : 0.7f), tg.head);
                     int xp = mastery.config.xpPerMeleeHit + (killed ? mastery.config.xpPerKill + (tg.head ? mastery.config.xpHeadshotKillBonus : 0) : 0);
                     mastery.AddXp(w, xp, killed ? "Kill" : "Hit");
                 }
+                // hit-stop by weapon and by kill; the arms freeze with the swing's timer (melee stream)
+                hitStopUntil = Time.time + HitStopFor(w, anyKill) + (heavySwing ? 0.02f : 0f);   // heavy +20 ms (MEL8)
+                if (meleeVm) meleeVm.HitStop(hitStopUntil - Time.time);
                 RegisterHit(anyKill, anyHead);
                 AudioFX.Play2D(w.weaponClass == WeaponClass.Unarmed ? "punch" : w.model == WeaponModelKind.Machete ? "slash" : "hit_flesh", 0.85f);
                 if (targets.Count > 1) AudioFX.Play2D("hit_flesh", 0.5f, 0.9f, 0.08f);
-                pc.Punch(punchSide == 0 ? 2.5f : -2.5f);
+                // camera roll at most 1 degree on any melee hit (master plan X17, camera comfort; it was 2.5)
+                float roll = heavySwing ? 1.0f : 0.8f;
+                pc.Punch(punchSide == 0 ? roll : -roll);
                 // the contact jolts the view the swing's way, heavier for a kill or a crowd (research: Song's camera
                 // shift in the swing's direction, 2 frames; trauma +0.1 a hit)
                 if (viewKick)
                 {
-                    viewKick.Kick(-0.6f, punchSide == 1 ? -0.9f : 0.9f);
+                    // the hit impulse (MEL9): 0.8 degrees light, 1.5 heavy, a kill 30% more
+                    float imp = (heavySwing ? 1.5f : 0.8f) * (anyKill ? 1.3f : 1f);
+                    viewKick.Kick(-0.6f * imp / 0.9f, punchSide == 1 ? -imp : imp);
                     viewKick.AddTrauma(Mathf.Min(0.3f, 0.12f + 0.05f * (targets.Count - 1) + (anyKill ? 0.06f : 0f)));
                 }
                 if (anyKill && anyHead && w.weaponClass != WeaponClass.Unarmed) AudioFX.Play2D("bone_break", 0.45f, 1f, 0.08f);
@@ -1226,7 +1306,7 @@ namespace ZS
                 {
                     punchExt = st < 0.35f ? Ease(st / 0.35f) : 1f - Ease((st - 0.35f) / 0.65f);
                 }
-                else
+                else if (!RigSwings)                     // a rig with swing clips swings its own arms
                 {
                     SwingPose(w, st, punchSide == 1, out var offs, out var r);
                     pos += offs;

@@ -83,7 +83,8 @@ def lfist(spec, reach=0.10):
 
 def hands(r, lf=None, sh=None):
     out = {"R": dict(gripped(r), out=0.7)}
-    out["L"] = {"follow": SPACING, "flip": cfg.get("followFlip", 1.0)} if TWO else dict(lf, out=0.6)
+    # the left elbow of a two-handed hold comes in across the body: no penalty for an elbow inside the shoulder
+    out["L"] = {"follow": SPACING, "out": cfg.get("followOut", 0.0), "rollStick": cfg.get("rollStick", 0.2)} if TWO else dict(lf, out=0.6)
     out["shoulder"] = {s: tuple(BASE[s] + V((sh or {}).get(s, (0, 0, 0)))) for s in ("R", "L")}
     return out
 
