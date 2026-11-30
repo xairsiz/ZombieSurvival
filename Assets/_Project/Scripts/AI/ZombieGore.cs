@@ -83,7 +83,7 @@ namespace ZS
         static readonly Color Arterial = new Color(0.19f, 0.01f, 0.012f);
         static readonly Color Dark = new Color(0.09f, 0.005f, 0.006f);
         public static readonly Color WoundColour = new Color(0.14f, 0.012f, 0.014f);
-        public static readonly Color PoolColour = new Color(0.1f, 0.008f, 0.01f);
+        public static readonly Color PoolColour = new Color(0.13f, 0.01f, 0.012f);
         public const float PoolSpec = 0.6f;
 
         void Awake()
@@ -97,7 +97,7 @@ namespace ZS
             Material mistMat = lib && lib.goreMist ? lib.goreMist : MakeParticleMaterial(SoftTexture(), true);
             Material fleshMat = lib && lib.goreFlesh ? lib.goreFlesh : MakeLit(Color.white, 0.45f, true, null);
             woundMat = lib && lib.goreWound ? lib.goreWound : MakeLit(WoundColour, 0.6f, false, null);
-            poolMat = lib && lib.gorePool ? lib.gorePool : MakeLit(PoolColour, PoolSpec, false, SplatTexture());
+            poolMat = lib && lib.gorePool ? lib.gorePool : MakePoolMaterial(SplatTexture(), null);
             stumpMat = lib && lib.goreStump ? lib.goreStump : MakeLit(new Color(0.42f, 0.07f, 0.07f), 0.5f, false, null);
             boneMat = MakeLit(new Color(0.78f, 0.73f, 0.62f), 0.25f, false, null);
             quad = FlatQuad();
@@ -423,7 +423,7 @@ namespace ZS
                                  + 0.07f * (Mathf.PerlinNoise(ca * 4.5f + so, sa * 4.5f) - 0.5f) * 2f;
                     float leak = Mathf.Pow(Mathf.Clamp01(Mathf.PerlinNoise(ca * 3f + 11f + so, sa * 3f + 7f) * 1.6f - 0.75f), 1.5f);
                     edge += leak * 0.35f;
-                    float a = Mathf.Clamp01((edge - r) * 40f);
+                    float a = Mathf.Clamp01((edge - r) * 14f);          // a soft edge (alpha-blended pools; second pass)
                     float shade = Mathf.Lerp(0.8f, 1f, Mathf.Clamp01(r / Mathf.Max(0.1f, edge)))          // darker, thicker middle
                                   * Mathf.Lerp(0.85f, 1f, Mathf.PerlinNoise(u * 18f + so, v * 18f));      // clots
                     byte s = (byte)(Mathf.Clamp01(shade) * 255f);
@@ -432,6 +432,76 @@ namespace ZS
             t.SetPixels32(px);
             t.Apply(true);
             return t;
+        }
+
+        /// <summary>
+        /// The pool's surface relief as a normal map (linear RGB, tangent space): a thicker middle that falls off to
+        /// the edge, clots and a few ripples, so the wet reflection breaks up like real blood instead of a flat sheet.
+        /// </summary>
+        public static Texture2D PoolNormalTexture(int size = 256, int seed = 5)
+        {
+            var hgt = new float[size * size];
+            float so = seed * 3.7f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size - 0.5f, v = (y + 0.5f) / size - 0.5f;
+                    float r = Mathf.Sqrt(u * u + v * v) * 2f;
+                    float body = Mathf.Clamp01(1f - r * r);                                           // thicker in the middle
+                    float clots = Mathf.PerlinNoise(u * 22f + so, v * 22f) * 0.5f + Mathf.PerlinNoise(u * 55f, v * 55f + so) * 0.25f;
+                    float ripple = Mathf.Sin(r * 60f + Mathf.PerlinNoise(u * 6f, v * 6f) * 8f) * 0.06f;
+                    hgt[y * size + x] = body * 0.6f + clots * 0.35f + ripple;
+                }
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = "GorePoolNormal", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            float k = 3.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float hl = hgt[y * size + Mathf.Max(0, x - 1)], hr = hgt[y * size + Mathf.Min(size - 1, x + 1)];
+                    float hd = hgt[Mathf.Max(0, y - 1) * size + x], hu = hgt[Mathf.Min(size - 1, y + 1) * size + x];
+                    var n = new Vector3((hl - hr) * k, (hd - hu) * k, 1f).normalized;
+                    px[y * size + x] = new Color32((byte)((n.x * 0.5f + 0.5f) * 255f), (byte)((n.y * 0.5f + 0.5f) * 255f), (byte)((n.z * 0.5f + 0.5f) * 255f), 255);
+                }
+            t.SetPixels32(px);
+            t.Apply(true);
+            return t;
+        }
+
+        /// <summary>
+        /// Wet blood (second pass: "dark, glossy and textured, soft edges, not a flat red disc"): URP's Lit shader,
+        /// alpha-blended so the edge fades into the ground, very smooth so it mirrors the sky and lamps, with the relief
+        /// normal map. Falls back to the cut-out toon material if URP Lit is missing.
+        /// </summary>
+        public static Material MakePoolMaterial(Texture2D baseMap, Texture2D normalMap)
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (!sh) return MakeLit(PoolColour, PoolSpec, false, baseMap);
+            var m = new Material(sh) { name = "Gore_PoolWet" };
+            m.SetTexture("_BaseMap", baseMap);
+            m.SetColor("_BaseColor", PoolColour);
+            m.SetFloat("_Smoothness", 0.9f);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_AlphaClip", 0f);
+            m.SetFloat("_ReceiveShadows", 1f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            if (normalMap)
+            {
+                m.SetTexture("_BumpMap", normalMap);
+                m.SetFloat("_BumpScale", 0.7f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.renderQueue = (int)RenderQueue.Transparent - 10;      // under other see-through things (particles, glass)
+            return m;
         }
 
         public static Texture2D DropTexture(int size = 32)

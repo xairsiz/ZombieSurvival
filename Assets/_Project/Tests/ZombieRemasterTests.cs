@@ -76,8 +76,20 @@ namespace ZS.Tests
                 yield return null;
                 Capture($"zr_lineup_{hour:00}h");
             }
+            // at night: the eye glints, close up and from the player's place
+            int glints = 0;
+            foreach (var z in line) foreach (var r in z.GetComponentsInChildren<MeshRenderer>()) if (r.name == "EyeGlint" && r.enabled) glints++;
+            Debug.Log($"[Test] night: {glints} eye glints shining in the line-up");
+            for (int i = 0; i < 2; i++)
+            {
+                var z = line[i * 3];
+                var head = ZombieMecanim.Bone(z, "Head");
+                Vector3 hp = head ? head.position + Vector3.up * 0.08f : z.transform.position + Vector3.up * 1.6f;
+                CaptureFrom(hp - dir * 1.2f + side * 0.2f, hp - Vector3.up * 0.05f, $"zr_face_night_{i}", 35f);
+            }
+            Assert.Greater(glints, 0, "zombies' eyes should catch the light at night");
             DayNightCycle.I.SetHour(13f);
-            yield return new WaitForSeconds(0.2f);
+            yield return new WaitForSeconds(0.7f);
             // close-ups of three faces
             for (int i = 0; i < 4; i++)
             {
@@ -304,6 +316,59 @@ namespace ZS.Tests
             Assert.LessOrEqual(maxSwinging, d.pacing.maxSwinging + 1, "only a few should swing at the player at once");
             Assert.GreaterOrEqual(maxHeld, 3, "the crowd should take places round the player");
             Assert.Greater(closest, 0.3f, "zombies round the player should not stand inside one another");
+            foreach (var z in Zombie.All.ToArray()) z.Despawn();
+        }
+
+        // ------------------------------------------------------------------ performance with a big rush
+        [UnityTest]
+        public IEnumerator Remaster_Perf_HundredZombieRush()
+        {
+            var d = ZombieDirector.I;
+            var p = Lane(10f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            DayNightCycle.I.SetHour(14f);
+            yield return new WaitForSeconds(0.5f);
+            int oldSize = d.rushSize, oldMax = d.rushMax;
+            d.rushSize = 100; d.rushMax = 100;
+            Assert.IsTrue(d.StartRush(p));
+            d.rushSize = oldSize; d.rushMax = oldMax;
+            float t0 = Time.time;
+            yield return null;
+            while (d.RushInProgress && Time.time - t0 < 30f) yield return null;
+            int alive = Zombie.All.Count;
+            yield return new WaitForSeconds(2f);
+            var main = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "Main Thread", 1);
+            var scripts = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "BehaviourUpdate", 1);
+            var late = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "LateBehaviourUpdate", 1);
+            var crowd = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "ZS.HordeCrowd", 1);
+            var brains = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "ZS.Zombie.Update", 1);
+            var bodies = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "ZS.ZombieReactions", 1);
+            var mains = new List<double>();
+            double sScripts = 0, sLate = 0, sCrowd = 0, sBrains = 0, sBodies = 0, sDt = 0;
+            int frames = 0;
+            for (int f = 0; f < 420; f++)
+            {
+                yield return null;
+                if (f < 5) continue;
+                frames++;
+                sDt += Time.unscaledDeltaTime * 1000.0;
+                if (main.Valid && main.LastValue > 0) mains.Add(main.LastValue * 1e-6);
+                sScripts += scripts.Valid ? scripts.LastValue * 1e-6 : 0; sLate += late.Valid ? late.LastValue * 1e-6 : 0;
+                sCrowd += crowd.Valid ? crowd.LastValue * 1e-6 : 0; sBrains += brains.Valid ? brains.LastValue * 1e-6 : 0; sBodies += bodies.Valid ? bodies.LastValue * 1e-6 : 0;
+                if (f == 200) { gm.Player.LookAt(p - dir * 10f + Vector3.up * 1.2f); }
+                if (f == 210) Capture("zr_perf_rush");
+            }
+            mains.Sort();
+            double avgMain = 0; foreach (var m in mains) avgMain += m;
+            avgMain = mains.Count > 0 ? avgMain / mains.Count : -1;
+            double p95 = mains.Count > 0 ? mains[Mathf.Min(mains.Count - 1, Mathf.CeilToInt(mains.Count * 0.95f) - 1)] : -1;
+            int chasing = Zombie.All.FindAll(z => z && z.IsChasing).Count;
+            string line = $"[Test] perf: {alive} zombies from the rush, {Zombie.All.Count} alive, {chasing} chasing; frame {sDt / frames:0.0} ms; main thread avg {avgMain:0.0} ms, 95% {p95:0.0} ms " +
+                          $"(recorder {(main.Valid ? "ok" : "n/a")}); scripts Update {sScripts / frames:0.00} ms, LateUpdate {sLate / frames:0.00} ms; zombie brains {sBrains / frames:0.00} ms, crowd {sCrowd / frames:0.00} ms, reactions {sBodies / frames:0.00} ms";
+            Debug.Log(line);
+            File.WriteAllText("Logs/zombie-perf.txt", line + "\n(editor PlayMode in batch mode: the editor's own work is in the main thread figure; a player build is lighter)\n");
+            main.Dispose(); scripts.Dispose(); late.Dispose(); crowd.Dispose(); brains.Dispose(); bodies.Dispose();
+            Assert.GreaterOrEqual(alive, 60, "the big rush should bring 60 or more zombies");
             foreach (var z in Zombie.All.ToArray()) z.Despawn();
         }
 

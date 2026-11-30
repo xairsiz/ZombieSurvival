@@ -514,6 +514,18 @@ namespace ZS.EditorTools
         static readonly Color RimColor = new Color(0.6f, 0.68f, 0.85f);
         const float RimStrength = 0.5f;
 
+        static Material eyeMat;
+
+        /// <summary>The eye glint: pale, faintly warm, emissive enough to catch the eye in the dark, saved as an asset.</summary>
+        static Material EyeMaterial()
+        {
+            if (eyeMat) return eyeMat;
+            eyeMat = new Material(MaterialLibrary.Toon(new Color(0.95f, 0.9f, 0.72f), 0f, 1f, 1.4f)) { name = "Zombie_EyeGlint" };
+            eyeMat.SetFloat(MaterialLibrary.RimId, 0f);
+            Persist(eyeMat);
+            return eyeMat;
+        }
+
         /// <summary>Saves a material made in code as an asset (the looks a prefab doesn't wear yet are only in ZombieLook's table).</summary>
         static void Persist(Material m)
         {
@@ -541,7 +553,8 @@ namespace ZS.EditorTools
             lib.goreMist = SaveMaterial($"{dir}/Gore_Mist.mat", ZombieGore.MakeParticleMaterial(soft, true));
             lib.goreFlesh = SaveMaterial($"{dir}/Gore_Flesh.mat", ZombieGore.MakeLit(Color.white, 0.45f, true, null));
             lib.goreWound = SaveMaterial($"{dir}/Gore_Wound.mat", ZombieGore.MakeLit(ZombieGore.WoundColour, 0.6f, false, null));
-            lib.gorePool = SaveMaterial($"{dir}/Gore_Pool.mat", ZombieGore.MakeLit(ZombieGore.PoolColour, ZombieGore.PoolSpec, false, splat));
+            var poolNormal = SaveTexture($"{dir}/GorePoolNormal.png", ZombieGore.PoolNormalTexture(256, 5), true);
+            lib.gorePool = SaveMaterial($"{dir}/Gore_Pool.mat", ZombieGore.MakePoolMaterial(splat, poolNormal));
             lib.goreStump = SaveMaterial($"{dir}/Gore_Stump.mat", ZombieGore.MakeLit(new Color(0.42f, 0.07f, 0.07f), 0.5f, false, null));
             EditorUtility.SetDirty(lib);
             int ok = new Object[] { lib.goreDrops, lib.goreMist, lib.goreFlesh, lib.goreWound, lib.gorePool, lib.goreStump }.Count(o => o);
@@ -549,7 +562,7 @@ namespace ZS.EditorTools
             else Debug.Log("[Mixamo] gore kit: 6 materials (drops, mist, flesh, wound, pool, stump)");
         }
 
-        static Texture2D SaveTexture(string path, Texture2D tex)
+        static Texture2D SaveTexture(string path, Texture2D tex, bool normal = false)
         {
             var bytes = tex.EncodeToPNG();
             Object.DestroyImmediate(tex);
@@ -559,7 +572,14 @@ namespace ZS.EditorTools
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
             }
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
-            if (ti && (!ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp))
+            if (ti && normal && ti.textureType != TextureImporterType.NormalMap)
+            {
+                ti.textureType = TextureImporterType.NormalMap;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            else if (ti && !normal && (!ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp))
             {
                 ti.alphaSource = TextureImporterAlphaSource.FromInput;
                 ti.alphaIsTransparency = true;
@@ -573,6 +593,9 @@ namespace ZS.EditorTools
         static Material SaveMaterial(string path, Material m)
         {
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            // another shader (the pools moved from the toon cut-out to URP Lit): start the asset afresh, so no stale
+            // keyword or disabled pass is carried over
+            if (existing && existing.shader != m.shader) { AssetDatabase.DeleteAsset(path); existing = null; }
             if (existing)
             {
                 existing.shader = m.shader;
@@ -763,6 +786,30 @@ namespace ZS.EditorTools
             inst.transform.localPosition = new Vector3(0f, -b.min.y * s, 0f);
             float k = look.height / 1.8f;
 
+            // eyes that catch the light at night (remaster): a tiny emissive point at the front of each eyeball, on the
+            // Mixamo eye bones where the character has them (not Romero; the blind one has no eyes to shine); near
+            // detail level only, switched on after dusk by ZombieLook. Made after the body is sized, in metres.
+            var eyeGlints = new List<Renderer>();
+            foreach (var en in new[] { "mixamorig:LeftEye", "mixamorig:RightEye" })
+            {
+                var eb = RagdollProfile.Find(inst.transform, en);
+                if (!eb || look.character == "Skeletonzombie") continue;
+                var g = new GameObject("EyeGlint");
+                g.transform.SetParent(eb, false);
+                g.transform.position = eb.position + go.transform.forward * 0.013f * k;
+                g.transform.localScale = Vector3.one * (0.0065f * k / Mathf.Max(0.0001f, Mathf.Abs(eb.lossyScale.x)));
+                g.AddComponent<MeshFilter>().sharedMesh = MeshFactory.Sphere;
+                var gr = g.AddComponent<MeshRenderer>();
+                gr.sharedMaterial = EyeMaterial();
+                gr.shadowCastingMode = ShadowCastingMode.Off;
+                gr.receiveShadows = false;
+                gr.enabled = false;
+                eyeGlints.Add(gr);
+                lods[0].Add(gr);
+            }
+            if (eyeGlints.Count > 0)
+                lg.SetLODs(new[] { new LOD(0.25f, lods[0].ToArray()), new LOD(0.08f, lods[1].ToArray()), new LOD(0.012f, lods[2].ToArray()) });
+
             var animator = inst.GetComponent<Animator>();
             if (!animator) animator = inst.AddComponent<Animator>();
             animator.avatar = ch.avatar;
@@ -773,6 +820,7 @@ namespace ZS.EditorTools
             // every look of this character, so each spawn can wear a different one (ZombieLook)
             var lookComp = go.AddComponent<ZombieLook>();
             lookComp.looks = looks; lookComp.slots = ch.slots.Length; lookComp.current = firstLook;
+            lookComp.eyes = eyeGlints.ToArray();
             lookComp.table = new Material[looks * ch.slots.Length];
             for (int l = 0; l < looks; l++)
                 for (int s2 = 0; s2 < ch.slots.Length; s2++) Persist(lookComp.table[l * ch.slots.Length + s2] = ZombieMaterial(ch, s2, l));
@@ -822,7 +870,34 @@ namespace ZS.EditorTools
                 // the crawl clip keeps the hips over the agent and the body along its forward axis
                 body.direction = 2; body.center = new Vector3(0f, 0.25f * k, 0.05f * k); body.height = 1.7f * k; body.radius = 0.28f * k;
             }
-            else { body.center = new Vector3(0f, 0.8f * k, 0f); body.height = 1.55f * k; body.radius = 0.28f * k; }
+            else
+            {
+                // hips and legs only (remaster). The old capsule ran round the feet's axis up to 1.58 m: a hunched zombie
+                // leans its chest and head forward of its feet, so the capsule's top stood in front of its face and
+                // shotgun pellets aimed at the head hit "the body" first (2026-11-30 tests: no head burst)
+                body.center = new Vector3(0f, 0.56f * k, 0f); body.height = 1.12f * k; body.radius = 0.26f * k;
+                // the torso follows the spine, from the spine bone up to the neck (not past it: the head sphere is above)
+                var spineB = HumanBone(inst.transform, ch.avatar, HumanBodyBones.Spine);
+                var neckB = HumanBone(inst.transform, ch.avatar, HumanBodyBones.Neck) ?? HumanBone(inst.transform, ch.avatar, HumanBodyBones.Head);
+                if (spineB && neckB)
+                {
+                    var torso = new GameObject("TorsoHit");
+                    torso.transform.SetParent(spineB, false);
+                    var tc = torso.AddComponent<CapsuleCollider>();
+                    float unit = 1f / Mathf.Max(0.0001f, Mathf.Abs(spineB.lossyScale.x));
+                    Vector3 to = spineB.InverseTransformPoint(neckB.position);
+                    int axis = Mathf.Abs(to.x) > Mathf.Abs(to.y) ? (Mathf.Abs(to.x) > Mathf.Abs(to.z) ? 0 : 2) : (Mathf.Abs(to.y) > Mathf.Abs(to.z) ? 1 : 2);
+                    float len = Mathf.Abs(to[axis]);
+                    float r = 0.2f * k * unit;
+                    Vector3 dirAxis = Vector3.zero; dirAxis[axis] = Mathf.Sign(to[axis]);
+                    tc.direction = axis;
+                    tc.radius = r;
+                    tc.height = len + r;                                   // from r below the spine bone to the neck
+                    tc.center = new Vector3(to.x, to.y, to.z) * 0.5f - dirAxis * r * 0.5f;
+                    torso.AddComponent<HitZone>().owner = z;
+                }
+                else Debug.LogError($"[Mixamo] {prefabName}: no spine or neck bone for the torso hit zone");
+            }
             go.AddComponent<HitZone>().owner = z;
             var head = HumanBone(inst.transform, ch.avatar, HumanBodyBones.Head);
             if (head)
@@ -849,7 +924,7 @@ namespace ZS.EditorTools
         public static bool Prepare()
         {
             if (!Available) { Debug.LogWarning("[Mixamo] zombie sources missing: using the Quaternius zombies"); return false; }
-            characters.Clear(); materials.Clear();
+            characters.Clear(); materials.Clear(); eyeMat = null;
             PrototypeBuilder.EnsureFolder(AnimDir);
             if (AssetDatabase.IsValidFolder(OldTexDir)) AssetDatabase.DeleteAsset(OldTexDir);
             PrototypeBuilder.EnsureFolder(TexDir);
@@ -875,14 +950,15 @@ namespace ZS.EditorTools
                 if (p) { list.Add(p); made++; }
             }
             // ordinary infected: the civilian woman and man and the prisoner, in three walking styles
+            // (remaster: one prisoner in eight, not three: the striped suit read as a clone in every crowd)
             Add(lib.walkers, ZombieVariant.Walker, "Walker", "Zombiegirl", 1.66f, ShamblerA);
             Add(lib.walkers, ZombieVariant.Walker, "Walker", "Zombiegirl", 1.7f, ShamblerB);
+            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Zombiegirl", 1.63f, ShamblerC);
             Add(lib.walkers, ZombieVariant.Walker, "Walker", "Romero", 1.76f, ShamblerB);
             Add(lib.walkers, ZombieVariant.Walker, "Walker", "Romero", 1.8f, ShamblerC);
             Add(lib.walkers, ZombieVariant.Walker, "Walker", "Romero", 1.78f, ShamblerA);
-            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Prisoner", 1.8f, ShamblerC);
-            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Prisoner", 1.84f, ShamblerA);
-            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Prisoner", 1.78f, ShamblerB);
+            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Romero", 1.83f, ShamblerC);
+            Add(lib.walkers, ZombieVariant.Walker, "Walker", "Prisoner", 1.8f, ShamblerB);
             // runners: fresh, lean
             Add(lib.runners, ZombieVariant.Runner, "Runner", "Zombiegirl", 1.68f, Sprinter);
             Add(lib.runners, ZombieVariant.Runner, "Runner", "Romero", 1.74f, Sprinter);

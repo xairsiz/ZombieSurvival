@@ -47,7 +47,14 @@ namespace ZS
         class Cached { public Renderer[] renderers; public ShadowCastingMode[] modes; public bool shadows = true; }
         readonly Dictionary<Zombie, Cached> cache = new Dictionary<Zombie, Cached>();
 
+        static readonly Unity.Profiling.ProfilerMarker Marker = new Unity.Profiling.ProfilerMarker("ZS.HordeCrowd");
+
         void Update()
+        {
+            using (Marker.Auto()) Tick();
+        }
+
+        void Tick()
         {
             var gm = GameManager.I;
             Vector3 player = gm && gm.Player ? gm.Player.transform.position : Vector3.zero;

@@ -273,7 +273,14 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ update
+        static readonly Unity.Profiling.ProfilerMarker UpdateMarker = new Unity.Profiling.ProfilerMarker("ZS.Zombie.Update");
+
         void Update()
+        {
+            using (UpdateMarker.Auto()) Tick();
+        }
+
+        void Tick()
         {
             float dt = Time.deltaTime;
             if (IsDead) { UpdateDeath(); return; }

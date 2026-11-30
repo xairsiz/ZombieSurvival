@@ -208,7 +208,14 @@ namespace ZS
         }
 
         // --------------------------------------------------------- end of frame
+        static readonly Unity.Profiling.ProfilerMarker Marker = new Unity.Profiling.ProfilerMarker("ZS.ZombieReactions");
+
         void LateUpdate()
+        {
+            using (Marker.Auto()) Late();
+        }
+
+        void Late()
         {
             if (frameDamage > 0f)
             {

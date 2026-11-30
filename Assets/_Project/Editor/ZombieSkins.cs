@@ -33,6 +33,25 @@ namespace ZS.EditorTools
             public Color skinTint; public float skinPale, bruise;
             public Color clothTint; public float clothFade;
             public int seed;
+            // second pass: clothing swaps painted over the clothes (not the skin), all in body space
+            public bool hiVis;                         // a fluorescent yellow vest with two reflective bands
+            public bool gown;                          // a pale hospital gown from the chest to the knees, with a print
+            public Color hairTint = Color.white; public float hairAmount;   // cut-out slots (hair cards)
+
+            /// <summary>
+            /// The look as it suits this body: no hospital gown over a uniform or on a mutant (the first gown on the
+            /// police body still read "POLICE" across the chest), no hi-vis vest on the mutant or the skinless blind one.
+            /// </summary>
+            public Look For(string character)
+            {
+                bool uniform = character == "Copzombie" || character == "Warzombie";
+                bool monster = character == "Parasite" || character == "Skeletonzombie";
+                if (!(gown && (uniform || monster)) && !(hiVis && monster)) return this;
+                var l = (Look)MemberwiseClone();
+                l.gown = false; l.hiVis = false;
+                l.seed += 101;                       // a different pattern of blood and grime than the other looks
+                return l;
+            }
         }
 
         public static readonly Look[] Looks =
@@ -45,7 +64,16 @@ namespace ZS.EditorTools
                        skinTint = new Color(0.86f, 0.88f, 0.84f), skinPale = 0.55f, bruise = 0.45f, clothTint = new Color(0.88f, 0.85f, 0.85f), clothFade = 0.2f, seed = 23 },
             // long dead: filthy, mud to the knees, jaundiced and grey, dried blood
             new Look { name = "rotten", grime = 0.8f, mud = 0.85f, mouthBlood = 0.55f, wounds = 0.55f, drips = 0.45f, spec = 0.08f,
-                       skinTint = new Color(0.9f, 0.88f, 0.7f), skinPale = 0.6f, bruise = 0.6f, clothTint = new Color(0.86f, 0.82f, 0.74f), clothFade = 0.35f, seed = 37 },
+                       skinTint = new Color(0.9f, 0.88f, 0.7f), skinPale = 0.6f, bruise = 0.6f, clothTint = new Color(0.86f, 0.82f, 0.74f), clothFade = 0.35f, seed = 37,
+                       hairTint = new Color(0.55f, 0.55f, 0.55f), hairAmount = 0.6f },
+            // a council worker or a paramedic: a filthy hi-vis vest, dark hair
+            new Look { name = "hivis", grime = 0.55f, mud = 0.5f, mouthBlood = 0.8f, wounds = 0.5f, drips = 0.7f, spec = 0.18f,
+                       skinTint = new Color(0.92f, 0.9f, 0.86f), skinPale = 0.4f, bruise = 0.35f, clothTint = new Color(0.8f, 0.82f, 0.88f), clothFade = 0.2f, seed = 53,
+                       hiVis = true, hairTint = new Color(0.22f, 0.17f, 0.13f), hairAmount = 0.7f },
+            // from the hospital: a pale printed gown, grey skin, a lot of blood down the front
+            new Look { name = "gown", grime = 0.4f, mud = 0.3f, mouthBlood = 1f, wounds = 0.7f, drips = 1f, spec = 0.24f,
+                       skinTint = new Color(0.84f, 0.86f, 0.86f), skinPale = 0.7f, bruise = 0.5f, clothTint = Color.white, clothFade = 0f, seed = 71,
+                       gown = true, hairTint = new Color(0.62f, 0.5f, 0.36f), hairAmount = 0.5f },
         };
 
         /// <summary>Material slot of a submesh (the importer's own matching), given the renderer's material and index.</summary>
@@ -120,8 +148,9 @@ namespace ZS.EditorTools
                     for (int li = 0; li < Looks.Length; li++)
                     {
                         string path = $"{Dir}/{character}/{character}_s{slot}_{Looks[li].name}.png";
-                        var masks = Masks(Looks[li], pos, nrm, hit, bounds, mouth);
-                        var bytes = Compose(src, masks, Looks[li], alpha[slot]);
+                        var look = Looks[li].For(character);
+                        var masks = Masks(look, pos, nrm, hit, bounds, mouth);
+                        var bytes = Compose(src, masks, look, alpha[slot]);
                         result[li, slot] = Save(path, bytes, alpha[slot]);
                     }
                     UnityEngine.Object.DestroyImmediate(src);
@@ -161,7 +190,7 @@ namespace ZS.EditorTools
         static Vector2 Wrap(Vector2 uv) => new Vector2(uv.x - Mathf.Floor(uv.x), uv.y - Mathf.Floor(uv.y));
 
         // ------------------------------------------------------------------ masks
-        class MaskSet { public float[] grime, mud, blood, skinShift; }
+        class MaskSet { public float[] grime, mud, blood, skinShift, vest, band, gown, print; }
 
         static float Noise(Vector3 p)
         {
@@ -177,7 +206,8 @@ namespace ZS.EditorTools
         static MaskSet Masks(Look look, Vector3[] pos, Vector3[] nrm, bool[] hit, Bounds b, Vector3 mouth)
         {
             int n = Mask * Mask;
-            var m = new MaskSet { grime = new float[n], mud = new float[n], blood = new float[n], skinShift = new float[n] };
+            var m = new MaskSet { grime = new float[n], mud = new float[n], blood = new float[n], skinShift = new float[n], vest = new float[n], band = new float[n], gown = new float[n], print = new float[n] };
+            float cx = (b.center.x - b.min.x) / b.size.y;
             float H = b.size.y;
             Vector3 so = new Vector3(look.seed * 1.7f, look.seed * 0.9f, look.seed * 2.3f);
             for (int i = 0; i < n; i++)
@@ -209,9 +239,26 @@ namespace ZS.EditorTools
                 m.blood[i] = bl;
                 // skin shift: bruised blotches
                 m.skinShift[i] = Mathf.Clamp01((Fbm(q * 5f + so * 0.5f) - 0.45f) * 3f);
+                float ax = Mathf.Abs(q.x - cx);
+                // clothing swaps (second pass). In the rest (T) pose the arms are out at shoulder height, so a band of the
+                // body below 0.79 of the height and near its middle is the torso (and, lower, the legs)
+                if (look.hiVis)
+                {
+                    float torso = Mathf.Clamp01((0.79f - h) / 0.015f) * Mathf.Clamp01((h - 0.5f) / 0.015f) * Mathf.Clamp01((0.13f - ax) / 0.01f);
+                    m.vest[i] = torso;
+                    m.band[i] = torso * Mathf.Max(Mathf.Clamp01(1f - Mathf.Abs(h - 0.585f) / 0.012f), Mathf.Clamp01(1f - Mathf.Abs(h - 0.668f) / 0.012f));
+                }
+                if (look.gown)
+                {
+                    m.gown[i] = Mathf.Clamp01((0.8f - h) / 0.015f) * Mathf.Clamp01((h - 0.3f) / 0.02f) * Mathf.Clamp01((0.17f - ax) / 0.012f);
+                    // a small repeating print, in body space so it runs across seams
+                    m.print[i] = Mathf.Clamp01((Mathf.Sin(q.x * 240f) * Mathf.Sin(q.y * 240f + q.z * 240f) - 0.55f) * 4f);
+                }
             }
             // grow every mask a few texels past its island so mips and filtering don't show seams
             Dilate(m.grime, hit, 4); Dilate(m.mud, hit, 4); Dilate(m.blood, hit, 4); Dilate(m.skinShift, hit, 4);
+            if (look.hiVis) { Dilate(m.vest, hit, 4); Dilate(m.band, hit, 4); }
+            if (look.gown) { Dilate(m.gown, hit, 4); Dilate(m.print, hit, 4); }
             return m;
         }
 
@@ -283,6 +330,29 @@ namespace ZS.EditorTools
                         Color worn = Color.Lerp(c, new Color(grey, grey, grey), look.clothFade) * look.clothTint;
                         c = Color.Lerp(c, worn, 1f - skin);
                     }
+                    // clothing swaps go on before the dirt and blood, so they get dirty too
+                    float lum = vv;
+                    if (look.hiVis)
+                    {
+                        float vest = SampleMask(m.vest, u, v) * (1f - skin);
+                        if (vest > 0.01f)
+                        {
+                            Color vc = new Color(0.74f, 0.82f, 0.1f) * (0.45f + 0.7f * lum);
+                            vc = Color.Lerp(vc, new Color(0.7f, 0.72f, 0.7f) * (0.65f + 0.4f * lum), SampleMask(m.band, u, v));
+                            c = Color.Lerp(c, vc, vest);
+                        }
+                    }
+                    if (look.gown)
+                    {
+                        float gown = SampleMask(m.gown, u, v) * (1f - skin);
+                        if (gown > 0.01f)
+                        {
+                            Color gc = new Color(0.55f, 0.66f, 0.66f) * (0.6f + 0.55f * lum) * (1f - 0.16f * SampleMask(m.print, u, v));
+                            c = Color.Lerp(c, gc, gown);
+                        }
+                    }
+                    if (alpha && look.hairAmount > 0f)
+                        c = Color.Lerp(c, look.hairTint * (0.35f + 1.3f * lum), look.hairAmount * (1f - skin));
                     float g = SampleMask(m.grime, u, v);
                     c *= 1f - 0.45f * g;
                     float mud = SampleMask(m.mud, u, v);

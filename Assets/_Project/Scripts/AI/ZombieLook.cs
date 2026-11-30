@@ -14,12 +14,28 @@ namespace ZS
         public int looks = 1, slots = 1, current;
         [Tooltip("looks x slots: table[look * slots + slot]")] public Material[] table;
         [Tooltip("Height varies by up to this fraction either way")] [Range(0f, 0.1f)] public float heightJitter = 0.035f;
+        [Tooltip("Eye glints, shown after dusk")] public Renderer[] eyes;
+
+        static readonly HashSet<ZombieLook> Live = new HashSet<ZombieLook>();
+        static bool eyesOn;
 
         void Awake()
         {
             if (table != null && looks > 1 && table.Length >= looks * slots) Apply(Random.Range(0, looks));
             if (heightJitter > 0f) Jitter(Random.Range(1f - heightJitter, 1f + heightJitter));
             if (table != null) foreach (var m in table) if (m) Shared.Add(m);
+        }
+
+        void OnEnable() { Live.Add(this); ShowEyes(eyesOn); }
+        void OnDisable() => Live.Remove(this);
+
+        void ShowEyes(bool on)
+        {
+            if (eyes == null) return;
+            // a dead zombie's eyes don't shine
+            var z = GetComponent<Zombie>();
+            if (z && z.IsDead) on = false;
+            foreach (var e in eyes) if (e) e.enabled = on;
         }
 
         // ------------------------------------------------------------------ moonlit rim
@@ -35,6 +51,10 @@ namespace ZS
         /// </summary>
         public static void UpdateRim(float night)
         {
+            // eye glints after dusk; the dead lose theirs (checked here, twice a second)
+            bool on = night > 0.45f;
+            foreach (var l in Live) if (l && (on != eyesOn || (on && l.eyes != null && l.eyes.Length > 0 && l.eyes[0] && l.eyes[0].enabled && l.GetComponent<Zombie>() is Zombie zz && zz.IsDead))) l.ShowEyes(on);
+            eyesOn = on;
             if (Mathf.Abs(night - rimNight) < 0.04f) return;
             rimNight = night;
             float s = Mathf.Lerp(DayRim, NightRim, night);
