@@ -322,7 +322,9 @@ namespace ZS
             // the inventory covers the whole screen, so the in-game HUD stays out of it
             UIStyles.WorldText = true;
             bool immersed = GameSettings.HudPreset == 1;
-            if (!gm.InventoryOpen && !gm.Paused)
+            // the in-game HUD has nothing to click: it only needs the repaint pass (mouse and key events skip it)
+            bool hudPass = Event.current.type == EventType.Repaint;
+            if (!gm.InventoryOpen && !gm.Paused && hudPass)
             {
                 long t = Section(-1, 0);
                 if (!immersed) DrawCompass();
@@ -422,8 +424,9 @@ namespace ZS
                 float x = cx + cw * 0.5f + delta / span * cw * 0.5f;
                 float alpha = Mathf.Clamp01(1.2f - Mathf.Abs(delta) / span);
                 string label = d == 0 ? "N" : d == 90 ? "E" : d == 180 ? "S" : d == 270 ? "W" : d % 45 == 0 ? (d == 45 ? "NE" : d == 135 ? "SE" : d == 225 ? "SW" : "NW") : null;
+                // no outline: the compass sits on its own dark backdrop, and the outline tripled its labels' cost
                 if (label != null)
-                    UIStyles.T(new Rect(x - 20, cy, 40, 22), label, label.Length == 1 ? UIStyles.M : UIStyles.S, Wt.Bold, A(label == "N" ? UIStyles.Accent : label.Length == 1 ? UIStyles.Text : UIStyles.Muted, alpha), TextAnchor.MiddleCenter);
+                    UIStyles.T(new Rect(x - 20, cy, 40, 22), label, label.Length == 1 ? UIStyles.M : UIStyles.S, Wt.Bold, A(label == "N" ? UIStyles.Accent : label.Length == 1 ? UIStyles.Text : UIStyles.Muted, alpha), TextAnchor.MiddleCenter, false);
                 else UIStyles.Rect(new Rect(x - 0.5f, cy + 8, 1, 7), A(UIStyles.Faint, alpha));
             }
             UIStyles.Rect(new Rect(cx, cy + 27, cw, 1), A(UIStyles.Hairline, 0.8f));
@@ -777,6 +780,8 @@ namespace ZS
             if (s == null || s.def == null) return;
             var tex = UIIcons.Silhouette(s.def);
             var inner = new Rect(r.x + 8, r.y + 12, r.width - 16, r.height - 24);
+            // a pictogram is square and fills its box: draw it a little smaller than a gun's flat silhouette
+            if (UIIcons.IsPlaceholder(s.def)) inner = new Rect(r.center.x - 15, r.center.y - 13, 30, 30);
             if (tex) UIStyles.Tex(inner, tex, A(UIStyles.Text, equipped ? 0.95f : 0.62f), ScaleMode.ScaleToFit);
             if (s.IsFirearm)
                 UIStyles.T(new Rect(r.x + 4, r.yMax - 22, r.width - 9, 18), s.ammo.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, s.ammo == 0 ? UIStyles.Red : UIStyles.Text, TextAnchor.MiddleRight);
@@ -855,13 +860,13 @@ namespace ZS
                 int mag = Mathf.Max(1, s.MagSize);
                 int per = mag > 40 ? 5 : 1;
                 int ticks = Mathf.CeilToInt(mag / (float)per), live = Mathf.CeilToInt(s.ammo / (float)per);
-                float tw = 4f, tg = 3f, total = ticks * tw + (ticks - 1) * tg;
+                const float pitch = 7f;   // a 4 px tick and a 3 px gap
+                float total = ticks * pitch - 3f;
                 float tx = right - total;
-                for (int i = 0; i < ticks; i++)
-                {
-                    bool on = i >= ticks - live;   // rounds leave from the left
-                    UIStyles.Rect(new Rect(tx + i * (tw + tg), lineY + 30, tw, 12), on ? A(ac, 0.9f) : new Color(1, 1, 1, 0.12f));
-                }
+                // two tiled quads (spent, then live) instead of a rect a round: rounds leave from the left
+                int spent = ticks - live;
+                if (spent > 0) UIStyles.TexUV(new Rect(tx, lineY + 30, spent * pitch, 12), TickTex, new Color(1, 1, 1, 0.12f), new Rect(0, 0, spent, 1));
+                if (live > 0) UIStyles.TexUV(new Rect(tx + spent * pitch, lineY + 30, live * pitch, 12), TickTex, A(ac, 0.9f), new Rect(0, 0, live, 1));
 
                 if (wh.IsReloading)
                 {
@@ -882,6 +887,20 @@ namespace ZS
             float tagW = UIStyles.TrackedWidth(tag, UIStyles.XS, Wt.Bold, 1.6f);
             UIStyles.Tracked(new Rect(right - tagW, lineY - 26, tagW + 4, 18), tag, UIStyles.XS, Wt.Bold, gm.Mastery.IsMaster(w) ? UIStyles.Gold : UIStyles.Faint, 1.6f);
             UIStyles.Bar(new Rect(right - tagW - 70, lineY - 18, 60, 2), need > 0 ? into / (float)need : 1f, A(UIStyles.Gold, 0.8f), new Color(1, 1, 1, 0.1f));
+        }
+
+        static Texture2D tickTex;
+        /// <summary>One magazine tick and its gap (4 + 3 px), repeating: the readout draws a run of them in one quad.</summary>
+        static Texture2D TickTex
+        {
+            get
+            {
+                if (tickTex) return tickTex;
+                tickTex = new Texture2D(7, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
+                for (int x = 0; x < 7; x++) tickTex.SetPixel(x, 0, new Color(1, 1, 1, x < 4 ? 1f : 0f));
+                tickTex.Apply();
+                return tickTex;
+            }
         }
 
         /// <summary>The held weapon's condition: a bar and a percentage, amber then red as it wears, "BROKEN" at zero.</summary>

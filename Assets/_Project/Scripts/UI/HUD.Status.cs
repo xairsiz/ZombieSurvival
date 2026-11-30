@@ -37,6 +37,42 @@ namespace ZS
 
         public static string StatusLevelWord(StatusChips.Entry e) => e.positive ? "" : e.level switch { 1 => "MILD", 2 => "MODERATE", 3 => "SEVERE", _ => "DIRE" };
 
+        static readonly Texture2D[] chipFrames = new Texture2D[5];
+
+        /// <summary>
+        /// A chip's frame and pips for a level, white on clear (tinted when drawn), 80 px for a 40 px plate: a 2 px
+        /// frame, and four pips of 14% x 7% of the plate along the bottom, the first `level` solid and the rest at
+        /// 12% (they read as empty slots once tinted).
+        /// </summary>
+        static Texture2D ChipFrame(int level)
+        {
+            level = Mathf.Clamp(level, 1, 4);
+            if (chipFrames[level]) return chipFrames[level];
+            const int N = 80;
+            const float s = N, t = 4f;
+            float pw = Mathf.Round(s * 0.14f), ph = Mathf.Round(s * 0.07f), pg = Mathf.Round(s * 0.05f);
+            float total = 4 * pw + 3 * pg, px0 = (s - total) * 0.5f, py0 = t + Mathf.Round(s * 0.07f);   // from the bottom
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    byte a = 0;
+                    if (x < t || y < t || x >= N - t || y >= N - t) a = 255;
+                    else if (y >= py0 && y < py0 + ph)
+                    {
+                        float lx = x - px0;
+                        int pip = Mathf.FloorToInt(lx / (pw + pg));
+                        if (lx >= 0 && pip < 4 && lx - pip * (pw + pg) < pw) a = (byte)(pip < level ? 255 : 31);
+                    }
+                    px[y * N + x] = new Color32(255, 255, 255, a);
+                }
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "ChipFrame" + level, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.DontSave };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            chipFrames[level] = tex;
+            return tex;
+        }
+
         static Texture2D disc, discRing;
         static Texture2D Disc => disc ? disc : (disc = Circle(false));
         static Texture2D DiscRing => discRing ? discRing : (discRing = Circle(true));
@@ -67,17 +103,13 @@ namespace ZS
             }
             UIStyles.Rect(r, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.84f * alpha));
             if (e.level >= 4) UIStyles.Rect(r, A(UIStyles.Red, 0.35f * alpha * pulse));
-            float t = s >= 40f ? 2f : 1.5f;
-            UIStyles.Outline(r, A(fc, alpha * pulse), t);
+            // the frame and the 1-4 pips are one baked texture per level, tinted: one draw instead of eight (each
+            // IMGUI draw costs; five chips used to take 1 ms of the HUD's frame)
+            UIStyles.Tex(r, ChipFrame(e.level), A(fc, alpha * pulse));
             // glyph, a little above centre to leave room for the pips
             float gs = e.trend != 0 ? s * 0.6f : s * 0.66f;
             float gx = e.trend != 0 ? r.x + s * 0.08f : r.center.x - gs * 0.5f;   // room for the trend chevrons
             UIStyles.Tex(new Rect(gx, r.y + s * 0.07f, gs, gs), StatusChips.Icon(e.id), A(UIStyles.Text, alpha));
-            // pips: 1-4 short bars along the bottom, in the frame's colour
-            float pw = Mathf.Round(s * 0.14f), ph = Mathf.Max(2f, Mathf.Round(s * 0.07f)), pg = Mathf.Max(2f, Mathf.Round(s * 0.05f));
-            float total = 4 * pw + 3 * pg, px = r.center.x - total * 0.5f, py = r.yMax - t - ph - Mathf.Round(s * 0.07f);
-            for (int i = 0; i < 4; i++)
-                UIStyles.Rect(new Rect(px + i * (pw + pg), py, pw, ph), i < e.level ? A(fc, alpha) : new Color(1, 1, 1, 0.12f * alpha));
             // trend: 1-3 small chevrons down the plate's right edge, pointing the way the stat moves (ink: direction
             // carries the meaning, research S7)
             int n = Mathf.Abs(e.trend);

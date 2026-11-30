@@ -22,7 +22,10 @@ namespace ZS
         {
             "hunger", "thirst", "stamina", "health", "bleeding", "injured", "pain", "infected", "tired", "cold", "hot",
             "wet", "heavy", "panic", "torch", "pills", "noise",
-            "ground", "cupboard", "fridge", "car", "body", "crate", "bin", "backpack", "hands", "check", "cross", "lock", "generic"
+            "ground", "cupboard", "fridge", "car", "body", "crate", "bin", "backpack", "hands", "check", "cross", "lock", "generic",
+            "item_can", "item_drink", "item_bottle", "item_bar", "item_crisps", "item_apple", "item_ration", "item_medkit", "item_bandage",
+            "item_ammo", "item_gear", "item_scrap", "item_tape", "item_cloth", "item_planks", "item_nails", "item_powder", "item_jerrycan",
+            "item_piston", "item_toolbox", "item_sight", "item_muzzle", "item_suppressor", "item_magazine", "item_grip"
         };
 
         static readonly Dictionary<string, Func<Vector2, float>> shapes = new Dictionary<string, Func<Vector2, float>>
@@ -261,6 +264,195 @@ namespace ZS
                 return Mathf.Max(Mathf.Min(body, shackle), -Seg(p, V(12f, 14.2f), V(12f, 16.6f), 0.9f));
             },
             ["generic"] = p => Mathf.Max(Poly(p, V(12f, 2.6f), V(21.4f, 12f), V(12f, 21.4f), V(2.6f, 12f)) - 0.6f, -Circle(p, V(12f, 12f), 3f)),
+
+            // ------------------------------------------------------------------ placeholder item pictograms
+            // Items whose 3D model is still a primitive stand-in show one of these in the inventory instead of a
+            // render of the stand-in (UIIcons.placeholderIcon); the real renders replace them when the item models land.
+            ["item_can"] = p =>
+            {
+                float can = Box(p, V(12f, 12.6f), V(6.8f, 8.8f), 1.4f);
+                float rims = Min(Seg(p, V(4f, 6.4f), V(20f, 6.4f), 0.55f), Seg(p, V(4f, 18.8f), V(20f, 18.8f), 0.55f));
+                float label = Mathf.Abs(Box(p, V(12f, 12.6f), V(4.2f, 3.2f), 0.8f)) - 0.5f;
+                return Mathf.Max(can, -Mathf.Min(rims, label));
+            },
+            ["item_drink"] = p =>
+            {
+                float can = Min(Box(p, V(12f, 13.4f), V(5.4f, 8.2f), 1.8f), Box(p, V(12f, 4.6f), V(4.2f, 1.2f), 0.6f));
+                float cut = Min(Seg(p, V(5f, 6.8f), V(19f, 6.8f), 0.5f), Seg(p, V(5f, 19.6f), V(19f, 19.6f), 0.5f), Seg(p, V(9.4f, 9.6f), V(9.4f, 17f), 0.6f));
+                float tab = Mathf.Abs(Circle(p, V(14f, 2.6f), 1.2f)) - 0.45f;
+                return Mathf.Min(Mathf.Max(can, -cut), tab);
+            },
+            ["item_bottle"] = p =>
+            {
+                float body = Min(Box(p, V(12f, 3.4f), V(2.1f, 1.3f), 0.4f), Box(p, V(12f, 6.2f), V(1.8f, 1.6f), 0.2f),
+                    Poly(p, V(10.2f, 7.4f), V(13.8f, 7.4f), V(16.6f, 10.6f), V(7.4f, 10.6f)), Box(p, V(12f, 15.4f), V(4.6f, 6.2f), 1.6f));
+                float ribs = Min(Seg(p, V(6f, 13.2f), V(18f, 13.2f), 0.45f), Seg(p, V(6f, 17.6f), V(18f, 17.6f), 0.45f), Seg(p, V(9f, 4.8f), V(15f, 4.8f), 0.35f));
+                return Mathf.Max(body, -ribs);
+            },
+            ["item_bar"] = p =>
+            {
+                float bar = Box(p, V(12f, 12f), V(7.6f, 4.4f), 0.5f);
+                float crimpL = Poly(p, V(4.6f, 7.6f), V(2.6f, 8.6f), V(3.6f, 10.3f), V(2.6f, 12f), V(3.6f, 13.7f), V(2.6f, 15.4f), V(4.6f, 16.4f));
+                float crimpR = Poly(p, V(19.4f, 7.6f), V(21.4f, 8.6f), V(20.4f, 10.3f), V(21.4f, 12f), V(20.4f, 13.7f), V(21.4f, 15.4f), V(19.4f, 16.4f));
+                float seams = Min(Seg(p, V(6.2f, 7f), V(6.2f, 17f), 0.45f), Seg(p, V(17.8f, 7f), V(17.8f, 17f), 0.45f), Seg(p, V(9f, 12f), V(15f, 12f), 0.45f));
+                return Mathf.Max(Min(bar, crimpL, crimpR), -seams);
+            },
+            ["item_crisps"] = p =>
+            {
+                float bag = Poly(p, V(6f, 4.6f), V(18f, 4.6f), V(19.4f, 12f), V(18f, 19.4f), V(6f, 19.4f), V(4.6f, 12f)) - 0.4f;
+                float crimp = Min(Line(p, 0.45f, V(5.4f, 6.6f), V(7.4f, 5.8f), V(9.4f, 6.6f), V(11.4f, 5.8f), V(13.4f, 6.6f), V(15.4f, 5.8f), V(17.4f, 6.6f), V(19f, 5.8f)),
+                    Line(p, 0.45f, V(5.4f, 17.4f), V(7.4f, 18.2f), V(9.4f, 17.4f), V(11.4f, 18.2f), V(13.4f, 17.4f), V(15.4f, 18.2f), V(17.4f, 17.4f), V(19f, 18.2f)));
+                float logo = Mathf.Abs(Circle(p, V(12f, 12f), 2.8f)) - 0.55f;
+                return Mathf.Max(bag, -Mathf.Min(crimp, logo));
+            },
+            ["item_apple"] = p =>
+            {
+                float apple = Mathf.Max(Min(Circle(p, V(9.4f, 13.6f), 5.6f), Circle(p, V(14.6f, 13.6f), 5.6f)), -Circle(p, V(12f, 7f), 1.8f));
+                float stem = Seg(p, V(12f, 8.6f), V(12.9f, 3.8f), 0.8f);
+                float leaf = Poly(p, V(13.6f, 5.8f), V(15.8f, 3.2f), V(19f, 3.6f), V(16.8f, 6.4f)) - 0.3f;
+                return Min(apple, stem, leaf);
+            },
+            ["item_medkit"] = p =>
+            {
+                float caseBox = Box(p, V(12f, 14f), V(9.2f, 6.8f), 1.4f);
+                float handle = Mathf.Max(Mathf.Abs(Box(p, V(12f, 6.6f), V(3.4f, 2f), 1.2f)) - 0.85f, p.y - 7.2f);
+                float plus = Min(Box(p, V(12f, 14f), V(1.3f, 4.2f), 0.2f), Box(p, V(12f, 14f), V(4.2f, 1.3f), 0.2f));
+                return Mathf.Min(Mathf.Max(caseBox, -plus), handle);
+            },
+            ["item_bandage"] = p =>
+            {
+                var c = V(10f, 11.4f);
+                float roll = Mathf.Max(Circle(p, c, 6.6f), -Circle(p, c, 2.2f));
+                float layer = Mathf.Abs(Circle(p, c, 4.3f)) - 0.35f;
+                float tail = Poly(p, V(10f, 16.2f), V(21.2f, 15.4f), V(21.2f, 19.6f), V(10f, 18f)) - 0.2f;
+                return Mathf.Min(Mathf.Max(roll, -layer), tail);
+            },
+            ["item_ammo"] = p =>
+            {
+                float d = float.MaxValue;
+                foreach (float x in new[] { 6.6f, 12f, 17.4f })
+                {
+                    float round = Min(Box(p, V(x, 15f), V(1.9f, 4.6f), 0.3f), Circle(p, V(x, 9.4f), 1.9f), Box(p, V(x, 10.6f), V(1.9f, 1.2f), 0.1f), Box(p, V(x, 20.1f), V(2.3f, 0.6f), 0.2f));
+                    float band = Seg(p, V(x - 2.4f, 11.2f), V(x + 2.4f, 11.2f), 0.35f);
+                    d = Mathf.Min(d, Mathf.Max(round, -band));
+                }
+                return d;
+            },
+            ["item_gear"] = p =>
+            {
+                var pts = new Vector2[32];
+                for (int i = 0; i < 32; i++)
+                {
+                    float ang = (i * 11.25f + 5.6f) * Mathf.Deg2Rad;
+                    float r = (i / 2) % 2 == 0 ? 9.4f : 7f;
+                    pts[i] = new Vector2(12f + Mathf.Cos(ang) * r, 12f + Mathf.Sin(ang) * r);
+                }
+                return Mathf.Max(Poly(p, pts) - 0.2f, -Circle(p, V(12f, 12f), 3.2f));
+            },
+            ["item_scrap"] = p =>
+            {
+                float plate = Poly(p, V(3.4f, 9f), V(9f, 4.6f), V(13f, 7.6f), V(19.4f, 4.2f), V(20.8f, 11f), V(17f, 15.4f), V(20f, 19.8f), V(10f, 19.4f), V(6.4f, 16f), V(3f, 17.4f)) - 0.3f;
+                // a bend crease across the plate and two rivet holes near its edge (not two dots and a line: a face)
+                float holes = Min(Seg(p, V(5.4f, 11.6f), V(18.4f, 14.2f), 0.45f), Circle(p, V(6f, 16.4f), 0.9f), Circle(p, V(17.2f, 7.4f), 0.9f));
+                return Mathf.Max(plate, -holes);
+            },
+            ["item_tape"] = p =>
+            {
+                var c = V(10.6f, 11.2f);
+                float roll = Mathf.Max(Circle(p, c, 7.6f), -Circle(p, c, 3.6f));
+                float tail = Poly(p, V(13.6f, 17.6f), V(21.4f, 14.6f), V(22f, 17.4f), V(14.8f, 20.6f));
+                return Mathf.Min(roll, tail);
+            },
+            ["item_sight"] = p =>
+            {
+                float body = Min(Box(p, V(12f, 18f), V(8.4f, 1.3f), 0.4f), Box(p, V(12f, 11f), V(6.6f, 4.6f), 1.8f), Box(p, V(8.6f, 16f), V(1.3f, 1.4f), 0.2f), Box(p, V(15.4f, 16f), V(1.3f, 1.4f), 0.2f));
+                float lens = Mathf.Abs(Circle(p, V(12f, 11f), 2.6f)) - 0.6f;
+                return Mathf.Min(Mathf.Max(body, -Circle(p, V(12f, 11f), 3.2f)), Mathf.Min(lens, Circle(p, V(12f, 11f), 0.9f)));
+            },
+            ["item_suppressor"] = p =>
+            {
+                float tube = Min(Box(p, V(13f, 12f), V(8.4f, 3f), 1.2f), Box(p, V(3.4f, 12f), V(1.4f, 1.9f), 0.3f));
+                float seams = Min(Seg(p, V(9f, 8f), V(9f, 16f), 0.45f), Seg(p, V(17f, 8f), V(17f, 16f), 0.45f));
+                return Mathf.Max(tube, -seams);
+            },
+            ["item_muzzle"] = p =>
+            {
+                float body = Min(Box(p, V(13.6f, 12f), V(6f, 4f), 1f), Box(p, V(5.4f, 12f), V(2.4f, 2.6f), 0.3f));
+                float vents = Min(Box(p, V(11f, 9.8f), V(0.8f, 1.5f), 0.4f), Box(p, V(14f, 9.8f), V(0.8f, 1.5f), 0.4f), Box(p, V(17f, 9.8f), V(0.8f, 1.5f), 0.4f), Seg(p, V(20f, 12f), V(22f, 12f), 0.7f));
+                return Mathf.Max(body, -vents);
+            },
+            ["item_magazine"] = p =>
+            {
+                float mag = Poly(p, V(8.4f, 3f), V(14.4f, 3f), V(15.6f, 11.6f), V(18.6f, 20.4f), V(12.6f, 21.6f), V(10.2f, 13f)) - 0.5f;
+                float window = Seg(p, V(11.9f, 7f), V(13.2f, 13.4f), 0.5f);
+                float lip = Seg(p, V(9f, 5.2f), V(14f, 5.2f), 0.4f);
+                return Mathf.Max(mag, -Mathf.Min(window, lip));
+            },
+            ["item_grip"] = p =>
+            {
+                Vector2 a = V(4.6f, 18.6f), b = V(19.4f, 5.4f), d = (b - a).normalized, n = new Vector2(-d.y, d.x);
+                float handle = Seg(p, a, b, 3f);
+                float wraps = float.MaxValue;
+                for (int k = 1; k <= 4; k++)
+                {
+                    var m = a + (b - a) * (k / 5f);
+                    wraps = Mathf.Min(wraps, Seg(p, m - n * 4f + d * 0.6f, m + n * 4f - d * 0.6f, 0.4f));
+                }
+                return Mathf.Max(handle, -wraps);
+            },
+            ["item_cloth"] = p =>
+            {
+                float cloth = Mathf.Max(Box(p, V(12f, 13f), V(8.8f, 6.8f), 1.4f), -Poly(p, V(16.4f, 5f), V(22f, 5f), V(22f, 10.6f)));
+                float folds = Min(Seg(p, V(3f, 11f), V(21f, 11f), 0.5f), Seg(p, V(12f, 11f), V(12f, 20.6f), 0.5f), Seg(p, V(16.4f, 6.4f), V(20.6f, 10.6f), 0.5f));
+                return Mathf.Max(cloth, -folds);
+            },
+            ["item_planks"] = p =>
+            {
+                float planks = Min(Box(p, V(12f, 8.4f), V(9.6f, 2.8f), 0.4f), Box(p, V(12f, 15.6f), V(9.6f, 2.8f), 0.4f));
+                float grain = Min(Seg(p, V(5f, 7.8f), V(11f, 8.6f), 0.35f), Seg(p, V(13f, 15f), V(19f, 16f), 0.35f), Circle(p, V(16f, 8.4f), 0.8f), Circle(p, V(7f, 15.6f), 0.8f));
+                return Mathf.Max(planks, -grain);
+            },
+            ["item_nails"] = p =>
+            {
+                float d = float.MaxValue;
+                foreach (var (x, top) in new[] { (7f, 4f), (12f, 3f), (17f, 4.6f) })
+                    d = Min(d, Box(p, V(x, top), V(2.3f, 0.8f), 0.3f), Seg(p, V(x, top), V(x, 18.6f), 0.8f), Poly(p, V(x - 0.8f, 18.4f), V(x + 0.8f, 18.4f), V(x, 21.4f)));
+                return d;
+            },
+            ["item_powder"] = p =>
+            {
+                float tin = Min(Box(p, V(12f, 14.4f), V(7f, 6.4f), 1.2f), Box(p, V(12f, 6.8f), V(7.8f, 1.5f), 0.6f));
+                float flame = Poly(p, V(12f, 10.2f), V(14.6f, 14.4f), V(13.4f, 17.8f), V(10.6f, 17.8f), V(9.4f, 14.4f)) - 0.2f;
+                float seam = Seg(p, V(4.6f, 8.8f), V(19.4f, 8.8f), 0.4f);
+                return Mathf.Max(tin, -Mathf.Min(flame, seam));
+            },
+            ["item_toolbox"] = p =>
+            {
+                float box = Box(p, V(12f, 14.6f), V(9.4f, 5.8f), 0.8f);
+                float handle = Mathf.Max(Mathf.Abs(Box(p, V(12f, 7.6f), V(3.8f, 2.2f), 1f)) - 0.85f, p.y - 8.8f);
+                float lid = Seg(p, V(2f, 11.8f), V(22f, 11.8f), 0.45f);
+                return Mathf.Min(Mathf.Max(box, -lid), Mathf.Min(handle, Box(p, V(12f, 12.4f), V(1.5f, 1.5f), 0.3f)));
+            },
+            ["item_jerrycan"] = p =>
+            {
+                float body = Poly(p, V(4.6f, 6.2f), V(15.4f, 6.2f), V(19.4f, 10.2f), V(19.4f, 21.4f), V(4.6f, 21.4f)) - 0.6f;
+                float marks = Min(Seg(p, V(7.4f, 12f), V(16.6f, 19f), 0.5f), Seg(p, V(16.6f, 12f), V(7.4f, 19f), 0.5f), Box(p, V(8.6f, 8.6f), V(2.4f, 0.9f), 0.4f));
+                float spout = Seg(p, V(16.4f, 6.4f), V(20.4f, 2.6f), 1.2f);
+                return Mathf.Min(Mathf.Max(body, -marks), spout);
+            },
+            ["item_piston"] = p =>
+            {
+                float head = Min(Box(p, V(12f, 7.6f), V(6.6f, 4f), 1f), Box(p, V(12f, 12.6f), V(5.6f, 2.4f), 0.4f));
+                float rings = Min(Seg(p, V(4f, 6f), V(20f, 6f), 0.45f), Seg(p, V(4f, 8.4f), V(20f, 8.4f), 0.45f));
+                float rod = Min(Seg(p, V(12f, 14f), V(12f, 19f), 1.9f), Mathf.Max(Circle(p, V(12f, 19.4f), 2.9f), -Circle(p, V(12f, 19.4f), 1.2f)));
+                return Mathf.Min(Mathf.Max(head, -rings), rod);
+            },
+            ["item_ration"] = p =>
+            {
+                float pouch = Mathf.Max(Box(p, V(12f, 12f), V(7.6f, 8.6f), 0.8f), -Min(Poly(p, V(3.4f, 5f), V(6f, 3f), V(3.4f, 3f)), Poly(p, V(20.6f, 5f), V(18f, 3f), V(20.6f, 3f))));
+                float marks = Min(Seg(p, V(4f, 6.6f), V(20f, 6.6f), 0.45f), Mathf.Abs(Box(p, V(12f, 13.4f), V(4.4f, 3.6f), 0.6f)) - 0.5f);
+                return Mathf.Max(pouch, -marks);
+            },
         };
 
         public static bool Has(string id) => id != null && shapes.ContainsKey(id);

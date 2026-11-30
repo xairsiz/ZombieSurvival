@@ -187,6 +187,13 @@ namespace ZS.Tests
                 if (span < 0.8f) problems.Add($"{d.id}: spans {span:0.00} of its long side");
                 if (maxR - minR < 12) problems.Add($"{d.id}: flat colour ({minR}-{maxR})");
                 Assert.IsNotNull(UIIcons.Item(d), d.id + ": UIIcons finds nothing");
+                // until the real item models land, every stand-in shows a pictogram of its own kind; weapons show renders
+                if (d is WeaponDefinition) Assert.IsFalse(UIIcons.IsPlaceholder(d), d.id + ": weapons keep their renders");
+                else
+                {
+                    string g = UIIcons.PlaceholderGlyph(d);
+                    if (!UIIcons.IsPlaceholder(d) || !Glyphs.Has(g) || g == "generic" || g == "crate") problems.Add($"{d.id}: no placeholder pictogram ({g})");
+                }
             }
             Assert.IsEmpty(problems, string.Join("\n", problems));
             yield return null;

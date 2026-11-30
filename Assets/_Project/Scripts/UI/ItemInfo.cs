@@ -228,6 +228,89 @@ namespace ZS
         static readonly Dictionary<string, Texture2D> full = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, Texture2D> sil = new Dictionary<string, Texture2D>();
 
+        /// <summary>
+        /// placeholderIcon: items whose 3D model is still a primitive stand-in (an orange cylinder for a tin, a box with
+        /// three pegs for ammunition). A render of a stand-in reads as a toy, so these show a pictogram from the UI's
+        /// glyph set instead (lead's call, 30 Nov). When the art stream's real model lands (master plan ART13), move
+        /// the id to <see cref="RealModel"/> and rerun IconBaker: the swap is mechanical. Weapons always use renders.
+        /// </summary>
+        public static readonly HashSet<string> PlaceholderIcon = new HashSet<string>
+        {
+            "canned_beans", "canned_soup", "chips", "chocolate", "apple", "mre", "water_bottle", "soda", "energy_drink",
+            "bandage", "medkit", "painkillers", "ammo_9mm", "ammo_50ae", "ammo_762", "ammo_12g", "ammo_357",
+            "weapon_parts", "duct_tape", "scrap_metal", "cloth", "wood_planks", "nails", "fuel_can", "engine_parts", "gunpowder",
+            "kit_workbench", "kit_workshop", "mod_reddot", "mod_compensator", "mod_suppressor", "mod_extmag", "mod_light",
+            "mod_nails", "mod_grip", "backpack_daypack", "backpack_hiking", "rucksack_military",
+        };
+
+        /// <summary>Non-weapon items that have a real model now (their renders are used). Empty until ART13 lands.</summary>
+        public static readonly HashSet<string> RealModel = new HashSet<string>();
+
+        /// <summary>True when the item shows a pictogram: listed as a placeholder, or any non-weapon item without a
+        /// real model yet (new items from other streams start as procedural stand-ins too).</summary>
+        public static bool IsPlaceholder(ItemDefinition def)
+        {
+            if (!def || def is WeaponDefinition) return false;
+            string id = def.id ?? "";
+            if (PlaceholderIcon.Contains(id)) return true;
+            return !RealModel.Contains(id);
+        }
+
+        /// <summary>The pictogram for a placeholder item, by its kind of stand-in model.</summary>
+        public static string PlaceholderGlyph(ItemDefinition def)
+        {
+            if (!def) return "generic";
+            switch (def.shape)
+            {
+                case ItemShape.Can: return def.category == ItemCategory.Drink ? "item_drink" : "item_can";
+                case ItemShape.Bottle: return "item_bottle";
+                case ItemShape.Bar: return "item_bar";
+                case ItemShape.ChipsBag: return "item_crisps";
+                case ItemShape.Fruit: return "item_apple";
+                case ItemShape.Box: return def.category == ItemCategory.Food ? "item_ration" : "crate";
+                case ItemShape.Medkit: return "item_medkit";
+                case ItemShape.Bandage: return "item_bandage";
+                case ItemShape.Pills: return "pills";
+                case ItemShape.AmmoBox: return "item_ammo";
+                case ItemShape.Parts: return "item_gear";
+                case ItemShape.Scrap: return "item_scrap";
+                case ItemShape.Tape: return "item_tape";
+                case ItemShape.Backpack: return "backpack";
+                case ItemShape.ModSight: return "item_sight";
+                case ItemShape.ModMuzzle: return "item_muzzle";
+                case ItemShape.ModSuppressor: return "item_suppressor";
+                case ItemShape.ModMag: return "item_magazine";
+                case ItemShape.ModNails: return "item_nails";
+                case ItemShape.ModGrip: return "item_grip";
+                case ItemShape.ModLight: return "torch";
+                case ItemShape.Cloth: return "item_cloth";
+                case ItemShape.Planks: return "item_planks";
+                case ItemShape.Nails: return "item_nails";
+                case ItemShape.Powder: return "item_powder";
+                case ItemShape.Kit: return "item_toolbox";
+                case ItemShape.FuelCan: return "item_jerrycan";
+                case ItemShape.EngineParts: return "item_piston";
+            }
+            return def.category == ItemCategory.Ammo ? "item_ammo" : def.category == ItemCategory.Medical ? "item_medkit" : "crate";
+        }
+
+        /// <summary>
+        /// Draws an item's picture in a rect: its render (fitted, full colour), or for a placeholder its pictogram in
+        /// ink at 72% of the rect's short side. dim: the faded look of a dragged or unusable item.
+        /// </summary>
+        public static void Draw(Rect r, ItemDefinition def, float alpha = 1f)
+        {
+            if (!def) return;
+            if (IsPlaceholder(def))
+            {
+                float s = Mathf.Min(r.width, r.height) * 0.72f;
+                UIStyles.Tex(new Rect(r.center.x - s * 0.5f, r.center.y - s * 0.5f, s, s), Glyphs.Get(PlaceholderGlyph(def)), UIStyles.A(UIStyles.Text, 0.92f * alpha));
+                return;
+            }
+            var t = Item(def);
+            if (t) UIStyles.Tex(r, t, new Color(1f, 1f, 1f, alpha), ScaleMode.ScaleToFit);
+        }
+
         public static Texture2D Item(ItemDefinition def)
         {
             if (!def) return null;
@@ -243,6 +326,7 @@ namespace ZS
         public static Texture2D Silhouette(ItemDefinition def)
         {
             if (!def) return null;
+            if (IsPlaceholder(def)) return Glyphs.Get(PlaceholderGlyph(def));
             string id = def.id ?? "";
             if (!sil.TryGetValue(id, out var t))
             {

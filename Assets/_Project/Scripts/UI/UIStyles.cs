@@ -403,9 +403,10 @@ namespace ZS
                 if (WorldText && Event.current.type == EventType.Repaint)
                 {
                     // a faint rim up-left and a firmer underlay down-right: reads over sky and fog, and costs two
-                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame)
+                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame). Big numbers (40 px
+                    // and up) have strokes thick enough to need only the underlay.
                     style.normal.textColor = new Color(0, 0, 0, color.a * 0.4f);
-                    GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
+                    if (style.fontSize < 40) GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
                     style.normal.textColor = new Color(0, 0, 0, color.a * 0.7f);
                     GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
                 }

@@ -100,8 +100,7 @@ namespace ZS
             UIStyles.Rect(box, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.6f));
             UIStyles.Tex(new Rect(box.x - 20, box.y - 20, box.width + 40, box.height + 40), UIStyles.Radial, new Color(1f, 0.85f, 0.6f, 0.05f));
             UIStyles.Outline(box, UIStyles.Hairline);
-            var ic = UIIcons.Item(s.def);
-            if (ic) UIStyles.Tex(new Rect(box.x + 6, box.y + 6, box.width - 12, box.height - 12), ic, Color.white, ScaleMode.ScaleToFit);
+            UIIcons.Draw(new Rect(box.x + 6, box.y + 6, box.width - 12, box.height - 12), s.def);
 
             float tx = box.xMax + 18, tw = r.xMax - pad - tx;
             string kg = ItemInfo.Kg(ItemInfo.Weight(s));
@@ -237,8 +236,7 @@ namespace ZS
             bool hover = r.Contains(e.mousePosition);
             UIStyles.Rect(r, hover && canMod ? new Color(1f, 0.93f, 0.8f, 0.12f) : new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.6f));
             UIStyles.Outline(r, fitted ? A(UIStyles.Accent, 0.8f) : A(UIStyles.Text, 0.25f));
-            var ic = UIIcons.Item(mod);
-            if (ic) UIStyles.Tex(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), ic, fitted ? Color.white : new Color(1, 1, 1, 0.6f), ScaleMode.ScaleToFit);
+            UIIcons.Draw(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), mod, fitted ? 1f : 0.6f);
             if (hover) Tip(mod, mod.displayName, fitted ? "FITTED" : "IN YOUR PACK", null, mod.description, canMod ? (fitted ? "CLICK  TAKE IT OFF" : "CLICK  FIT IT") : "NEEDS MORE MASTERY WITH THIS WEAPON", UIStyles.Accent);
             if (hover && canMod && e.type == EventType.MouseDown && e.button == 0) { e.Use(); AudioFX.Play2D("ui_click", 0.5f); return true; }
             return false;

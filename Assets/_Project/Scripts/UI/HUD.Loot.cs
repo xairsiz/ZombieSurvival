@@ -125,8 +125,7 @@ namespace ZS
                 UIStyles.Rect(new Rect(dr.x + 3, dr.y + 4, dr.width, dr.height), new Color(0, 0, 0, 0.4f));
                 UIStyles.Rect(dr, new Color(0.11f, 0.115f, 0.125f, 0.92f));
                 UIStyles.Outline(dr, A(UIStyles.Accent, 0.9f));
-                var ic = UIIcons.Item(dragged.def);
-                if (ic) UIStyles.Tex(new Rect(dr.x + 5, dr.y + 5, dr.width - 10, dr.height - 10), ic, Color.white, ScaleMode.ScaleToFit);
+                UIIcons.Draw(new Rect(dr.x + 5, dr.y + 5, dr.width - 10, dr.height - 10), dragged.def);
                 if (dragged.amount > 1) UIStyles.Digits(new Rect(dr.x, dr.yMax - 20, dr.width - 5, 18), dragged.amount.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, UIStyles.Text, TextAnchor.MiddleRight);
                 ClearTip();
             }
@@ -330,11 +329,7 @@ namespace ZS
             UIStyles.Rect(r, hover ? new Color(1f, 0.93f, 0.8f, 0.08f) : new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.55f));
             UIStyles.Outline(r, target ? A(UIStyles.Text, 0.8f) : stack != null || def ? A(UIStyles.Accent, 0.55f) : UIStyles.Hairline);
             var d = stack != null ? stack.def : def;
-            if (d)
-            {
-                var ic = UIIcons.Item(d);
-                if (ic) UIStyles.Tex(new Rect(r.x + 5, r.y + 5, r.width - 10, r.height - 10), ic, Color.white, ScaleMode.ScaleToFit);
-            }
+            if (d) UIIcons.Draw(new Rect(r.x + 5, r.y + 5, r.width - 10, r.height - 10), d);
             else if (emptyGlyph != null) UIStyles.Tex(new Rect(r.center.x - 15, r.center.y - 15, 30, 30), Glyphs.Get(emptyGlyph), A(UIStyles.Text, 0.22f));
             UIStyles.Tracked(new Rect(r.x, r.yMax + 4, r.width + 40, 16), caption, UIStyles.XS - 3, Wt.Bold, UIStyles.Faint, 1.4f, TextAnchor.UpperLeft, false);
             if (stack != null && invIndex >= 0)
@@ -416,8 +411,7 @@ namespace ZS
             if (hotkey > 0) UIStyles.T(new Rect(r.x + 5, r.y + 2, 20, 16), hotkey.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS - 1, Wt.Bold, equipped ? UIStyles.Accent : UIStyles.Faint, TextAnchor.UpperLeft, false);
             cells.Add(new CellHit { r = r, src = src, index = index });
             if (s == null || s.def == null) return;
-            var ic = UIIcons.Item(s.def);
-            if (ic) UIStyles.Tex(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), ic, isDragSource ? new Color(1, 1, 1, 0.25f) : Color.white, ScaleMode.ScaleToFit);
+            if (UIIcons.IsPlaceholder(s.def) || UIIcons.Item(s.def)) UIIcons.Draw(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), s.def, isDragSource ? 0.25f : 1f);
             else UIStyles.T(new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 6), s.DisplayName, UIStyles.XS - 2, Wt.SemiBold, UIStyles.Text, TextAnchor.MiddleCenter, false);
             if (s.IsFirearm)
                 UIStyles.Digits(new Rect(r.x, r.yMax - 21, r.width - 5, 18), s.ammo.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, s.ammo == 0 ? UIStyles.Red : UIStyles.Text, TextAnchor.MiddleRight);

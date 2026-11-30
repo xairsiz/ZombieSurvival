@@ -60,8 +60,7 @@ namespace ZS
                     bool can = tierOk && mats && known;
                     UIStyles.Rect(row, sel ? A(UIStyles.Accent, 0.14f) : hover ? new Color(1f, 0.93f, 0.8f, 0.07f) : new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.45f));
                     if (sel) UIStyles.Rect(new Rect(row.x, row.y, 3, row.height), UIStyles.Accent);
-                    var ic = rc.output ? UIIcons.Item(rc.output) : null;
-                    if (ic) UIStyles.Tex(new Rect(row.x + 10, row.y + 4, 44, 44), ic, tierOk && known ? Color.white : new Color(1, 1, 1, 0.35f), ScaleMode.ScaleToFit);
+                    UIIcons.Draw(new Rect(row.x + 10, row.y + 4, 44, 44), rc.output, tierOk && known ? 1f : 0.35f);
                     UIStyles.Semi(new Rect(row.x + 66, row.y, listW - 200, rowH), rc.DisplayName, UIStyles.M - 1, Wt.SemiBold, can ? UIStyles.Text : tierOk && known ? UIStyles.Muted : UIStyles.Faint, TextAnchor.MiddleLeft, false);
                     UIStyles.Tracked(new Rect(row.xMax - 140, row.y, 96, rowH), TierShort(rc.station), UIStyles.XS - 2, Wt.Bold, tierOk ? UIStyles.Faint : UIStyles.Red, 1.2f, TextAnchor.MiddleRight, false);
                     UIStyles.Tex(new Rect(row.xMax - 34, row.y + rowH * 0.5f - 11, 22, 22), Glyphs.Get(can ? "check" : tierOk ? "cross" : "lock"), can ? UIStyles.Green : tierOk ? A(UIStyles.Text, 0.3f) : A(UIStyles.Red, 0.8f));
@@ -81,8 +80,7 @@ namespace ZS
             UIStyles.Rect(box, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.6f));
             UIStyles.Tex(new Rect(box.x - 24, box.y - 24, box.width + 48, box.height + 48), UIStyles.Radial, new Color(1f, 0.85f, 0.6f, 0.05f));
             UIStyles.Outline(box, UIStyles.Hairline);
-            var oic = UIIcons.Item(sr.output);
-            if (oic) UIStyles.Tex(new Rect(box.x + 8, box.y + 8, box.width - 16, box.height - 16), oic, Color.white, ScaleMode.ScaleToFit);
+            UIIcons.Draw(new Rect(box.x + 8, box.y + 8, box.width - 16, box.height - 16), sr.output);
             if (sr.outputAmount > 1) UIStyles.Digits(new Rect(box.x, box.yMax - 30, box.width - 8, 26), "x" + sr.outputAmount, UIStyles.M, Wt.SemiBold, UIStyles.Text, TextAnchor.MiddleRight);
             float tx = box.xMax + 24, tw = detail.xMax - tx;
             UIStyles.T(new Rect(tx, y - 4, tw, 44), sr.DisplayName, UIStyles.XL, Wt.Bold, UIStyles.Text, TextAnchor.UpperLeft, false);
@@ -100,8 +98,7 @@ namespace ZS
                 bool ok = have >= ing.amount;
                 var row = new Rect(x, y, detail.width, 54);
                 UIStyles.Rect(row, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.4f));
-                var iic = UIIcons.Item(ing.item);
-                if (iic) UIStyles.Tex(new Rect(x + 8, y + 5, 44, 44), iic, ok ? Color.white : new Color(1, 1, 1, 0.55f), ScaleMode.ScaleToFit);
+                UIIcons.Draw(new Rect(x + 8, y + 5, 44, 44), ing.item, ok ? 1f : 0.55f);
                 UIStyles.Semi(new Rect(x + 66, y, 360, 54), ing.item.displayName, UIStyles.M, Wt.SemiBold, ok ? UIStyles.Text : UIStyles.Muted, TextAnchor.MiddleLeft, false);
                 string count = $"{have} / {ing.amount}";
                 UIStyles.Digits(new Rect(x, y, detail.width - 52, 54), count, UIStyles.M, Wt.SemiBold, ok ? UIStyles.Text : UIStyles.Red, TextAnchor.MiddleRight, false);
