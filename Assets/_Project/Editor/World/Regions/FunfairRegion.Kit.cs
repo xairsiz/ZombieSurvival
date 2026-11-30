@@ -481,6 +481,7 @@ namespace ZS.EditorTools.World
             specs["balloonYellow"] = Plain(new Color(0.9f, 0.75f, 0.1f), 0.85f);
             specs["balloonSilver"] = Plain(new Color(0.8f, 0.8f, 0.85f), 0.9f, 1f);
             specs["string"] = Plain(new Color(0.75f, 0.75f, 0.72f), 0.2f);
+            specs["tapeYellow"] = Plain(new Color(0.8f, 0.66f, 0.12f), 0.6f);   // police tape: hazard yellow is an allowed accent
             // blood is the only strong red in the world: fresh #6A0E0E (smoothness 0.65), dried #3B1A12 (0.3)
             specs["blood"] = new Spec { hasCol = true, col = new Color(0.416f, 0.055f, 0.055f), smooth = 0.65f, tile = 1f, normal = 1f, clip = true };
             specs["bloodDry"] = new Spec { hasCol = true, col = new Color(0.231f, 0.102f, 0.071f), smooth = 0.3f, tile = 1f, normal = 1f, clip = true };

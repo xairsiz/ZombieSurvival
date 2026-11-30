@@ -186,6 +186,7 @@ namespace ZS.EditorTools.World
             Step("pier gate (crescendo)", BuildPierGate);
             Step("showmen's yard", BuildShowmensYard);
             Step("the outbreak (dressing)", BuildOutbreak);
+            Step("the promenade's story", BuildPromStory);
             Step("zones and spawners", BuildGameplay);
             Step("horde entries", BuildHordeEntries);
             Step("dusk grade", BuildGrade);
