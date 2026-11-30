@@ -71,6 +71,8 @@ namespace ZS
             Wheelspin = 0f;
             sideLoad = 0f;
             Speed = 0f;
+            aLongSmooth = 0f; LoadShift = 0f;
+            shiftCutUntil = limiterAt = -9f;
             if (skid) skid.Stop();
         }
 
@@ -87,6 +89,7 @@ namespace ZS
             // knocking it out into neutral is fine; into a gear needs the clutch down (or the engine off)
             if (target != 0 && ClutchPedal < 0.6f && !automatic && !Stalled) { Grind("Hold C (clutch) to change gear"); return; }
             Gear = target;
+            if (target != 0) shiftCutUntil = Time.time + shiftCut;
             AudioFX.Play2D("rl_bolt", 0.35f, 0.7f, 0.06f);
         }
 
@@ -135,10 +138,34 @@ namespace ZS
             else if (Gear > 1 && Rpm < 1700f) Gear--;
         }
 
-        // ------------------------------------------------------------------ one step of driving
+        [Header("Feel (remaster)")]
+        [Tooltip("How much of the grip moves between the axles with braking and acceleration (0 = none): braking " +
+                 "lightens the rear (it steps out more readily), power loads it (the nose pushes wide)")]
+        [Range(0f, 0.8f)] public float weightTransfer = 0.35f;
+        [Tooltip("Seconds the drive is cut while a gear goes in (the automatic box takes longer)")]
+        public float shiftCut = 0.1f;
+
+        float shiftCutUntil = -9f, limiterAt = -9f, aLongSmooth;
+        /// <summary>A gear is going in: no drive, and the engine note dips with it.</summary>
+        public bool Shifting => Time.time < shiftCutUntil;
+        /// <summary>The share of grip moved forward (+, braking) or back (-, accelerating), for tests and the HUD.</summary>
+        public float LoadShift { get; private set; }
+
+        // ------------------------------------------------------------------ driving, in small fixed steps
+        /// <summary>The drive model integrated in steps of at most 1/120 s (remaster: stable at 100+ km/h and the same
+        /// at any frame rate; the explicit spring and the grip steps misbehaved in long frames).</summary>
         void Drive(float dt, float throttle, float brake, float steer, bool handbrake, bool clutchHeld, bool power)
         {
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt * 120f), 1, 8);
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++) DriveStep(h, throttle, brake, steer, handbrake, clutchHeld, power);
+        }
+
+        void DriveStep(float dt, float throttle, float brake, float steer, bool handbrake, bool clutchHeld, bool power)
+        {
+            int gearBefore = Gear;
             if (automatic) { AutoBox(ref throttle, ref brake); clutchHeld = false; }
+            if (Gear != gearBefore && Gear != 0) shiftCutUntil = Time.time + (automatic ? shiftCut * 2f : shiftCut);
             ClutchPedal = Mathf.MoveTowards(ClutchPedal, clutchHeld ? 1f : 0f, dt * (clutchHeld ? 10f : 3.2f));
             float engage = 1f - ClutchPedal;
             bool running = power && !Stalled;
@@ -169,9 +196,12 @@ namespace ZS
                 if (engage > 0.85f && coupled < 480f && throttle < 0.05f) { Stall(); running = false; }
             }
             if (running && (Gear == 0 || engage < 0.5f) && Rpm < idleRpm) Rpm = Mathf.MoveTowards(Rpm, idleRpm, 4000f * dt);
+            // the rev limiter bounces (research D12): the ignition cuts and the revs drop 450, an audible stutter
+            bool limiting = Time.time - limiterAt < 0.09f;
+            if (running && throttle > 0.5f && Rpm > redline - 40f && !limiting) { Rpm -= 450f; limiterAt = Time.time; limiting = true; }
 
             // ---- drive force at the wheels (more than the tyres can take spins them)
-            float torque = running && Rpm < redline ? peakTorque * TorqueCurve(Rpm) * throttle : 0f;
+            float torque = running && Rpm < redline && !limiting && !Shifting ? peakTorque * TorqueCurve(Rpm) * throttle : 0f;
             float lockAmount = Gear == 0 ? 0f : engage * (1f - 0.5f * slip);
             float driveAccel = torque * ratio / wheelRadius * 0.9f * lockAmount / mass;
             float tractionNow = traction * Mathf.Lerp(0.6f, 1f, condition);
@@ -187,6 +217,11 @@ namespace ZS
             float scrub = speed > 1.5f ? slideScrub * 9.81f * Mathf.Abs(Mathf.Sin(SlipAngle * Mathf.Deg2Rad)) * Mathf.Lerp(0.8f, 1f, condition) : 0f;
             float resist = (drag * speed * speed + rolling) / mass + brake * 9.5f + (handbrake ? 4.5f : 0f) + engineBrake + scrub;
             float newLong = Mathf.MoveTowards(vLong + driveAccel * dt, 0f, resist * dt);
+            // weight transfer (research B6): the longitudinal acceleration, smoothed like a suspension settling,
+            // moves grip between the axles
+            float aLong = (Mathf.Abs(newLong) - Mathf.Abs(vLong)) / Mathf.Max(1e-4f, dt);
+            aLongSmooth = Mathf.Lerp(aLongSmooth, aLong, 1f - Mathf.Exp(-8f * dt));
+            LoadShift = Mathf.Clamp(-aLongSmooth / 9.81f, -0.7f, 1f) * weightTransfer;
             vel += f * (newLong - vLong);
             vLong = newLong;
 
@@ -196,7 +231,10 @@ namespace ZS
             lastHandbrake = handbrake;
             float rearGrip = handbrake ? 0.25f : Mathf.Lerp(1f, 0.4f, Wheelspin);
             if (Drifting && throttle > 0.4f) rearGrip = Mathf.Min(rearGrip, 0.55f);        // power holds the slide
-            float target = vLong / wheelbase * Mathf.Tan(steerAngle * Mathf.Deg2Rad) * Mathf.Rad2Deg;
+            // braking or lifting mid-bend unloads the rear (it steps out); power loads it and the nose runs wide
+            rearGrip = Mathf.Clamp(rearGrip * (1f - LoadShift), 0.15f, 1f);
+            float frontGrip = Mathf.Clamp(1f + LoadShift * 0.6f, 0.75f, 1.1f);
+            float target = vLong / wheelbase * Mathf.Tan(steerAngle * Mathf.Deg2Rad) * Mathf.Rad2Deg * Mathf.Min(1f, frontGrip + 0.1f);
             target *= 1f + 0.9f * (1f - rearGrip);                                          // a loose rear swings round
             target += steer * 45f * (1f - rearGrip) * Mathf.Clamp01(speed / 10f);
             yawRate = Mathf.MoveTowards(yawRate, target, 420f * dt);

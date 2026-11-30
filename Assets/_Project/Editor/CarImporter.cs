@@ -291,6 +291,9 @@ namespace ZS.EditorTools
             public bool abandoned;
             /// <summary>A diesel engine: its own recorded idle, driving and cranking sounds.</summary>
             public bool diesel;
+            /// <summary>Paint shine (1 = the usual): a low-poly body with hard-edged normals turns a glossy paint into
+            /// patchy chrome (the estate in the first probe), so it gets a satin one.</summary>
+            public float gloss = 1f;
             public RealCar(string style, string displayName, float maxSpeed, float mass, float torque, params Color[] colours) : base(style, maxSpeed, mass, colours) { this.displayName = displayName; this.torque = torque; }
         }
 
@@ -304,15 +307,39 @@ namespace ZS.EditorTools
             new RealCar("W212", "Kessler 350 Executive", 18.5f, 1700f, 350f, C(20, 20, 22), C(166, 168, 170), C(70, 74, 78), C(228, 228, 224)),
             // an abandoned 1980s diesel taxi, slow and rusty (its own paint; the colours are only a count of variants)
             new RealCar("W123", "Kessler 240 Diesel", 13f, 1400f, 137f, Color.white, Color.white, Color.white) { abandoned = true, diesel = true },
+            // remaster: the cars a Welsh street actually has. A 2000s supermini (1.4 petrol): moondust silver, colorado
+            // red, panther black, aquarius blue
+            new RealCar("FiestaMk5", "Corran Pippa 1.4", 16f, 1080f, 124f, C(150, 154, 158), C(150, 20, 24), C(18, 18, 20), C(34, 70, 140)),
+            // a short-wheelbase farm 4x4 (2.5 diesel): coniston green, alaska white, arles blue, beige
+            new RealCar("Defender90", "Rhos Ranger 90", 14.5f, 1850f, 300f, C(30, 52, 38), C(214, 214, 206), C(32, 44, 70), C(170, 156, 120)) { diesel = true },
+            // a long-wheelbase builder's minibus (2.4 diesel): frozen white, moondust silver, deep navy, red
+            new RealCar("Transit", "Corran Courier LWB", 14f, 2300f, 375f, C(222, 222, 216), C(150, 154, 158), C(22, 30, 58), C(140, 22, 22)) { diesel = true },
+            // a 2000s family estate (no usable cabin: parked and wrecked only): silver, black, white, blue-grey
+            new RealCar("Wagon", "Vassen Kombi", 16f, 1500f, 280f, C(160, 162, 164), C(18, 18, 20), C(220, 220, 216), C(64, 76, 92)) { gloss = 0.5f },
+        };
+        /// <summary>The real UK police car (livery in its own materials, no usable cabin): parked and wrecked only.</summary>
+        static readonly RealCar PoliceReal = new RealCar("FocusPolice", "Police Car", 18f, 1400f, 250f, Color.white);
+
+        /// <summary>Big vehicles seen only as scenery (remaster): the Blender step's "static" mode, no wheels or cabin.
+        /// list = the placement list they join; key = the prefab name the map builder looks up.</summary>
+        public class StaticVehicle { public string style, key, list; public StaticVehicle(string style, string key, string list) { this.style = style; this.key = key; this.list = list; } }
+        public static readonly StaticVehicle[] StaticVehicles =
+        {
+            new StaticVehicle("Ambulance", "Ambulance", "emergency"),
+            new StaticVehicle("BusSingle", "Bus", "bus"),
+            new StaticVehicle("ArmyTruck", "MilitaryTruck", "military"),
+            new StaticVehicle("FireEngine", "FireEngine", "emergency"),
         };
 
         static bool RealAvailable(RealCar c) => File.Exists(Path.Combine(BlenderSrc, $"Car_{c.style}.fbx")) && File.Exists(Path.Combine(BlenderSrc, $"Car_{c.style}.materials.json"));
 
 #pragma warning disable 0649   // filled by JsonUtility
-        [System.Serializable] class RealMat { public string name, role, alphaMode, baseMap, normalMap, msMap; public float[] baseColor; public float metallic, roughness, alpha = 1f; public bool transparent; }
+        [System.Serializable] class RealMat { public string name, role, alphaMode, baseMap, normalMap, msMap, lamp; public float[] baseColor; public float metallic, roughness, alpha = 1f; public bool transparent; }
         [System.Serializable] class RealDial { public string kind; public float[] centre, normal; public float radius; }
         [System.Serializable] class RealCockpit { public float[] steerHub, steerAxis, eye, pedals, lever; public float steerRadius; public RealDial[] dials; public string drive; }
-        [System.Serializable] class RealData { public string name; public float length, wheelRadius; public bool interior, hasCockpit; public RealCockpit cockpit; public RealMat[] materials; }
+        /// <summary>A lamp from the Blender step (remaster): head, tail, indicator or reverse, in car coordinates.</summary>
+        [System.Serializable] class RealLight { public string kind; public float[] pos; public float size; }
+        [System.Serializable] class RealData { public string name; public float length, wheelRadius; public bool interior, hasCockpit, @static; public RealCockpit cockpit; public RealMat[] materials; public RealLight[] lights; }
 #pragma warning restore 0649
 
         static GameObject ImportReal(RealCar car, out RealData data)
@@ -402,8 +429,8 @@ namespace ZS.EditorTools
             if (isPaint)
             {
                 col = burnt ? soot : wreck ? Color.Lerp(Dull(paint, 0.85f), rust, 0.42f) : worn ? Color.Lerp(Dull(paint, 0.45f), rust, 0.1f) : paint;
-                metal = burnt ? 0f : 0.3f;
-                smooth = burnt ? 0.05f : wreck ? 0.22f : worn ? 0.5f : 0.86f;     // clean paint is glossy; neglect dulls it
+                metal = burnt ? 0f : 0.3f * car.gloss;
+                smooth = (burnt ? 0.05f : wreck ? 0.22f : worn ? 0.5f : 0.86f) * car.gloss;     // clean paint is glossy; neglect dulls it
             }
             else if (isGlass)
             {
@@ -451,6 +478,14 @@ namespace ZS.EditorTools
             else { mat.SetFloat("_Metallic", metal); mat.SetFloat("_Smoothness", smooth); }
             mat.SetFloat("_EnvironmentReflections", 1f);
             mat.SetFloat("_SpecularHighlights", 1f);
+            // lamps (remaster): emission is on but black; VehicleLights lights each lens per renderer (brake, reverse,
+            // indicators, hazards, headlights) with a property block, so the shared material stays shared
+            if (!burnt && LampKind(rm) != null)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.black);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
             if (transparent)
             {
                 // premultiplied: the base colour fades with alpha but reflections stay, which is what glass does.
@@ -485,8 +520,13 @@ namespace ZS.EditorTools
             if (fresh) AssetDatabase.CreateAsset(mat, path);
             else EditorUtility.SetDirty(mat);
             realMats[key] = mat;
+            if (!burnt && LampKind(rm) != null) lampMats[mat] = LampKind(rm);
             return mat;
         }
+
+        /// <summary>The lamp a material is (the Blender step's "lamp" field: head, tail, indicator, reverse), or null.</summary>
+        static string LampKind(RealMat rm) => rm != null && !string.IsNullOrEmpty(rm.lamp) ? rm.lamp : null;
+        static readonly Dictionary<Material, string> lampMats = new Dictionary<Material, string>();
 
         static Vector3 V3(float[] a) => a != null && a.Length >= 3 ? new Vector3(a[0], a[1], a[2]) : Vector3.zero;
 
@@ -966,6 +1006,9 @@ namespace ZS.EditorTools
                 ob.center = bc.center; ob.size = bc.size;
                 ob.carving = true; ob.carveOnlyStationary = true;
             }
+            // remaster: lamps on every real car that isn't burnt out, damage anchors on the ones you can drive
+            if (real != null && data != null && state != State.Burnt) AddLights(ctx, root, body, data, state, drivable, bounds);
+            if (real != null && data != null && drivable) AddDamage(root, body, bounds, data);
             if (boot)
             {
                 var bootGo = new GameObject("Boot") { layer = Layers.Interactable };
@@ -981,16 +1024,407 @@ namespace ZS.EditorTools
             return root;
         }
 
+        // ------------------------------------------------------------------ remaster: lamps, damage, big vehicles
+        const string FxDir = "Assets/_Project/Art/Remaster/vehicles";
+
+        static void ClearCaches() { realMats.Clear(); lampMats.Clear(); }
+
+        /// <summary>
+        /// The car's lamps (VehicleLights): two headlamp spots with the halogen cookie at the Blender step's head
+        /// positions (falling back to the body's front corners), and every lens slot of the near and mid bodies by its
+        /// lamp kind. Parked cars get an alarm (a working battery: all running cars, a third of the wrecks), and some
+        /// abandoned ones blink their hazards.
+        /// </summary>
+        static void AddLights(BuildCtx ctx, GameObject root, Transform body, RealData data, State st, bool drivable, Bounds bounds)
+        {
+            var vl = root.AddComponent<VehicleLights>();
+            var car = root.transform;
+            // lens slots on the near and mid bodies
+            var lenses = new List<VehicleLights.Lens>();
+            foreach (var lod in new[] { "Body_LOD0", "Body_LOD1" })
+            {
+                var b = body.Find(lod);
+                var r = b ? b.GetComponent<MeshRenderer>() : null;
+                if (!r) continue;
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (!mats[i] || !lampMats.TryGetValue(mats[i], out var kind)) continue;
+                    var k = kind == "head" ? VehicleLights.Kind.Head : kind == "tail" ? VehicleLights.Kind.Tail : kind == "reverse" ? VehicleLights.Kind.Reverse : VehicleLights.Kind.Indicator;
+                    lenses.Add(new VehicleLights.Lens { renderer = r, index = i, kind = k });
+                }
+            }
+            // lamps painted into a texture atlas have no lens material of their own (the Fiesta, the van): a soft glow
+            // at each lamp the Blender step placed, black until lit, stands in for every kind with no lens slot
+            Material glow = null;
+            foreach (var lt in data.lights ?? new RealLight[0])
+            {
+                if (lt.pos == null || lt.pos.Length != 3) continue;
+                var k = lt.kind == "head" ? VehicleLights.Kind.Head : lt.kind == "tail" ? VehicleLights.Kind.Tail : lt.kind == "reverse" ? VehicleLights.Kind.Reverse : VehicleLights.Kind.Indicator;
+                if (lenses.Any(x => x.kind == k && !(x.renderer && x.renderer.name == "LampGlow"))) continue;
+                if (!glow) glow = FxMaterial("Glow");
+                Vector3 lp = V3(lt.pos);
+                Vector3 outward = k == VehicleLights.Kind.Head ? Vector3.forward : k == VehicleLights.Kind.Indicator ? (lp.z >= 0f ? Vector3.forward : Vector3.back) : Vector3.back;
+                var g = new GameObject("LampGlow");
+                g.transform.SetParent(body, false);
+                g.transform.SetPositionAndRotation(car.TransformPoint(lp + outward * 0.02f), car.rotation * Quaternion.LookRotation(outward));
+                float s = Mathf.Clamp(lt.size, 0.03f, 0.15f) * (k == VehicleLights.Kind.Head ? 2.6f : 2.2f);
+                g.transform.localScale = new Vector3(s, s, 1f);
+                g.AddComponent<MeshFilter>().sharedMesh = MeshFactory.Quad;
+                var gr = g.AddComponent<MeshRenderer>();
+                gr.sharedMaterial = glow;
+                gr.shadowCastingMode = ShadowCastingMode.Off; gr.receiveShadows = false;
+                g.layer = root.layer;
+                lenses.Add(new VehicleLights.Lens { renderer = gr, index = 0, kind = k });
+            }
+            vl.lenses = lenses.ToArray();
+            // the beams: driver's side first (it carries the shadows), aimed 3 degrees down the road
+            var heads = (data.lights ?? new RealLight[0]).Where(l => l.kind == "head" && l.pos != null && l.pos.Length == 3).Select(l => V3(l.pos)).ToList();
+            if (heads.Count == 0)
+            {
+                float hy = Mathf.Clamp(bounds.size.y * 0.45f, 0.55f, 1.1f);
+                heads.Add(new Vector3(-bounds.extents.x * 0.68f, hy, bounds.max.z - 0.12f));
+                heads.Add(new Vector3(bounds.extents.x * 0.68f, hy, bounds.max.z - 0.12f));
+            }
+            heads.Sort((a, b) => b.x.CompareTo(a.x));                     // right (UK driver's side) first
+            var cookieTex = CookieAsset();
+            var beams = new List<Light>();
+            foreach (var hp in heads.Take(2))
+            {
+                var t = new GameObject("HeadBeam").transform;
+                t.SetParent(body, false);
+                t.SetPositionAndRotation(car.TransformPoint(hp + Vector3.forward * 0.05f), car.rotation * Quaternion.Euler(3f, hp.x * 2.5f, 0f));
+                var l = t.gameObject.AddComponent<Light>();
+                l.type = LightType.Spot; l.spotAngle = 72f; l.innerSpotAngle = 38f; l.range = 55f; l.intensity = 10f;
+                l.color = new Color(1f, 0.86f, 0.7f);                    // 3400 K halogen
+                l.shadows = LightShadows.None; l.cookie = cookieTex; l.enabled = false;
+                l.renderMode = LightRenderMode.ForcePixel;
+                beams.Add(l);
+            }
+            vl.beams = beams.ToArray();
+            // the dice come from the prefab's name, not the build's random stream: adding lamps must not move every
+            // prop placed after the cars (QA lesson: one draw more reshuffles the whole bake)
+            var dice = new System.Random(root.name.Aggregate(17, (h, ch) => unchecked(h * 31 + ch)));
+            bool parkedAbandoned = st == State.Worn || st == State.Wreck;
+            vl.hazards = !drivable && parkedAbandoned && lenses.Any(x => x.kind == VehicleLights.Kind.Indicator) && dice.NextDouble() < 0.2;
+            vl.alarm = st == State.Good || st == State.Worn || dice.NextDouble() < 0.3;
+            vl.beamIntensity = 10f; vl.beamRange = 55f;
+        }
+
+        /// <summary>The headlamp cookie, saved as a texture asset so the beams keep it in the prefab and the build.</summary>
+        static Texture2D CookieAsset()
+        {
+            string path = $"{FxDir}/HeadlightCookie.png";
+            if (!File.Exists(path))
+            {
+                PrototypeBuilder.EnsureFolder(FxDir);
+                File.WriteAllBytes(path, VehicleLights.Cookie().EncodeToPNG());
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            }
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti && (ti.textureType != TextureImporterType.Cookie || ti.wrapMode != TextureWrapMode.Clamp))
+            {
+                ti.textureType = TextureImporterType.Cookie;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.alphaSource = TextureImporterAlphaSource.FromGrayScale;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>
+        /// Where damage shows on a drivable car (VehicleDamage): points on the real front surface (bumper, grille,
+        /// bonnet) and on the windscreen, found by casting rays at the near body through a temporary mesh collider
+        /// (only that collider is tested, so nothing else in the scene can be hit), and the spot under the bonnet the
+        /// steam and smoke come from.
+        /// </summary>
+        static void AddDamage(GameObject root, Transform body, Bounds bounds, RealData data)
+        {
+            var dmg = root.AddComponent<VehicleDamage>();
+            dmg.bloodMat = FxMaterial("Blood"); dmg.crackMat = FxMaterial("Crack"); dmg.smokeMat = FxMaterial("Smoke"); dmg.fireMat = FxMaterial("Fire");
+            var lod0 = body.Find("Body_LOD0");
+            var mf = lod0 ? lod0.GetComponent<MeshFilter>() : null;
+            var car = root.transform;
+            var front = new List<Transform>();
+            var glass = new List<Transform>();
+            Transform Anchor(string n, Vector3 p, Vector3 normal)
+            {
+                var t = new GameObject(n).transform;
+                t.SetParent(body, false);
+                t.SetPositionAndRotation(p, Quaternion.LookRotation(normal, car.up));
+                return t;
+            }
+            if (mf && mf.sharedMesh)
+            {
+                var mc = lod0.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                bool backfaces = Physics.queriesHitBackfaces;
+                Physics.queriesHitBackfaces = true;
+                Physics.SyncTransforms();
+                float hx = bounds.extents.x;
+                // the nose: three heights, five places across
+                foreach (float y in new[] { 0.42f, 0.62f, 0.82f })
+                    foreach (float fx in new[] { -0.62f, -0.3f, 0f, 0.3f, 0.62f })
+                    {
+                        Vector3 o = car.TransformPoint(new Vector3(fx * hx, y, bounds.max.z + 1.5f));
+                        if (mc.Raycast(new Ray(o, -car.forward), out var hit, 3f))
+                        {
+                            Vector3 n = Vector3.Dot(hit.normal, car.forward) < 0f ? -hit.normal : hit.normal;
+                            front.Add(Anchor("Dmg_Front", hit.point, n));
+                        }
+                    }
+                // the bonnet from above, its front half
+                foreach (float fz in new[] { 0.25f, 0.55f })
+                    foreach (float fx in new[] { -0.4f, 0f, 0.4f })
+                    {
+                        Vector3 o = car.TransformPoint(new Vector3(fx * hx, bounds.max.y + 1f, bounds.max.z - fz));
+                        if (mc.Raycast(new Ray(o, -car.up), out var hit, bounds.size.y + 1.5f) && hit.point.y - car.position.y < 1.35f)
+                        {
+                            Vector3 n = Vector3.Dot(hit.normal, car.up) < 0f ? -hit.normal : hit.normal;
+                            front.Add(Anchor("Dmg_Bonnet", hit.point, n));
+                        }
+                    }
+                // the windscreen from the driver's eyes outwards (the first surface ahead and a little down)
+                var ck = data.cockpit;
+                Vector3 eye = ck != null && ck.eye != null && ck.eye.Length == 3 ? V3(ck.eye) : new Vector3(0f, 1.2f, 0f);
+                foreach (float fx in new[] { 0f, -0.35f, 0.35f })
+                {
+                    Vector3 o = car.TransformPoint(new Vector3(fx, eye.y, eye.z));
+                    Vector3 d = car.TransformDirection(new Vector3(0f, -0.08f, 1f).normalized);
+                    if (mc.Raycast(new Ray(o, d), out var hit, 2.5f))
+                    {
+                        Vector3 n = Vector3.Dot(hit.normal, d) < 0f ? -hit.normal : hit.normal;    // out of the glass
+                        glass.Add(Anchor("Dmg_Windscreen", hit.point, n));
+                    }
+                }
+                Physics.queriesHitBackfaces = backfaces;
+                Object.DestroyImmediate(mc);
+            }
+            dmg.front = front.ToArray();
+            dmg.windscreen = glass.ToArray();
+            var engine = new GameObject("Dmg_Engine").transform;
+            engine.SetParent(body, false);
+            var bonnet = front.Where(t => t.name == "Dmg_Bonnet").OrderBy(t => Mathf.Abs(car.InverseTransformPoint(t.position).x)).FirstOrDefault();
+            engine.position = bonnet ? bonnet.position : car.TransformPoint(new Vector3(0f, bounds.size.y * 0.6f, bounds.max.z - 0.6f));
+            if (front.Count < 4 || glass.Count == 0)
+                Debug.LogWarning($"[Cars] {root.name}: damage anchors front {front.Count}, windscreen {glass.Count}");
+        }
+
+        /// <summary>The damage effects' materials (blood, windscreen crack, smoke, fire): generated textures and
+        /// transparent URP Lit materials saved under Art/Remaster/vehicles, built once and refilled in place.</summary>
+        static Material FxMaterial(string kind)
+        {
+            string key = "VehicleFx_" + kind;
+            if (realMats.TryGetValue(key, out var have) && have) return have;
+            PrototypeBuilder.EnsureFolder(FxDir);
+            string texPath = $"{FxDir}/{key}.png", matPath = $"{FxDir}/{key}.mat";
+            var bytes = FxTexture(kind).EncodeToPNG();
+            if (!File.Exists(texPath) || !File.ReadAllBytes(texPath).SequenceEqual(bytes))
+            {
+                File.WriteAllBytes(texPath, bytes);
+                AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            }
+            var ti = AssetImporter.GetAtPath(texPath) as TextureImporter;
+            if (ti && (ti.alphaIsTransparency != true || ti.wrapMode != TextureWrapMode.Clamp || ti.maxTextureSize != 512))
+            {
+                ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 512; ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            bool fresh = !mat;
+            if (fresh) mat = new Material(lit);
+            mat.shader = lit;
+            mat.shaderKeywords = new string[0];
+            mat.name = key;
+            Color col = kind == "Blood" ? new Color(0.36f, 0.02f, 0.02f) : kind == "Crack" ? new Color(0.85f, 0.88f, 0.9f) : kind == "Fire" ? new Color(1f, 0.55f, 0.2f) : new Color(0.5f, 0.5f, 0.52f);
+            mat.SetColor("_BaseColor", col);
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", kind == "Blood" ? 0.78f : kind == "Crack" ? 0.9f : 0f);
+            // plain alpha blending with "preserve specular" off: with it on (URP's default) the sky's reflection stays at
+            // full strength where the texture is clear, and every splat and the crack showed as a pale square (first probe)
+            bool additive = kind == "Fire" || kind == "Glow";
+            mat.SetFloat("_Surface", 1f); mat.SetFloat("_Blend", additive ? 2f : 0f);
+            mat.SetFloat("_BlendModePreserveSpecular", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); mat.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Cull", 0f);                                    // both sides: seen from the cabin too
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetShaderPassEnabled("ShadowCaster", false);
+            if (additive)
+            {
+                // fire glows by itself; a lamp glow is black until VehicleLights lights it (its colour is all emission)
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", tex);
+                mat.SetColor("_EmissionColor", kind == "Fire" ? new Color(1f, 0.5f, 0.15f) * 3f : Color.black);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                if (kind == "Glow") mat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 1f));
+            }
+            if (kind == "Smoke" || kind == "Glow" || kind == "Crack") { mat.SetFloat("_SpecularHighlights", 0f); mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); mat.SetFloat("_EnvironmentReflections", 0f); mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); }
+            mat.renderQueue = (int)RenderQueue.Transparent + (kind == "Blood" || kind == "Crack" ? -10 : 0);
+            mat.enableInstancing = true;
+            if (fresh) AssetDatabase.CreateAsset(mat, matPath); else EditorUtility.SetDirty(mat);
+            realMats[key] = mat;
+            return mat;
+        }
+
+        /// <summary>256 px textures for the damage effects, drawn here (white, the colour comes from the material).</summary>
+        static Texture2D FxTexture(string kind)
+        {
+            const int N = 256;
+            var px = new Color[N * N];
+            var rng = new System.Random(kind.GetHashCode() & 0x7fff);
+            float R() => (float)rng.NextDouble();
+            float half = N * 0.5f;
+            if (kind == "Blood")
+            {
+                // a splat: a lumpy core, droplets thrown outwards, a few streaks; alpha only, a little darker in the core
+                var drops = new List<Vector3>();
+                for (int i = 0; i < 9; i++) { float a = R() * 6.283f, d = R() * 0.25f; drops.Add(new Vector3(Mathf.Cos(a) * d, Mathf.Sin(a) * d, 0.18f + R() * 0.12f)); }
+                for (int i = 0; i < 26; i++) { float a = R() * 6.283f, d = 0.35f + R() * 0.55f; drops.Add(new Vector3(Mathf.Cos(a) * d, Mathf.Sin(a) * d, 0.015f + R() * 0.045f)); }
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (x - half) / half, v = (y - half) / half, a = 0f;
+                        foreach (var dr in drops) { float dd = Mathf.Sqrt((u - dr.x) * (u - dr.x) + (v - dr.y) * (v - dr.y)); a = Mathf.Max(a, Mathf.Clamp01((dr.z - dd) * 60f)); }
+                        // streaks running down (texture v down = the run of the drips once on a near-vertical panel)
+                        float streak = Mathf.Abs(Mathf.Sin(u * 23f + 1.3f)) > 0.985f && v < 0.1f && v > -0.85f ? 0.8f : 0f;
+                        a = Mathf.Max(a, streak * Mathf.Clamp01(1f - Mathf.Abs(u) * 1.6f));
+                        float shade = 0.75f + 0.25f * Mathf.PerlinNoise(x * 0.05f, y * 0.05f);
+                        px[y * N + x] = new Color(shade, shade, shade, a * 0.95f);
+                    }
+            }
+            else if (kind == "Crack")
+            {
+                // a star of cracks from the impact point with a few rings: thin white lines, alpha only on the lines
+                for (int i = 0; i < px.Length; i++) px[i] = new Color(1f, 1f, 1f, 0f);
+                // anti-aliased: each pixel near the segment gets alpha by its true distance to the line (the first
+                // version stamped 3x3 dots at half-pixel steps and read as dashed white tape)
+                void Line(Vector2 a, Vector2 b, float w, float alpha)
+                {
+                    int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x) - 2)), x1 = Mathf.Min(N - 1, Mathf.CeilToInt(Mathf.Max(a.x, b.x) + 2));
+                    int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y) - 2)), y1 = Mathf.Min(N - 1, Mathf.CeilToInt(Mathf.Max(a.y, b.y) + 2));
+                    Vector2 ab = b - a; float len2 = Mathf.Max(1e-4f, ab.sqrMagnitude);
+                    for (int yy = y0; yy <= y1; yy++)
+                        for (int xx = x0; xx <= x1; xx++)
+                        {
+                            Vector2 p = new Vector2(xx + 0.5f, yy + 0.5f);
+                            float along = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+                            float d = Vector2.Distance(p, a + ab * along);
+                            float k = Mathf.Clamp01(w * 0.5f + 0.5f - d) * alpha;
+                            if (k <= 0f) continue;
+                            var c = px[yy * N + xx]; c.a = Mathf.Max(c.a, k); px[yy * N + xx] = c;
+                        }
+                }
+                var c0 = new Vector2(half, half);
+                int rays = 13;
+                var ends = new List<Vector2>();
+                for (int i = 0; i < rays; i++)
+                {
+                    float ang = (i + R() * 0.6f) / rays * 6.283f;
+                    Vector2 p = c0;
+                    for (int seg = 0; seg < 6; seg++)
+                    {
+                        ang += (R() - 0.5f) * 0.5f;
+                        var q = p + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (10f + R() * 12f);
+                        Line(p, q, 1.3f - seg * 0.13f, 0.8f - seg * 0.08f);
+                        // short side cracks branching off
+                        if (R() < 0.45f)
+                        {
+                            float side = ang + (R() < 0.5f ? 1f : -1f) * (0.5f + R() * 0.6f);
+                            Line(q, q + new Vector2(Mathf.Cos(side), Mathf.Sin(side)) * (4f + R() * 7f), 0.8f, 0.5f);
+                        }
+                        p = q;
+                    }
+                    ends.Add(p);
+                }
+                foreach (float ring in new[] { 12f, 26f, 44f, 70f })
+                    for (int i = 0; i < 36; i++)
+                    {
+                        if (R() < 0.4f) continue;
+                        float a0 = i / 36f * 6.283f, a1 = (i + 1) / 36f * 6.283f;
+                        float rr = ring * (0.92f + R() * 0.16f);
+                        Line(c0 + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * rr, c0 + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * rr * (0.95f + R() * 0.1f), 0.8f, 0.45f);
+                    }
+                // the crushed centre: a small frosted patch
+                for (int y = -6; y <= 6; y++) for (int x = -6; x <= 6; x++)
+                    {
+                        float d = Mathf.Sqrt(x * x + y * y);
+                        if (d <= 6f) { var c = px[(int)(half + y) * N + (int)(half + x)]; c.a = Mathf.Max(c.a, Mathf.Clamp01(1f - d / 6f) * 0.75f); px[(int)(half + y) * N + (int)(half + x)] = c; }
+                    }
+            }
+            else
+            {
+                // a soft round puff with a little noise (smoke) or a hot core (fire)
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (x - half) / half, v = (y - half) / half, d = Mathf.Sqrt(u * u + v * v);
+                        float n = Mathf.PerlinNoise(x * 0.035f + 3f, y * 0.035f + 7f);
+                        float a = Mathf.Clamp01(1f - d) * (kind == "Fire" || kind == "Glow" ? 1f : 0.55f + 0.45f * n);
+                        a = kind == "Glow" ? a * a : a * a * (3f - 2f * a);
+                        float w = kind == "Fire" ? Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(1f - d * 1.6f)) : 1f;
+                        px[y * N + x] = new Color(w, w, w, a);
+                    }
+            }
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            t.SetPixels(px);
+            t.Apply();
+            return t;
+        }
+
+        /// <summary>A big vehicle that is only ever scenery (the Blender step's static mode): the body's three detail
+        /// levels in the model's own materials (dirtied for its state), a box collider, no wheels, no cabin.</summary>
+        public static GameObject BuildStaticVehicle(BuildCtx ctx, StaticVehicle sv, State state, string name)
+        {
+            var car = new RealCar(sv.style, sv.key, 0f, 0f, 0f, Color.white);
+            var asset = ImportReal(car, out var data);
+            if (!asset || data == null) return null;
+            var root = new GameObject(name) { layer = Layers.Default };
+            var model = (GameObject)Object.Instantiate(asset);
+            model.name = "Model";
+            model.transform.SetParent(root.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            foreach (var r in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    mats[i] = RealMaterial(car, data, mats[i] ? mats[i].name.Replace(" (Instance)", "") : "Paint", Color.white, 0, state);
+                r.sharedMaterials = mats;
+            }
+            Renderer[] Lod(string n) => model.GetComponentsInChildren<Transform>(true).Where(t => t.name == n).SelectMany(t => t.GetComponentsInChildren<Renderer>()).ToArray();
+            var near = Lod("Body_LOD0");
+            if (near.Length == 0) { Debug.LogError($"[Cars] {sv.style}: no Body_LOD0 in the FBX"); Object.DestroyImmediate(root); return null; }
+            var lg = root.AddComponent<LODGroup>();
+            var far = Lod("Body_LOD2");
+            foreach (var r in far) r.shadowCastingMode = ShadowCastingMode.Off;
+            lg.SetLODs(new[] { new LOD(0.25f, near), new LOD(0.08f, Lod("Body_LOD1")), new LOD(0.01f, far) });
+            lg.fadeMode = LODFadeMode.None;
+            var b = near[0].bounds;
+            foreach (var r in near) b.Encapsulate(r.bounds);
+            if (b.size.z < b.size.x) Debug.LogError($"[Cars] {sv.style}: body wider than long ({b.size}); check the FBX axes");
+            var bc = root.AddComponent<BoxCollider>();
+            bc.center = root.transform.InverseTransformPoint(b.center);
+            bc.size = new Vector3(b.size.x * 0.96f, b.size.y * 0.97f, b.size.z * 0.98f);
+            return root;
+        }
+
         static bool BuildAllBlender(BuildCtx ctx, System.Func<GameObject, GameObject> save, System.Action<string, GameObject, string> register)
         {
             int n = 0, made = 0;
-            realMats.Clear();
+            ClearCaches();
             var reals = RealCars.Where(RealAvailable).ToArray();
             foreach (var rc in RealCars.Except(reals)) Debug.LogWarning($"[Cars] real car {rc.style} skipped: Car_{rc.style}.fbx or its materials JSON is missing (Tools/Blender/car_prep.py)");
             // With three real models or more, the low-poly saloon, estate and hatchback leave the streets: next to the
             // real cars they looked like toys (in-game shots, 2026-11-29). The van and the police car stay until real
             // ones replace them.
-            var blender = reals.Length >= 3 ? Models.Where(m => m.style == "Van").ToArray() : Models;
+            // the low-poly van goes too once the real long-wheelbase van is there (remaster)
+            bool realVan = reals.Any(r => r.style == "Transit");
+            var blender = reals.Length >= 3 ? Models.Where(m => m.style == "Van" && !realVan).ToArray() : Models;
             var all = blender.Concat(reals).ToArray();
             foreach (var m in all)
             {
@@ -1021,11 +1455,23 @@ namespace ZS.EditorTools
                 var b = save(BuildBlenderCar(ctx, rc, 0, State.Burnt, bn, false));
                 if (b) { register(bn, b, "burnt"); made++; }
             }
-            var pc = save(BuildBlenderCar(ctx, PoliceModel, 0, State.Good, "PoliceCar", true));
+            // the police car: the real UK one (remaster) when it is there, else the low-poly shell
+            Model police = RealAvailable(PoliceReal) ? PoliceReal : PoliceModel;
+            var pc = save(BuildBlenderCar(ctx, police, 0, State.Good, "PoliceCar", true));
             if (pc) { register("PoliceCar", pc, "police"); made++; }
-            var pw = save(BuildBlenderCar(ctx, PoliceModel, 0, State.Wreck, "PoliceCar_Wrecked", true));
+            var pw = save(BuildBlenderCar(ctx, police, 0, State.Wreck, "PoliceCar_Wrecked", true));
             if (pw) { register("PoliceCar_Wrecked", pw, "police"); made++; }
-            int expected = all.Sum(m => m.colours.Length + 1) + blenderBurnt + reals.Length + 2;
+            // big vehicles, scenery only (remaster): the map builder looks them up by key (Ambulance, Bus,
+            // MilitaryTruck, FireEngine) and places them where they belong
+            int statics = 0;
+            foreach (var sv in StaticVehicles)
+            {
+                if (!File.Exists(Path.Combine(BlenderSrc, $"Car_{sv.style}.fbx"))) { Debug.LogWarning($"[Cars] big vehicle {sv.style} skipped: no FBX"); continue; }
+                statics++;
+                var s = save(BuildStaticVehicle(ctx, sv, State.Worn, sv.key));
+                if (s) { register(sv.key, s, sv.list); made++; }
+            }
+            int expected = all.Sum(m => m.colours.Length + 1) + blenderBurnt + reals.Length + 2 + statics;
             if (made < expected)
                 Debug.LogError($"[Cars] only {made} of {expected} car prefabs were built (a part name in an FBX did not match?)");
             else Debug.Log($"[Cars] {made} car prefabs from {all.Length} models ({string.Join(", ", all.Select(m => m.style))}), {realMats.Count} real-car materials");
@@ -1107,7 +1553,7 @@ namespace ZS.EditorTools
             Directory.CreateDirectory(dir);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             MaterialLibrary.ClearCache();
-            realMats.Clear();
+            ClearCaches();
             var sunGo = new GameObject("Sun");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional; sun.intensity = 1.4f; sun.shadows = LightShadows.Soft;
@@ -1118,7 +1564,7 @@ namespace ZS.EditorTools
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
             DynamicGI.UpdateEnvironment();
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.transform.localScale = new Vector3(40f, 1f, 4f);
+            ground.transform.localScale = new Vector3(110f, 1f, 6f);                // remaster: forty-odd cars in a row
             ground.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(0.42f, 0.42f, 0.41f) };
             var ctx = new BuildCtx { cat = ItemCatalogBuilder.Build(false) };
             var tiles = new List<Texture2D>();
@@ -1127,7 +1573,9 @@ namespace ZS.EditorTools
             // a throwaway frame first: the first render comes out with a black ground and dark chrome (the sky
             // reflection isn't ready yet), which made the first car look different from run to run
             Object.DestroyImmediate(WeaponImporter.Render(new Vector3(0f, 1f, -5f), Vector3.forward, Vector3.up, 0f, 40f, 64, 36));
-            foreach (var rc in RealCars.Where(RealAvailable))
+            // remaster: every real car (the police car too) in its four states, then the big vehicles
+            var probeCars = RealCars.Where(RealAvailable).Concat(new[] { PoliceReal }.Where(RealAvailable)).ToArray();
+            foreach (var rc in probeCars)
                 foreach (var st in new[] { State.Good, State.Worn, State.Wreck, State.Burnt })
                 {
                     var go = BuildBlenderCar(ctx, rc, st == State.Good ? 0 : 1, st, $"probe_{rc.style}_{st}", false);
@@ -1138,9 +1586,24 @@ namespace ZS.EditorTools
                     var d = new Vector3(-0.8f, -0.25f, -1f).normalized;              // from ahead and to the car's right
                     tiles.Add(WeaponImporter.Render(c - d * 7.2f, d, Vector3.up, 0f, 40f, 640, 360));
                     var v = go.GetComponent<Vehicle>();
+                    var vl = go.GetComponent<VehicleLights>();
+                    var vd = go.GetComponent<VehicleDamage>();
                     Debug.Log($"[Cars] probe {go.name}: {go.GetComponentsInChildren<Renderer>().Length} renderers, " +
-                              (v ? $"{v.displayName}, half {v.halfExtents}, wheel radius {v.wheelRadius:0.000}, wheelbase {v.wheelbase:0.00}" : "scenery"));
+                              (v ? $"{v.displayName}, half {v.halfExtents}, wheel radius {v.wheelRadius:0.000}, wheelbase {v.wheelbase:0.00}" : "scenery") +
+                              (vl ? $", lamps {vl.beams.Length} beams {vl.lenses.Length} lenses" : "") + (vd ? $", damage anchors {vd.front.Length}+{vd.windscreen.Length}" : ""));
                 }
+            foreach (var sv in StaticVehicles)
+            {
+                var go = BuildStaticVehicle(ctx, sv, State.Worn, "probe_" + sv.key);
+                if (!go) continue;
+                go.transform.position = new Vector3(k++ * 16f - 100f, 0f, 0f);
+                var bc = go.GetComponent<BoxCollider>();
+                float len = bc ? bc.size.z : 8f;
+                var c = go.transform.position + Vector3.up * 1.3f;
+                var d = new Vector3(-0.8f, -0.22f, -1f).normalized;
+                tiles.Add(WeaponImporter.Render(c - d * (len * 1.25f + 3f), d, Vector3.up, 0f, 40f, 640, 360));
+                Debug.Log($"[Cars] probe {go.name}: {go.GetComponentsInChildren<Renderer>().Length} renderers, box {(bc ? bc.size.ToString() : "-")}");
+            }
             // the cockpits from the driver's eyes: ahead, then down at the lever and the pedals
             var cockpitTiles = new List<Texture2D>();
             foreach (var c in Object.FindObjectsByType<Cockpit>(FindObjectsSortMode.None))
@@ -1157,6 +1620,57 @@ namespace ZS.EditorTools
                 Debug.Log($"[Cars] cockpit {c.gameObject.name}: {(c.rightHandDrive ? "right" : "left")}-hand drive, {c.needles.Length} needles, wheel radius {c.steerRadius:0.000}, eye {c.eye.position.y - c.transform.position.y:0.00} m up");
             }
             if (cockpitTiles.Count > 0) WeaponImporter.SaveSheetTo(Path.Combine(dir, "real_cockpits.png"), cockpitTiles, 3);
+
+            // remaster: damage that builds up (blood on the front and the glass, the crack stages) on the first car you
+            // can drive, from outside and from the seat
+            var dmgTiles = new List<Texture2D>();
+            var dmgCar = Object.FindObjectsByType<VehicleDamage>(FindObjectsSortMode.None).Where(x => x.name.EndsWith("_Good")).OrderBy(x => x.name).FirstOrDefault();
+            if (dmgCar)
+            {
+                var ct = dmgCar.transform;
+                Random.InitState(7);
+                for (int i = 0; i < 7; i++) dmgCar.AddBlood(ct.TransformPoint(new Vector3(Random.Range(-0.6f, 0.6f), 0.7f, 2.2f)), 11f);
+                dmgCar.AddCrack(); dmgCar.AddCrack();
+                var front = ct.position + ct.forward * 4.2f + ct.right * 1.6f + Vector3.up * 1.5f;
+                dmgTiles.Add(WeaponImporter.Render(front, (ct.position + Vector3.up * 0.8f - front).normalized, Vector3.up, 0f, 45f, 640, 360));
+                var ckd = dmgCar.GetComponent<Cockpit>();
+                if (ckd && ckd.eye)
+                {
+                    if (ckd.cabinLight) ckd.cabinLight.enabled = true;
+                    dmgTiles.Add(WeaponImporter.Render(ckd.eye.position, (ct.forward - ct.up * 0.12f).normalized, Vector3.up, 0f, 70f, 640, 360));
+                    dmgCar.AddCrack();
+                    dmgTiles.Add(WeaponImporter.Render(ckd.eye.position, (ct.forward - ct.up * 0.12f).normalized, Vector3.up, 0f, 70f, 640, 360));
+                    if (ckd.cabinLight) ckd.cabinLight.enabled = false;
+                }
+                Debug.Log($"[Cars] damage probe {dmgCar.name}: {dmgCar.Splats} splats, crack stage {dmgCar.CrackStage}");
+                WeaponImporter.SaveSheetTo(Path.Combine(dir, "real_damage.png"), dmgTiles, 3);
+            }
+
+            // remaster: the lamps at night (headlights with the cookie, brake and tail lamps, hazards) on every car that
+            // can be driven, from ahead and from behind
+            var nightTiles = new List<Texture2D>();
+            float sunWas = sun.intensity;
+            var skyWas = RenderSettings.skybox;
+            RenderSettings.skybox = null;
+            sun.intensity = 0.03f;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.03f, 0.035f, 0.05f);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            foreach (var vl in Object.FindObjectsByType<VehicleLights>(FindObjectsSortMode.None).Where(x => x.name.EndsWith("_Good") && x.GetComponent<Vehicle>()).OrderBy(x => x.name))
+            {
+                vl.Preview(true, true, true);
+                var t = vl.transform;
+                var ahead = t.position + t.forward * 9f + t.right * 2.5f + Vector3.up * 1.6f;
+                nightTiles.Add(WeaponImporter.Render(ahead, (t.position + t.forward * 2f - ahead).normalized, Vector3.up, 0f, 55f, 640, 360));
+                var behind = t.position - t.forward * 7f - t.right * 2f + Vector3.up * 1.5f;
+                nightTiles.Add(WeaponImporter.Render(behind, (t.position - behind).normalized, Vector3.up, 0f, 45f, 640, 360));
+                vl.Preview(false, false, false);
+            }
+            sun.intensity = sunWas;
+            RenderSettings.skybox = skyWas;
+            RenderSettings.ambientMode = AmbientMode.Skybox;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            if (nightTiles.Count > 0) WeaponImporter.SaveSheetTo(Path.Combine(dir, "real_cars_night.png"), nightTiles, 4);
             if (first)
             {
                 var fr = first.transform.Find("WheelPivot_FR");

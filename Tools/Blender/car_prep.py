@@ -125,7 +125,35 @@ def clear_custom_normals(o):
 # "fix_normals": a model built with faces pointing inward (the W123's bonnet: 99% of its faces) looks right on
 # Sketchfab and in Blender, which draw both sides, and see-through in Unity, which draws only the front. Every
 # connected piece is turned to face out, and its normals rebuilt (smooth, edges over 35 degrees hard).
-if cfg.get("fix_normals"):
+if cfg.get("fix_normals") == "objects":
+    # "objects": whole parts built inside-out are turned round, nothing else. Models drawn double-sided (every face
+    # twice, back to back: half their area faces in) must keep both layers: recalculating them per connected piece
+    # made both layers face out and z-fight (the police car's camo pattern, remaster 2026-11-30). A part is turned
+    # when more than 75% of its area faces the car's centre.
+    allpts = [v.co for o in scene.objects if o.type == 'MESH' for v in o.data.vertices]
+    ctr = Vector((sum(p.x for p in allpts), sum(p.y for p in allpts), sum(p.z for p in allpts))) / max(1, len(allpts))
+    mn = Vector((min(p.x for p in allpts), min(p.y for p in allpts), min(p.z for p in allpts)))
+    mx = Vector((max(p.x for p in allpts), max(p.y for p in allpts), max(p.z for p in allpts)))
+    ctr = (mn + mx) / 2
+    turned = 0
+    for o in [o for o in scene.objects if o.type == 'MESH']:
+        a_in = a_all = 0.0
+        for f in o.data.polygons:
+            a_all += f.area
+            if f.normal.dot(f.center - ctr) < 0:
+                a_in += f.area
+        if a_all > 0 and a_in / a_all > 0.75:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(o.data)
+            bm.free()
+            clear_custom_normals(o)
+            o.data.shade_smooth()
+            o.data.set_sharp_from_angle(angle=math.radians(35))
+            turned += 1
+    print(f"NORMALS turned {turned} inside-out parts round (double-sided parts kept)")
+elif cfg.get("fix_normals"):
     flipped = 0
     for o in [o for o in scene.objects if o.type == 'MESH']:
         bm = bmesh.new()

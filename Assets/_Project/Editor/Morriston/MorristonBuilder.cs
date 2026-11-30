@@ -284,8 +284,9 @@ namespace ZS.EditorTools
             for (int i = 0; i < 3; i++) BakeProp($"Shed_{i + 1}", t => UrbanKit.Shed(t, ctx, Vector3.zero, 0), "shed");
             for (int i = 0; i < 3; i++) BakeProp($"RaisedBed_{i + 1}", t => UrbanKit.RaisedBed(t, ctx, Vector3.zero, 0, 2.6f + i * 0.8f), "bed");
             BakeProp("Playground", t => UrbanKit.Playground(t, ctx, Vector3.zero, 0));
-            BakeProp("FireEngine", t => Props.FireEngine(ctx, t, Vector3.zero, 0));
-            BakeProp("MilitaryTruck", t => Props.MilitaryTruck(ctx, t, Vector3.zero, 0));
+            // the box-built ones only when the car importer has no real model (vehicles remaster)
+            if (!P.ContainsKey("FireEngine")) BakeProp("FireEngine", t => Props.FireEngine(ctx, t, Vector3.zero, 0));
+            if (!P.ContainsKey("MilitaryTruck")) BakeProp("MilitaryTruck", t => Props.MilitaryTruck(ctx, t, Vector3.zero, 0));
             BakeProp("StreetLamp", t => Props.StreetLamp(t, Vector3.zero, 0));
             for (int i = 0; i < 5; i++) BakeProp($"WheelieBin_{i + 1}", t => Props.WheelieBin(ctx, t, Vector3.zero, 0), "bin");
             BakeKitProp("PhoneBox", "PhoneBox_K6", t => Props.PhoneBox(t, Vector3.zero, 0));
@@ -1012,6 +1013,18 @@ namespace ZS.EditorTools
                     else PlaceAt(i % 3 == 1 ? P["PoliceBarrier"] : P["JerseyBarrier"], sp, p, yawRb);
                 }
                 for (int i = 0; i < 5; i++) PlaceAt(Pick("body"), sp, c + Random2(ctx, 14f, 26f), ctx.R(0, 360), 0.02f);
+                // vehicles remaster: an ambulance that came for the wounded and a bus that never left, outside the ring
+                // (no random draws here, so nothing placed later moves)
+                foreach (var (vehKey, vehRing, vehClear) in new[] { ("Ambulance", 31f, 3.5f), ("Bus", 44f, 6.5f) })
+                    if (P.ContainsKey(vehKey))
+                        for (int vk = 0; vk < 12; vk++)
+                        {
+                            float va = (vk * 30f + 15f) * Mathf.Deg2Rad;
+                            Vector2 vq = c + new Vector2(Mathf.Cos(va), Mathf.Sin(va)) * vehRing;
+                            if (InBuilding(vq, vehClear) || BlocksDoor(vq, vehClear)) continue;
+                            PlaceVehicle(P[vehKey], sp, vq, -(vk * 30f + 15f));     // along the ring, as if parked on the road round it
+                            break;
+                        }
                 // the outer cordon (MAP005 dressing): cones and ROAD CLOSED boards a few metres outside the ring,
                 // some knocked over by the crowd that broke through
                 if (P.ContainsKey("TrafficCone"))

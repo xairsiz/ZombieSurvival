@@ -142,8 +142,12 @@ namespace ZS
             if (cabinLight)
             {
                 float night = DayNightCycle.I ? DayNightCycle.I.NightFactor : 0f;
-                cabinLight.enabled = v.InCockpit && night < 0.97f;
-                cabinLight.intensity = cabinLightIntensity * (1f - night);
+                // the courtesy light (remaster): the door is open while getting in, so the dome lamp glows warm and
+                // fades as the door shuts; after that only the soft daylight fill
+                float courtesy = seq >= 0f ? Mathf.Clamp01(1f - (seq - SeatedAt) / 0.6f) : 0f;
+                cabinLight.enabled = v.InCockpit && (night < 0.97f || courtesy > 0.01f);
+                cabinLight.intensity = cabinLightIntensity * (1f - night) + courtesy * 1.1f;
+                cabinLight.color = Color.Lerp(new Color(1f, 0.96f, 0.9f), new Color(1f, 0.78f, 0.5f), courtesy);
             }
             bool starting = seq >= 0f && seq < EngineAt;
             bool running = !starting && !v.Stalled && !v.EngineDead && v.fuel > 0f;
