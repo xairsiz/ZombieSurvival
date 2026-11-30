@@ -71,7 +71,8 @@ namespace ZS.EditorTools
 
             var terrain = tb.Create(PrefabBaker.GenDir);
             terrain.transform.SetParent(world, true);
-            var roadMat = MaterialLibrary.Toon(new Color(0.23f, 0.23f, 0.24f), 0f);
+            // a worn British tarmac grey (0.23 became pure black under the overhaul's grade)
+            var roadMat = MaterialLibrary.Toon(new Color(0.36f, 0.355f, 0.35f), 0f);
             var kerbMat = MaterialLibrary.Toon(new Color(0.55f, 0.55f, 0.52f), 0f);
             var whiteMat = MaterialLibrary.Toon(new Color(0.85f, 0.85f, 0.82f), 0f);
             var yellowMat = MaterialLibrary.Toon(new Color(0.85f, 0.72f, 0.2f), 0f);
@@ -215,6 +216,22 @@ namespace ZS.EditorTools
             }
         }
 
+        /// <summary>
+        /// A Blender-made prop (ART006, Tools/Blender/props_gen.py) baked as its own prefab, unmerged so its detail levels
+        /// and per-slot surfaces survive; the old box-built prop is the fallback when the FBX is missing.
+        /// </summary>
+        static GameObject BakeKitProp(string name, string kit, System.Action<Transform> fallback, string list = null, float yaw = 0f, System.Action<Transform> extra = null)
+        {
+            if (!PropImporter.Available(kit)) return fallback != null ? BakeProp(name, fallback, list) : null;
+            var p = BakeOne("Props", name, t =>
+            {
+                PropImporter.Place(t, kit, Vector3.zero, yaw);
+                extra?.Invoke(t);
+            }, false);
+            if (list != null) AddTo(list, p);
+            return p;
+        }
+
         static GameObject BakeProp(string name, System.Action<Transform> build, string list = null)
         {
             var p = BakeOne("Props", name, t =>
@@ -259,7 +276,10 @@ namespace ZS.EditorTools
             }
             BakeProp("LitterBin_1", t => Props.LitterBin(ctx, t, Vector3.zero, true), "litter");
             BakeProp("LitterBin_2", t => Props.LitterBin(ctx, t, Vector3.zero, false), "litter");
-            for (int i = 0; i < 3; i++) BakeProp($"Skip_{i + 1}", t => Props.Skip(ctx, t, Vector3.zero, 0), "skip");
+            // the Blender skip lies along X, the old one along Z: turned 90 degrees; it keeps the skip's loot
+            for (int i = 0; i < 3; i++)
+                BakeKitProp($"Skip_{i + 1}", "Skip", t => Props.Skip(ctx, t, Vector3.zero, 0), "skip", 90f,
+                    t => BuildKit.Container(ctx, t.GetChild(0).gameObject, "lt_hardware", "Skip", 1, 3, null, 0.2f));
             BakeProp("Dumpster", t => Props.Dumpster(ctx, t, Vector3.zero, 0));
             for (int i = 0; i < 3; i++) BakeProp($"Shed_{i + 1}", t => UrbanKit.Shed(t, ctx, Vector3.zero, 0), "shed");
             for (int i = 0; i < 3; i++) BakeProp($"RaisedBed_{i + 1}", t => UrbanKit.RaisedBed(t, ctx, Vector3.zero, 0, 2.6f + i * 0.8f), "bed");
@@ -268,17 +288,27 @@ namespace ZS.EditorTools
             BakeProp("MilitaryTruck", t => Props.MilitaryTruck(ctx, t, Vector3.zero, 0));
             BakeProp("StreetLamp", t => Props.StreetLamp(t, Vector3.zero, 0));
             for (int i = 0; i < 5; i++) BakeProp($"WheelieBin_{i + 1}", t => Props.WheelieBin(ctx, t, Vector3.zero, 0), "bin");
-            BakeProp("PhoneBox", t => Props.PhoneBox(t, Vector3.zero, 0));
-            BakeProp("PostBox", t => Props.PostBox(t, Vector3.zero, 0));
+            BakeKitProp("PhoneBox", "PhoneBox_K6", t => Props.PhoneBox(t, Vector3.zero, 0));
+            BakeKitProp("PostBox", "PostBox_Pillar", t => Props.PostBox(t, Vector3.zero, 0));
             BakeProp("BusStop", t => Props.BusStop(t, Vector3.zero, 0));
-            for (int i = 0; i < 4; i++) BakeProp($"TrashBags_{i + 1}", t => Props.TrashPile(ctx, t, Vector3.zero), "trash");
-            for (int i = 0; i < 3; i++) BakeProp($"Rubble_{i + 1}", t => Props.Rubble(ctx, t, Vector3.zero, ctx.R(0.8f, 1.4f)), "rubble");
-            BakeProp("Barricade", t => Props.WoodBarricade(ctx, t, Vector3.zero, 0, 3f));
-            BakeProp("PoliceBarrier", t => Props.PoliceBarrier(t, Vector3.zero, 0));
-            BakeProp("JerseyBarrier", t => Props.Barrier(t, Vector3.zero, 0));
-            BakeProp("Sandbags", t => Props.Sandbags(t, Vector3.zero, 0, 4f));
+            // bin bags and rubble: one Blender model each, baked in four turns so neighbouring piles differ
+            for (int i = 0; i < 4; i++) { int k = i; BakeKitProp($"TrashBags_{i + 1}", "BinBags", t => Props.TrashPile(ctx, t, Vector3.zero), "trash", k * 90f + 20f); }
+            for (int i = 0; i < 3; i++) { int k = i; BakeKitProp($"Rubble_{i + 1}", "Rubble_Pile", t => Props.Rubble(ctx, t, Vector3.zero, ctx.R(0.8f, 1.4f)), "rubble", k * 120f); }
+            BakeKitProp("Barricade", "Barricade_Planks", t => Props.WoodBarricade(ctx, t, Vector3.zero, 0, 3f));
+            BakeKitProp("PoliceBarrier", "Barrier_Police", t => Props.PoliceBarrier(t, Vector3.zero, 0));
+            BakeKitProp("JerseyBarrier", "Barrier_Jersey", t => Props.Barrier(t, Vector3.zero, 0));
+            if (PropImporter.Available("Sandbag_Wall"))
+                // the old sandbag run was 4 m: two 2.4 m walls end to end
+                BakeOne("Props", "Sandbags", t => { PropImporter.Place(t, "Sandbag_Wall", new Vector3(-1.15f, 0, 0), 0f); PropImporter.Place(t, "Sandbag_Wall", new Vector3(1.15f, 0, 0), 180f); }, false);
+            else BakeProp("Sandbags", t => Props.Sandbags(t, Vector3.zero, 0, 4f));
+            // new survival-map props (MAP005 dressing); no box-built fallback, so their placement checks P first
+            BakeKitProp("TrafficCone", "Traffic_Cone", null);
+            BakeKitProp("SignRoadClosed", "Sign_RoadClosed", null);
+            BakeKitProp("HerasFence", "Fence_Heras", null);
+            BakeKitProp("RazorWire", "Razor_Wire", null);
+            BakeKitProp("PalletStack", "Pallet_Stack", null);
             BakeProp("SmokeColumn", t => Props.Smoke(ctx, t, Vector3.zero));
-            BakeProp("Bench", t => Props.Bench(t, Vector3.zero, 0));
+            BakeKitProp("Bench", "Bench_Park", t => Props.Bench(t, Vector3.zero, 0));
             // crafting stations: also what the Workbench / Workshop kits place
             var bench = BakeProp("Workbench", t => Props.Workbench(t, Vector3.zero, 0));
             var shop = BakeProp("GunsmithWorkshop", t => Props.Workshop(t, Vector3.zero, 0));
@@ -982,6 +1012,31 @@ namespace ZS.EditorTools
                     else PlaceAt(i % 3 == 1 ? P["PoliceBarrier"] : P["JerseyBarrier"], sp, p, yawRb);
                 }
                 for (int i = 0; i < 5; i++) PlaceAt(Pick("body"), sp, c + Random2(ctx, 14f, 26f), ctx.R(0, 360), 0.02f);
+                // the outer cordon (MAP005 dressing): cones and ROAD CLOSED boards a few metres outside the ring,
+                // some knocked over by the crowd that broke through
+                if (P.ContainsKey("TrafficCone"))
+                    for (int i = 0; i < 14; i++)
+                    {
+                        float a = (i * 25.7f + 12f) * Mathf.Deg2Rad;
+                        Vector2 p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * ctx.R(26f, 28f);
+                        if (InBuilding(p, 0.3f) || BlocksDoor(p, 0.3f)) continue;
+                        var cone = PlaceAt(P["TrafficCone"], sp, p, ctx.R(0, 360));
+                        if (cone && ctx.Chance(0.3f))
+                        {
+                            cone.transform.rotation *= Quaternion.Euler(90f, 0f, 0f);   // knocked over, lying on its side
+                            cone.transform.position += Vector3.up * 0.14f;
+                        }
+                    }
+                if (P.ContainsKey("SignRoadClosed"))
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = (i * 90f + 45f) * Mathf.Deg2Rad;
+                        Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                        Vector2 p = c + dir * 31f;
+                        if (InBuilding(p, 0.8f) || BlocksDoor(p, 0.6f)) continue;
+                        // facing outward, at whoever arrives
+                        PlaceAt(P["SignRoadClosed"], sp, p, Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg);
+                    }
                 AddRegion("Morriston Cross", c, 45f, 2, "Police roadblock. It didn't hold.");
                 AddSpawner(c, 30f, 8, ZombieVariant.Police, 0.6f);
                 AddLootPoint(c + new Vector2(18, 0), "lt_police", sp);
@@ -1008,6 +1063,19 @@ namespace ZS.EditorTools
                     float a = i * 45f * Mathf.Deg2Rad;
                     PlaceAt(P["Sandbags"], sp, c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 19f, i * 45f + 90f);
                 }
+                // razor wire on the outer line, outside the sandbags (MAP005 dressing); gaps where the wire was cut
+                if (P.ContainsKey("RazorWire"))
+                    for (int i = 0; i < 16; i++)
+                    {
+                        if (i % 5 == 2) continue;
+                        float a = i * 22.5f * Mathf.Deg2Rad;
+                        Vector2 p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 24f;
+                        if (InBuilding(p, 0.5f) || BlocksDoor(p, 1.3f)) continue;
+                        PlaceAt(P["RazorWire"], sp, p, i * 22.5f + 90f);
+                    }
+                if (P.ContainsKey("HerasFence"))
+                    for (int i = 0; i < 3; i++)
+                        PlaceAt(P["HerasFence"], sp, c + new Vector2(-6f + i * 3.4f, -17f), 0f);
                 for (int i = 0; i < 5; i++) PlaceAt(P["AmmoCrate"], sp, c + Random2(ctx, 3f, 12f), ctx.R(0, 90));
                 for (int i = 0; i < 4; i++) PlaceAt(Pick("barrel"), sp, c + Random2(ctx, 4f, 14f), 0);
                 AddRegion("Army Checkpoint", c, 40f, 2, "The army set up here. Best guns, worst company.");
@@ -1289,6 +1357,15 @@ namespace ZS.EditorTools
             }
         }
 
+        /// <summary>
+        /// The edge of the playable town (MAP006). In the fifth playtest a car drove through the old border (its walls
+        /// were on the Ignore Raycast layer, which the car's movement casts skip) and on along an OSM road over
+        /// nothing, with the sky showing below.
+        ///   - Invisible walls on the Default layer: they stop the player, zombies and cars.
+        ///   - A police roadblock where each road meets the edge: Jersey barriers and a ROAD CLOSED sign, the cordon
+        ///     that explains why you can't leave.
+        ///   - A skirt of land round the terrain, rising into hills and lost in the haze, so the world doesn't end.
+        /// </summary>
         static void MapBorder(Transform world)
         {
             var border = new GameObject("MapBorder");
@@ -1303,9 +1380,96 @@ namespace ZS.EditorTools
                 var b = new GameObject("Wall");
                 b.transform.SetParent(border.transform, false);
                 b.transform.position = pos;
-                b.layer = Layers.IgnoreRaycast;
+                b.layer = Layers.Default;
                 b.AddComponent<BoxCollider>().size = size;
             }
+
+            // roadblocks where roads run into the edge
+            int blocks = 0;
+            var rbParent = BuildKit.Node(ctx.props, "Cordon", Vector3.zero).transform;
+            foreach (var road in rb.roads)
+            {
+                if (!road.drivable || road.pts.Count < 3) continue;
+                foreach (bool atEnd in new[] { false, true })
+                {
+                    var end = atEnd ? road.pts[road.pts.Count - 1] : road.pts[0];
+                    var prev = atEnd ? road.pts[road.pts.Count - 3] : road.pts[2];
+                    if (Mathf.Max(Mathf.Abs(end.x), Mathf.Abs(end.y)) < RoadBuilder.Edge - 4f) continue;
+                    var dir = (end - prev).normalized;                 // pointing out of the town
+                    var across = new Vector2(dir.y, -dir.x);
+                    var at = end - dir * 3f;
+                    float yaw = Mathf.Atan2(across.x, across.y) * Mathf.Rad2Deg;
+                    int n = Mathf.Max(2, Mathf.CeilToInt(road.width / 2.1f));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float off = (i - (n - 1) * 0.5f) * 2.1f;
+                        PlaceAt(P["JerseyBarrier"], rbParent, at + across * off, yaw + ctx.R(-4f, 4f));
+                    }
+                    PlaceAt(P["SignRoadClosed"], rbParent, at - dir * 2.2f + across * ctx.R(-1f, 1f), Mathf.Atan2(-dir.x, -dir.y) * Mathf.Rad2Deg);
+                    blocks++;
+                }
+            }
+            BuildSkirt(border.transform);
+            Debug.Log($"[Morriston] map edge: walls solid to cars, {blocks} roadblocks where roads meet the edge, a skirt of land outside");
+        }
+
+        /// <summary>
+        /// Land beyond the terrain, out to 1.5 km: it starts at the terrain's own edge height (no seam), then rises
+        /// into rolling hills, like the Swansea valley sides. No collider: the border walls keep everyone in.
+        /// </summary>
+        static void BuildSkirt(Transform parent)
+        {
+            const float cell = 32f, half = TerrainBuilder.Size * 0.5f, outer = 1536f;
+            int n = Mathf.RoundToInt(outer * 2f / cell);
+            var verts = new List<Vector3>(); var cols = new List<Color>(); var tris = new List<int>();
+            var index = new Dictionary<(int, int), int>();
+            int V(int ix, int iz)
+            {
+                if (index.TryGetValue((ix, iz), out int v)) return v;
+                float x = -outer + ix * cell, z = -outer + iz * cell;
+                float cx = Mathf.Clamp(x, -half, half), cz = Mathf.Clamp(z, -half, half);
+                float d = Mathf.Max(Mathf.Abs(x) - half, Mathf.Abs(z) - half);       // metres beyond the terrain
+                float h = tb.Height(Mathf.Clamp(cx, -half + 1f, half - 1f), Mathf.Clamp(cz, -half + 1f, half - 1f));
+                if (d > 0f)
+                {
+                    float hills = Mathf.SmoothStep(0f, 1f, d / 700f) * 38f;
+                    float roll = (Mathf.PerlinNoise(x * 0.004f + 3f, z * 0.004f + 9f) - 0.4f) * 22f * Mathf.SmoothStep(0f, 1f, d / 250f);
+                    h += hills + roll;
+                }
+                verts.Add(new Vector3(x, h - (d > 0f ? 0.05f : 0f), z));
+                float shade = Mathf.Lerp(1f, 0.82f, Mathf.Clamp01(d / 900f)) * (0.92f + 0.16f * Mathf.PerlinNoise(x * 0.02f, z * 0.02f));
+                cols.Add(new Color(0.33f * shade, 0.42f * shade, 0.22f * shade, 1f));
+                index[(ix, iz)] = verts.Count - 1;
+                return verts.Count - 1;
+            }
+            for (int iz = 0; iz < n; iz++)
+            for (int ix = 0; ix < n; ix++)
+            {
+                float x0 = -outer + ix * cell, z0 = -outer + iz * cell;
+                // only cells wholly outside the terrain square (the 32 m grid lines up with its 512 m edges)
+                bool inside = x0 >= -half && x0 + cell <= half && z0 >= -half && z0 + cell <= half;
+                if (inside) continue;
+                int a = V(ix, iz), b = V(ix + 1, iz), c = V(ix, iz + 1), dd = V(ix + 1, iz + 1);
+                tris.Add(a); tris.Add(c); tris.Add(b);
+                tris.Add(b); tris.Add(c); tris.Add(dd);
+            }
+            var mesh = new Mesh { name = "MapSkirt", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(verts); mesh.SetColors(cols); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var go = new GameObject("MapSkirt");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.layer = Layers.IgnoreRaycast;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            // mesh and material as assets, so the saved scene keeps them
+            PrototypeBuilder.EnsureFolder($"{PrefabBaker.GenDir}/Meshes");
+            PrototypeBuilder.EnsureFolder($"{PrefabBaker.GenDir}/Materials");
+            AssetDatabase.CreateAsset(mesh, $"{PrefabBaker.GenDir}/Meshes/MapSkirt.asset");
+            var mat = new Material(MaterialLibrary.VertexColorToon(0f)) { name = "MapSkirt" };
+            AssetDatabase.CreateAsset(mat, $"{PrefabBaker.GenDir}/Materials/MapSkirt.mat");
+            mr.sharedMaterial = mat;
         }
     }
 }

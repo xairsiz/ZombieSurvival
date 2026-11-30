@@ -50,6 +50,21 @@ namespace ZS
             return m;
         }
 
+        /// <summary>
+        /// The weapon in the player's hands: the animated arms-and-gun viewmodel when the weapon has one (ART001,
+        /// WPN003), otherwise the same model as on the ground with the procedural arms.
+        /// </summary>
+        public static WeaponModel CreateView(WeaponDefinition def, ItemStack stack = null)
+        {
+            var vm = def && def.viewModelPrefab ? def.viewModelPrefab.GetComponent<WeaponModel>() : null;
+            if (!vm) return Create(def, stack);
+            var m = Object.Instantiate(vm);
+            m.name = vm.name;
+            m.CacheRest();
+            ApplyMods(m, stack);
+            return m;
+        }
+
         public static WeaponModel Build(WeaponDefinition def, ItemStack stack = null)
         {
             var kind = def ? def.model : WeaponModelKind.Fists;

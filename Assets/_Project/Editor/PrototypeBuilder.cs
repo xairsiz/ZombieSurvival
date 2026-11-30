@@ -116,6 +116,7 @@ namespace ZS.EditorTools
 
             // surface textures (brick, slate, wood...) for every merged building/prop mesh
             MeshCombiner.DetailArray = DetailTextures.BuildDetailArray(GenDir);
+            MeshCombiner.DetailNormalArray = DetailTextures.BuildNormalArray(GenDir);
             var cat = ItemCatalogBuilder.Build(resetItems);
             SoundImporter.ImportAll();
             // weapons, items, zombies become editable prefabs; items get rendered icons
@@ -186,33 +187,68 @@ namespace ZS.EditorTools
         // ------------------------------------------------------------------ lighting & post
         static void SetupLighting()
         {
-            // overcast, late-afternoon end of the world: low warm sun, grey-green haze
+            // Overhaul 2026-11-29 (ART004, art direction ART002): a damp British afternoon with the sun breaking
+            // through. Stronger sun against a lower, cooler ambient for Left 4 Dead 2 contrast; SSAO and soft
+            // shadows ground everything; exponential haze eats the distance; a muted Project Zomboid palette.
             var sunGo = new GameObject("Sun");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.84f, 0.66f);
-            sun.intensity = 1.05f;
+            sun.color = new Color(1f, 0.9f, 0.78f);
+            sun.intensity = 1.25f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.75f;
-            sunGo.transform.rotation = Quaternion.Euler(28f, -55f, 0f);
+            sun.shadowStrength = 0.86f;
+            sun.shadowBias = 0.05f; sun.shadowNormalBias = 0.35f;
+            sunGo.transform.rotation = Quaternion.Euler(32f, -55f, 0f);
             RenderSettings.sun = sun;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.56f, 0.6f, 0.65f);
-            RenderSettings.ambientEquatorColor = new Color(0.56f, 0.55f, 0.5f);
-            RenderSettings.ambientGroundColor = new Color(0.3f, 0.28f, 0.25f);
+            RenderSettings.ambientSkyColor = new Color(0.5f, 0.56f, 0.64f);
+            RenderSettings.ambientEquatorColor = new Color(0.47f, 0.48f, 0.47f);
+            RenderSettings.ambientGroundColor = new Color(0.3f, 0.29f, 0.27f);   // 0.22 left shaded roads black
             RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.55f, 0.58f, 0.56f);
-            RenderSettings.fogStartDistance = 18f;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.6f, 0.63f, 0.645f);
+            RenderSettings.fogDensity = 0.0095f;               // ~96% clear at 20 m, ~40% at 100 m, ~10% at 160 m
+            RenderSettings.fogStartDistance = 18f;             // kept for the linear fallback
             RenderSettings.fogEndDistance = 165f;
 
-            var sky = new Material(Shader.Find("Skybox/Procedural"));
-            sky.SetFloat("_SunSize", 0.05f);
-            sky.SetFloat("_AtmosphereThickness", 1.3f);
-            sky.SetColor("_SkyTint", new Color(0.42f, 0.45f, 0.48f));
-            sky.SetColor("_GroundColor", new Color(0.5f, 0.52f, 0.5f));
-            sky.SetFloat("_Exposure", 1.05f);
+            // the overcast sky painted in Blender (Tools/Blender/sky_gen.py): clouds and haze instead of the empty
+            // procedural gradient, and the source of every sky reflection on glass and paint
+            Material sky;
+            const string skySrc = "SourceAssets/Sky/Sky_Overcast.png", skyDir = "Assets/_Project/Art/Sky", skyPath = skyDir + "/Sky_Overcast.png";
+            if (System.IO.File.Exists(skySrc))
+            {
+                EnsureFolder(skyDir);
+                if (!System.IO.File.Exists(skyPath) || new System.IO.FileInfo(skySrc).Length != new System.IO.FileInfo(skyPath).Length)
+                {
+                    System.IO.File.Copy(skySrc, skyPath, true);
+                    AssetDatabase.ImportAsset(skyPath, ImportAssetOptions.ForceSynchronousImport);
+                }
+                var ti = (TextureImporter)AssetImporter.GetAtPath(skyPath);
+                ti.textureShape = TextureImporterShape.Texture2D;
+                ti.wrapModeU = TextureWrapMode.Repeat;
+                ti.wrapModeV = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = false;                         // mips make a seam at the panorama's wrap
+                ti.maxTextureSize = 4096;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SaveAndReimport();
+                sky = new Material(Shader.Find("Skybox/Panoramic"));
+                sky.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>(skyPath));
+                sky.SetFloat("_Mapping", 1f);                     // latitude-longitude
+                sky.SetFloat("_ImageType", 0f);                   // 360 degrees
+                sky.SetFloat("_Exposure", 0.95f);
+                sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f));  // 0.5 = unchanged
+                sky.SetFloat("_Rotation", 0f);
+            }
+            else
+            {
+                sky = new Material(Shader.Find("Skybox/Procedural"));
+                sky.SetFloat("_SunSize", 0.035f);
+                sky.SetFloat("_AtmosphereThickness", 1.6f);         // hazier, paler sky
+                sky.SetColor("_SkyTint", new Color(0.48f, 0.52f, 0.58f));
+                sky.SetColor("_GroundColor", new Color(0.45f, 0.47f, 0.46f));
+                sky.SetFloat("_Exposure", 1.1f);
+            }
             AssetDatabase.CreateAsset(sky, GenDir + "/Sky.mat");
             RenderSettings.skybox = sky;
 
@@ -226,11 +262,21 @@ namespace ZS.EditorTools
         {
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, GenDir + "/PostFX.asset");
+            // the grade (ART004): filmic ACES, cooler shadows and warmer highlights, muted colour, a little lens
             var tm = profile.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
-            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(1.05f); bloom.intensity.Override(0.35f); bloom.scatter.Override(0.6f);
-            var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.Override(0.45f); ca.contrast.Override(14f); ca.saturation.Override(-18f); ca.colorFilter.Override(new Color(0.96f, 1f, 0.93f));
-            var grain = profile.Add<FilmGrain>(true); grain.type.Override(FilmGrainLookup.Medium1); grain.intensity.Override(0.28f);
-            var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.34f); vig.smoothness.Override(0.55f);
+            var bloom = profile.Add<Bloom>(true); bloom.threshold.Override(0.95f); bloom.intensity.Override(0.4f); bloom.scatter.Override(0.65f);
+            // first overhaul build: the asphalt crushed to black and the shadows went purple, so the contrast, the
+            // black lift and the blue in the shadows were all eased (2026-11-29)
+            var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.Override(0.55f); ca.contrast.Override(10f); ca.saturation.Override(-24f); ca.colorFilter.Override(new Color(0.98f, 1f, 0.96f));
+            var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(-3f); wb.tint.Override(1f);
+            var smh = profile.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(0.99f, 1f, 1.03f, 0f));
+            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
+            smh.highlights.Override(new Vector4(1.03f, 1.01f, 0.97f, 0f));
+            var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(1f, 1f, 1.01f, 0f));
+            var chroma = profile.Add<ChromaticAberration>(true); chroma.intensity.Override(0.07f);
+            var grain = profile.Add<FilmGrain>(true); grain.type.Override(FilmGrainLookup.Medium1); grain.intensity.Override(0.22f);
+            var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.32f); vig.smoothness.Override(0.55f);
             foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
             EditorUtility.SetDirty(profile);
             var go = new GameObject("PostProcessing");
@@ -276,6 +322,7 @@ namespace ZS.EditorTools
             wh.fists = cat.db.fists;
             var pi = p.AddComponent<PlayerInteractor>();
             pi.cam = cam;
+            p.AddComponent<ItemUser>();          // eating, drinking, bandaging take time and show it (ART001)
             return pc;
         }
 
@@ -391,13 +438,17 @@ namespace ZS.EditorTools
                 }
             }
 
-            // URP: modest shadows + MSAA for crisp outlines, no SSAO (keeps it light on weak GPUs)
+            // URP (overhaul 2026-11-29, ART004): four soft shadow cascades over 100 m at 4096 and screen-space ambient
+            // occlusion, for the high-end light the art direction asks for. Measured against the 136 FPS baseline.
             foreach (var guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
             {
                 var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(guid));
                 if (!asset) continue;
-                asset.shadowDistance = 90f;
-                asset.shadowCascadeCount = 2;
+                bool mobile = asset.name.Contains("Mobile");
+                asset.shadowDistance = mobile ? 60f : 100f;
+                asset.shadowCascadeCount = mobile ? 2 : 4;
+                if (!mobile) asset.cascade4Split = new Vector3(0.06f, 0.18f, 0.42f);
+                asset.mainLightShadowmapResolution = mobile ? 2048 : 4096;
                 asset.msaaSampleCount = 2;
                 asset.supportsHDR = true;
                 EditorUtility.SetDirty(asset);
@@ -440,7 +491,21 @@ namespace ZS.EditorTools
                 if (!rd) continue;
                 foreach (var f in rd.rendererFeatures)
                 {
-                    if (f && f.GetType().Name.Contains("AmbientOcclusion")) { f.SetActive(false); EditorUtility.SetDirty(f); }
+                    if (!f || !f.GetType().Name.Contains("AmbientOcclusion")) continue;
+                    // SSAO on (it was forced off until the overhaul): contact shadows under cars, in corners, under
+                    // eaves and between bricks. Depth-normals source; ZS/Toon has a DepthNormals pass and reads both
+                    // the indirect and the direct occlusion.
+                    bool pc = !rd.name.Contains("Mobile");
+                    f.SetActive(pc);
+                    var so = new SerializedObject(f);
+                    void Set(string prop, float v) { var p = so.FindProperty("m_Settings." + prop); if (p != null) { if (p.propertyType == SerializedPropertyType.Float) p.floatValue = v; else p.intValue = (int)v; } else Debug.LogWarning("[Builder] SSAO setting not found: " + prop); }
+                    Set("Intensity", 0.85f);
+                    Set("DirectLightingStrength", 0.3f);
+                    Set("Radius", 0.4f);
+                    Set("Falloff", 80f);
+                    Set("Source", 1f);          // depth + normals
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(f);
                 }
                 EditorUtility.SetDirty(rd);
             }
@@ -475,6 +540,8 @@ namespace ZS.EditorTools
         static readonly Dictionary<string, Material> vcCache = new Dictionary<string, Material>();
         /// <summary>Detail texture layers (brick, slate, wood...) given to every merged material; null = untextured.</summary>
         public static Texture2DArray DetailArray;
+        /// <summary>The normal maps of the same layers (ART005); null = flat.</summary>
+        public static Texture2DArray DetailNormalArray;
         /// <summary>"Buildings", "Props" or "Roads": picks the rules for which surface each part gets.</summary>
         public static string Context = "Buildings";
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -505,6 +572,11 @@ namespace ZS.EditorTools
             {
                 vc.SetTexture("_DetailArray", DetailArray);
                 vc.SetFloat("_HasDetail", 1f);
+            }
+            if (DetailNormalArray && vc.GetTexture("_DetailNormalArray") != DetailNormalArray)
+            {
+                vc.SetTexture("_DetailNormalArray", DetailNormalArray);
+                vc.SetFloat("_HasDetailNormal", 1f);
             }
             return vc;
         }

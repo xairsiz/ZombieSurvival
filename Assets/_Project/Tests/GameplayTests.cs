@@ -144,7 +144,7 @@ namespace ZS.Tests
             var buildings = GameObject.Find("Buildings");
             var roads = GameObject.Find("Roads");
             Assert.IsNotNull(buildings);
-            int doors = 0, clear = 0, enterable = 0, walkIn = 0, logged = 0, walkInFails = 0;
+            int doors = 0, clear = 0, enterable = 0, walkIn = 0, logged = 0, walkInFails = 0, bungalowShot = 0;
             bool safeFound = false, safeClear = false, safeWalk = false;
             foreach (var t in buildings.GetComponentsInChildren<Transform>(true))
             {
@@ -192,6 +192,9 @@ namespace ZS.Tests
                     safeFound = true; safeClear = by == null; safeWalk = inOk;
                     CaptureFrom(t.position + fwd * 6f + house.right * 1.5f + Vector3.up * 1.7f, t.position + Vector3.up * 1.1f, "safehouse_front_door");
                 }
+                // a bungalow's front door: the brick band along its front ran straight across the doorway (sixth playtest)
+                if (n.StartsWith("Bungalow") && bungalowShot++ == 0)
+                    CaptureFrom(t.position + fwd * 4.5f + house.right * 0.8f + Vector3.up * 1.5f, t.position + Vector3.up * 0.7f, "bungalow_front_door");
             }
             Debug.Log($"[Test] doors {doors}, lane clear {clear}; enterable {enterable}, walkable in {walkIn}; safehouse clear {safeClear}, walkable {safeWalk}");
 
@@ -245,6 +248,243 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Viewmodel_RiggedArms_DrawFireReload()
+        {
+            // fifth playtest: "I've told you for five prompts to change the hands; realistic hands, realistic gun
+            // models" (ART001, WPN003). The AK, pistol, SMG and pump shotgun are animated arms-and-gun rigs (Cransh's
+            // FPS packages): the clips follow the game's own timers, the procedural box arms are gone.
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var cants = new Dictionary<string, float>();
+            foreach (var id in new[] { "ak47", "glock", "deagle", "revolver", "uzi", "pump_shotgun" })
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id} should be held as an animated arms-and-gun rig");
+                cants[id] = rig.holdCant;
+                Assert.IsNotNull(rig.animator, $"{id}: rig without an Animator");
+                Assert.AreEqual(AnimatorCullingMode.AlwaysAnimate, rig.animator.cullingMode, $"{id}: the rig must animate even when nothing renders");
+                yield return new WaitForSeconds(0.6f);
+                foreach (var n in new[] { "ArmR", "ArmL", "ArmRHand", "ArmLHand" })
+                {
+                    var arm = GameObject.Find(n);
+                    Assert.IsTrue(arm == null || !arm.activeInHierarchy, $"{id}: the procedural arm {n} should be hidden behind the rig");
+                }
+                // the hands are real meshes and are in front of the camera; the gun is skinned (Cransh's packages) or
+                // plain meshes on the gun bone (the revolver and the Desert Eagle, fitted in Blender)
+                int drawn = 0;
+                foreach (var r in rig.GetComponentsInChildren<Renderer>())
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    Mesh mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : mf ? mf.sharedMesh : null;
+                    if (r.enabled && mesh) drawn++;
+                }
+                Assert.Greater(drawn, 1, $"{id}: the rig should draw arms and a gun");
+                // the muzzle (flash, tracers) is measured from the gun's mesh: it must be out in front of the eye
+                // (the first import measured the guns as 0-0.25 m long and put the muzzle at the camera, 2026-11-29)
+                var wm = rig.GetComponent<WeaponModel>();
+                var camT = Camera.main.transform;
+                float ahead = Vector3.Dot(wm.muzzle.position - camT.position, camT.forward);
+                Debug.Log($"[Test] viewmodel {id}: muzzle {ahead:0.00} m ahead of the eye, ADS distance {wm.adsDistance:0.00}");
+                Assert.That(ahead, Is.InRange(0.25f, 1.3f), $"{id}: the muzzle should be in front of the eye, at the end of the barrel");
+                // the visible gun lies along the bore the aiming uses (the Desert Eagle was once fitted 18 degrees
+                // nose-down against the hidden slide it aims with, and its hands covered the sights; a tall rear
+                // sight tower reads a few degrees down on a sound gun, the SMG 5)
+                Assert.Greater(rig.sightSlope, -10f, $"{id}: the sights run down the bore: the gun is pitched in the hands");
+                Capture($"viewmodel_{id}_idle");
+                // props that wait for the reload clip (the shotgun's spare shell, spare magazines) are parked near the
+                // camera between reloads; aiming once swung the shell into view
+                if (id == "pump_shotgun") Assert.Greater(rig.reloadOnly.Length, 0, "the shotgun's spare shell should show only in reloads");
+                foreach (var r in rig.reloadOnly) Assert.IsFalse(r.enabled, $"{id}: {r.name} waits for the reload and must not show now");
+
+                // aiming squares the gun up: the bore along the view, the sights upright, the front sight on the
+                // view axis (the bore was first taken from the mesh's long axis, 16-29 degrees off on the short guns)
+                // the visible gun stands in the plane the aim is measured in: the revolver was fitted 19 degrees rolled
+                // on its bone and aimed tilted while the bone read upright (sixth playtest)
+                Assert.Less(Mathf.Abs(rig.meshRoll), 3f, $"{id}: the visible gun is rolled {rig.meshRoll:0.0} deg about its bore against the bone it's aimed by");
+                gm.Weapons.DevForceAim = true;
+                yield return new WaitForSeconds(0.8f);
+                float boreOff = Vector3.Angle(wm.muzzle.forward, camT.forward);
+                float cant = Vector3.Angle(Vector3.ProjectOnPlane(wm.muzzle.up, camT.forward), camT.up);
+                // the front sight the gun carries, not the rigid anchor: the idle clip drifted the gun off the anchor and
+                // the Desert Eagle's post stood beside its rear notch (sixth playtest)
+                Assert.IsNotNull(rig.sightOnGun, $"{id}: no front sight on the gun bone");
+                Vector3 fs = camT.InverseTransformPoint(rig.sightOnGun.position);
+                Debug.Log($"[Test] viewmodel {id} aimed: bore {boreOff:0.0} deg off the view, cant {cant:0.0} deg, front sight {fs.x * 100f:0.0} cm right, {fs.y * 100f:0.0} cm up, {fs.z:0.00} m ahead");
+                Capture($"viewmodel_{id}_ads");
+                // handguns are aimed along their sights (rear sight top to front sight top), long guns along the bore:
+                // the Desert Eagle squared up on its bore hid its front post behind the rear sight (sixth playtest)
+                float sightOff = Vector3.Angle(rig.sightOnGun.forward, camT.forward);
+                // the sight picture on screen: the front sight's top and the rear sight's top, pixels from the middle
+                var camC = Camera.main;
+                Vector3 fsS = camC.WorldToScreenPoint(rig.sightOnGun.position), rsS = rig.rearSightOnGun ? camC.WorldToScreenPoint(rig.rearSightOnGun.position) : fsS;
+                Vector2 mid = new Vector2(camC.pixelWidth * 0.5f, camC.pixelHeight * 0.5f);
+                Debug.Log($"[Test] viewmodel {id} sight picture ({camC.pixelWidth}x{camC.pixelHeight}, fov {camC.fieldOfView:0}): front sight {(Vector2)fsS - mid} px at {fsS.z:0.00} m, rear sight {(Vector2)rsS - mid} px at {rsS.z:0.00} m");
+                Debug.Log($"[Test] viewmodel {id} aimed along {(rig.sightToBore != 0f ? "its sights" : "its bore")}: {sightOff:0.0} deg off the view (sights {rig.sightToBore:0.0} deg to the bore)");
+                Assert.Less(sightOff, 2f, $"{id}: aimed, the sight line should run along the view");
+                Assert.Less(boreOff, 3f + Mathf.Abs(rig.sightToBore), $"{id}: aimed, the barrel should point where the eye looks");
+                Assert.Less(cant, 4f, $"{id}: aimed, the sights should be upright");
+                // as an angle: the aiming sway turns the gun about the eye, so a far sight moves more centimetres
+                Assert.Less(Mathf.Atan2(new Vector2(fs.x, fs.y).magnitude, fs.z) * Mathf.Rad2Deg, 1.5f, $"{id}: aimed, the front sight should sit on the view axis");
+                gm.Weapons.DevForceAim = false;
+                yield return new WaitForSeconds(0.5f);
+                if (id == "pump_shotgun") Assert.Greater(rig.slideStart, 0f, "the pump's moment in the shot clip should be measured (the rack sound waits for it)");
+
+                int shots = rig.Shots;
+                gm.Weapons.Fire();
+                yield return null;
+                Assert.AreEqual(shots + 1, rig.Shots, $"{id}: a shot should play the fire clip");
+                yield return new WaitForSeconds(0.06f);
+                Capture($"viewmodel_{id}_fire");
+                yield return new WaitForSeconds(stack.Weapon.fireInterval + 0.3f);
+
+                if (stack.Weapon.ammo) Give(stack.Weapon.ammo.id, 12);   // a reload needs rounds in the bag
+                stack.ammo = 0;
+                gm.Weapons.StartReload();
+                Assert.IsTrue(gm.Weapons.IsReloading, $"{id}: reload should start");
+                yield return null;
+                // the revolver swings its cylinder out instead of the pistol rig's magazine clip (sixth playtest)
+                if (id == "revolver") Assert.AreEqual("Locomotion", rig.State, "revolver: no pistol magazine clip");
+                else Assert.IsTrue(rig.State.StartsWith("Reload"), $"{id}: the reload clip should play (state {rig.State})");
+                yield return new WaitForSeconds(0.9f);
+                if (id == "revolver") Assert.Greater(rig.CraneAngle, 60f, "revolver: the cylinder should be swung out on its crane");
+                foreach (var r in rig.reloadOnly) Assert.IsTrue(r.enabled, $"{id}: {r.name} should show during the reload");
+                Capture($"viewmodel_{id}_reload");
+                float t0 = Time.time;
+                while (gm.Weapons.IsReloading && Time.time - t0 < 9f) yield return null;
+                // the pump: one loading cycle per shell the game put in ("as many as are missing, at the game's pace":
+                // the one take pushed four shells in within a second, sixth playtest)
+                if (id == "pump_shotgun") Assert.AreEqual(stack.ammo - 1, rig.ShellsLoaded, "pump: a loading cycle for every shell after the first");
+                t0 = Time.time;
+                while (rig.State != "Locomotion" && Time.time - t0 < 2.5f) yield return null;   // the pump turns back
+                yield return new WaitForSeconds(0.25f);
+                Assert.AreEqual("Locomotion", rig.State, $"{id}: after the reload the rig should go back to idle");
+                if (id == "revolver") Assert.Less(rig.CraneAngle, 2f, "revolver: the cylinder should be shut after the reload");
+                gm.Weapons.Equip(-1);
+                gm.Inventory.Remove(stack.def, 1);
+            }
+            // the pistol, the revolver and the Desert Eagle are the same hands on the same clips: the importer must
+            // read the same roll for all three (the revolver once read 20 degrees off, from its wide cylinder, and
+            // aimed tilted while its numbers looked perfect)
+            var cantLine = new List<string>();
+            foreach (var c in cants) cantLine.Add($"{c.Key} {c.Value:0.0}");
+            Debug.Log($"[Test] hip cants: {string.Join(", ", cantLine)}");
+            Assert.Less(Mathf.Abs(cants["revolver"] - cants["glock"]), 3f, "the revolver should be held at the pistol's roll (same hands, same clips)");
+            Assert.Less(Mathf.Abs(cants["deagle"] - cants["glock"]), 3f, "the Desert Eagle should be held at the pistol's roll (same hands, same clips)");
+        }
+
+        [UnityTest]
+        public IEnumerator Viewmodel_MeleeArms_HoldAndPunch()
+        {
+            // ART001: the bat, crowbar, machete, wrench and the fists had kept the old box hands. The same gloved arms
+            // now hold the melee weapons in a ready pose (the game's swings move them) and throw real jabs and crosses.
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            Transform Find(Transform t, string n)
+            {
+                if (t.name == n) return t;
+                foreach (Transform c in t) { var f = Find(c, n); if (f) return f; }
+                return null;
+            }
+            // the torch too: it was still the old box hand (sixth playtest)
+            foreach (var id in new[] { "baseball_bat", "crowbar", "machete", "wrench", "flashlight" })
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id} should be held by the gloved arms");
+                // one hand on the weapon, the left arm folded away: the swing turns the whole rig and lifted the parked
+                // left hand into view ("the left arm rises for no reason", sixth playtest)
+                Assert.Greater(rig.foldAway.Length, 1, $"{id}: the left arm and hand should be folded away");
+                yield return new WaitForSeconds(0.6f);
+                foreach (var n in new[] { "ArmR", "ArmL", "ArmRHand", "ArmLHand" })
+                {
+                    var arm = GameObject.Find(n);
+                    Assert.IsTrue(arm == null || !arm.activeInHierarchy, $"{id}: the procedural arm {n} should be hidden behind the rig");
+                }
+                // the weapon is in the fist: its model sits on the grip marker, and it is in view
+                var grip = Find(rig.transform, "Grip_R");
+                var held = grip ? Find(grip, "Held") : null;
+                Assert.IsNotNull(held, $"{id}: the weapon should hang on the right hand's grip");
+                Assert.Less(Vector3.Distance(held.position, grip.position), 0.01f, $"{id}: the weapon's grip should be in the fist");
+                var rends = held.GetComponentsInChildren<Renderer>();
+                Assert.Greater(rends.Length, 0, $"{id}: the held weapon draws nothing");
+                Bounds b = rends[0].bounds;
+                foreach (var r in rends) b.Encapsulate(r.bounds);
+                Vector3 vp = Camera.main.WorldToViewportPoint(b.center);
+                Debug.Log($"[Test] melee {id}: held, its middle at viewport {vp}");
+                Assert.That(vp.z, Is.GreaterThan(0.1f), $"{id}: the weapon should be in front of the eye");
+                Assert.That(vp.x, Is.InRange(0f, 1f), $"{id}: the weapon should be on screen");
+                Assert.That(vp.y, Is.InRange(0f, 1f), $"{id}: the weapon should be on screen");
+                Capture($"viewmodel_{id}_idle");
+                gm.Weapons.StartSwing();
+                yield return new WaitForSeconds(stack.Weapon.swingTime * 0.4f);
+                foreach (var f in rig.foldAway) Assert.AreEqual(Vector3.zero, f.localScale, $"{id}: {f.name} should stay folded through the swing");
+                Capture($"viewmodel_{id}_swing");
+                yield return new WaitForSeconds(stack.Weapon.swingTime + 0.4f);
+                gm.Weapons.Equip(-1);
+                gm.Inventory.Remove(stack.def, 1);
+            }
+
+            // fists
+            gm.Weapons.Equip(-1);
+            yield return new WaitForSeconds(0.6f);
+            var fists = gm.Weapons.Rigged;
+            Assert.IsNotNull(fists, "the fists should be the gloved arms");
+            Assert.Greater(fists.punchLLength, 0f, "the jab clip should be there");
+            Assert.Greater(fists.punchRLength, 0f, "the cross clip should be there");
+            // standing still, the guard rests: the boxer's bouncing idle pumped the hands as if running (sixth playtest).
+            // Hand speed against the camera, both hands, over 1.5 s.
+            var camT = Camera.main.transform;
+            var hands = new[] { Find(fists.transform, "Hand_R"), Find(fists.transform, "Hand_L") };
+            Assert.IsTrue(hands[0] && hands[1], "the fists rig should have both hands");
+            // speed over 0.1 s windows: per frame, one batch-mode frame of a millisecond turned a sound guard into a
+            // 0.86 m/s spike once (the same run's hands sat exactly where they had when it read 0.24)
+            Vector3[] last = { camT.InverseTransformPoint(hands[0].position), camT.InverseTransformPoint(hands[1].position) };
+            float fastest = 0f, window = 0f, jump = 0f, jumpDt = 0f;
+            Vector3[] prevFrame = { last[0], last[1] };
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime)
+            {
+                yield return null;
+                for (int h = 0; h < 2; h++)
+                {
+                    Vector3 now = camT.InverseTransformPoint(hands[h].position);
+                    float d = (now - prevFrame[h]).magnitude;
+                    if (d > jump) { jump = d; jumpDt = Time.deltaTime; }
+                    prevFrame[h] = now;
+                }
+                window += Time.deltaTime;
+                if (window < 0.1f) continue;
+                for (int h = 0; h < 2; h++)
+                {
+                    Vector3 now = camT.InverseTransformPoint(hands[h].position);
+                    fastest = Mathf.Max(fastest, (now - last[h]).magnitude / window);
+                    last[h] = now;
+                }
+                window = 0f;
+            }
+            // where the guard sits: the fists in the lower part of the view, not over the middle (they filled the screen)
+            Vector3 vr = Camera.main.WorldToViewportPoint(hands[0].position), vl = Camera.main.WorldToViewportPoint(hands[1].position);
+            Debug.Log($"[Test] fists idle: hands move up to {fastest:0.00} m/s over 0.1 s; biggest single-frame step {jump * 1000f:0.0} mm in {jumpDt * 1000f:0.0} ms; right hand at viewport {vr}, left {vl}");
+            Assert.Less(fastest, 0.3f, "standing still, the fists should rest in their guard, not bounce");
+            Assert.Less(Mathf.Max(vr.y, vl.y), 0.3f, "the wrists should sit in the lower part of the view");
+            Capture("viewmodel_fists_idle");
+            for (int i = 0; i < 2; i++)
+            {
+                int before = fists.Punches;
+                gm.Weapons.StartSwing();
+                yield return null;
+                Assert.AreEqual(before + 1, fists.Punches, "a punch should play a punch clip");
+                Assert.IsTrue(fists.State.StartsWith("Punch"), $"the punch clip should play (state {fists.State})");
+                yield return new WaitForSeconds(0.17f);
+                Capture($"viewmodel_fists_punch{i + 1}");
+                yield return new WaitForSeconds(0.9f);
+            }
+            Assert.AreEqual("Locomotion", fists.State, "after the punches the fists should go back to the guard");
+        }
+
+        [UnityTest]
         public IEnumerator Firearm_KillsZombie_LeavesSearchableBody()
         {
             var p = Lane(9f, out var dir);
@@ -277,7 +517,8 @@ namespace ZS.Tests
             yield return new WaitForSeconds(0.9f);
             AssertCrumpled(z, ragStart, diedAt, "walker");
             float hipsHeight = float.MaxValue;
-            foreach (var kv in ragStart) if (kv.Key && kv.Key.name == "Hips") hipsHeight = kv.Key.worldCenterOfMass.y - diedAt.y;
+            var hipsT = ZombieMecanim.Bone(z, "Hips");      // Quaternius "Hips" or the Mixamo avatar's hips
+            foreach (var kv in ragStart) if (kv.Key && kv.Key.transform == hipsT) hipsHeight = kv.Key.worldCenterOfMass.y - diedAt.y;
             Assert.Less(hipsHeight, 0.75f, "the body should be lying down 0.9 s after death, but its hips are still " + hipsHeight.ToString("0.00") + " m up");
             Capture("play_corpse");
             var body = z.GetComponentInChildren<CorpseLoot>();
@@ -311,6 +552,71 @@ namespace ZS.Tests
             yield return new WaitForSeconds(0.8f);
             Assert.Greater(before - z.health, fistDamage * 3f, "bat should hit much harder than fists");
             Capture("play_bat_swing");
+        }
+
+        [UnityTest]
+        public IEnumerator MixamoZombie_WalksAndAttacks_OnTheAnimator()
+        {
+            // ZOM002/ZOM003: walkers are human-proportioned Mixamo bodies on the Animator. The blend tree gets the
+            // agent's speed, the legs really move, and an attack clip plays when Zombie.cs attacks.
+            // First the whole cast: built, and textured (the first import made every one of them white, and every
+            // test still passed; four one-armed prisoners were missing too).
+            var lib = gm.zombieLibrary;
+            int mixamo = 0, mats = 0;
+            var untextured = new List<string>();
+            foreach (var list in new[] { lib.walkers, lib.runners, lib.brutes, lib.giants, lib.blind, lib.crawlers, lib.police, lib.soldiers })
+                foreach (var pf in list)
+                {
+                    if (!pf || !pf.GetComponent<ZombieMecanim>()) continue;
+                    mixamo++;
+                    foreach (var r in pf.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        foreach (var m in r.sharedMaterials)
+                        {
+                            mats++;
+                            if (!m || !m.HasProperty("_BaseMap") || !m.GetTexture("_BaseMap")) untextured.Add($"{pf.name}/{r.name}/{(m ? m.name : "none")}");
+                        }
+                }
+            Debug.Log($"[Test] Mixamo cast: {mixamo} prefabs, {mats} materials checked, {untextured.Count} without a colour texture");
+            Assert.GreaterOrEqual(mixamo, 23, "every Mixamo zombie of ZOM003's cast should be built");
+            Assert.AreEqual(0, untextured.Count, "zombie materials without a colour texture: " + string.Join(", ", untextured.GetRange(0, Mathf.Min(5, untextured.Count))));
+            var p = Lane(16f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var z = Zombie.Spawn(ZombieVariant.Walker, p + dir * 9f, Quaternion.LookRotation(-dir), null);
+            var mec = z.GetComponent<ZombieMecanim>();
+            Assert.IsNotNull(mec, "walkers should be Mixamo zombies driven by ZombieMecanim");
+            Assert.IsTrue(mec.animator && mec.animator.avatar && mec.animator.avatar.isHuman && mec.animator.avatar.isValid, "the walker needs a valid humanoid avatar");
+            var lg = z.GetComponentInChildren<LODGroup>();
+            Assert.IsNotNull(lg, "the zombie should have detail levels");
+            Assert.AreEqual(3, lg.lodCount, "three detail levels (9k, 3k, 1k triangles)");
+            AlwaysAnimate(z);
+            var foot = ZombieMecanim.Bone(z, "Foot.L");
+            var hand = ZombieMecanim.Bone(z, "Hand.R");
+            Assert.IsNotNull(foot, "left foot bone");
+            Assert.IsNotNull(hand, "right hand bone");
+            float footTravel = 0f, maxSpeed = 0f;
+            Vector3 lastFoot = z.transform.InverseTransformPoint(foot.position);
+            float t0 = Time.time;
+            while (Time.time - t0 < 6f && mec.Attacks == 0)
+            {
+                yield return null;
+                var lf = z.transform.InverseTransformPoint(foot.position);
+                footTravel += Vector3.Distance(lf, lastFoot);
+                lastFoot = lf;
+                maxSpeed = Mathf.Max(maxSpeed, mec.SpeedShown);
+            }
+            Debug.Log($"[Test] Mixamo walker: speed given to the Animator up to {maxSpeed:0.00}, left foot moved {footTravel:0.00} m in the body's own space, attacks {mec.Attacks}, stride scale {mec.strideScale:0.00}");
+            Assert.Greater(maxSpeed, 1f, "the Animator should be given the chase speed: " + Describe(z, gm.Player.transform.position));
+            Assert.Greater(footTravel, 0.5f, "the legs should move while it walks (a frozen or T-posed body slides)");
+            Assert.Greater(mec.Attacks, 0, "it should reach the player and attack: " + Describe(z, gm.Player.transform.position));
+            yield return new WaitForSeconds(0.25f);
+            bool attacking = false;
+            foreach (var ci in mec.animator.GetCurrentAnimatorClipInfo(0))
+                if (ci.clip && !ci.clip.name.StartsWith("Walk") && !ci.clip.name.StartsWith("Run") && !ci.clip.name.StartsWith("Idle")) attacking = true;
+            gm.Player.LookAt(z.transform.position + Vector3.up * 1.2f);
+            yield return null;
+            Capture("mixamo_walker_attack");
+            Assert.IsTrue(attacking, "an attack clip should be playing a quarter of a second into the attack");
+            z.Despawn();
         }
 
         [UnityTest]
@@ -496,6 +802,179 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Car_WheelsTurnSteerAndBodyLeans()
+        {
+            // playtest 2026-11-29: "the car's wheels don't turn while the car is running" (VEH002). The Blender cars
+            // have separate wheels on pivots; driving rolls them, steering turns the front pair, and the body pitches
+            // and rolls on a spring (research action C1).
+            var p = Lane(45f, out var dir, true);
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            int all = cars.Count;
+            var styles = new HashSet<string>();
+            foreach (var v in cars) styles.Add(v.displayName);
+            cars.RemoveAll(v => !v.wheelFL || !v.wheelFR || !v.wheelRL || !v.wheelRR || !v.bodyPivot);
+            Debug.Log($"[Test] cars: {cars.Count} of {all} drivable cars have separate wheels; styles {string.Join(", ", styles)}");
+            Assert.AreEqual(all, cars.Count, "every drivable car should be from the Blender set, with separate wheels and a body pivot");
+            // the cars with a modelled cabin and cockpit, the E39 and the W212, are the drivable ones since the sixth
+            // playtest ("some cars drive in first person, others only in third"); one style alone would mean a build
+            // lost one (only the hatchback was built once, when the FBX part names clashed)
+            Assert.GreaterOrEqual(styles.Count, 2, "both cars with a cockpit should be driveable");
+            // every wheel must sit on its axle: the first Blender import put the wheel meshes ~1.8 m off their
+            // pivots, so parked cars showed wheels in the cabin and rolling swung them round the car (2026-11-29)
+            float worst = 0f; string worstName = "";
+            void CheckAxles(Vehicle v)
+            {
+                foreach (var piv in new[] { v.wheelFL, v.wheelFR, v.wheelRL, v.wheelRR })
+                    foreach (var r in piv.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        float d = Vector3.Distance(r.bounds.center, piv.position);
+                        if (d > worst) { worst = d; worstName = $"{v.name}/{r.name}"; }
+                    }
+            }
+            foreach (var v in cars) CheckAxles(v);
+            Debug.Log($"[Test] car wheels on their axles: worst {worst:0.000} m ({worstName})");
+            Assert.Less(worst, 0.05f, $"a wheel mesh is off its axle: {worstName}");
+            cars.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            var car = cars[0];
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            yield return null;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "should be driving");
+            car.devManual = true;
+            car.devGas = 1f;
+            yield return new WaitForSeconds(1.2f);
+
+            // rolling: add up how far the front wheels turn over half a second
+            // The rear wheel's turn is added up frame by frame too. Comparing its orientation at the start and the end
+            // can't tell 720.8 degrees from 0.8: a real car's rear wheels did just over two turns in the half second
+            // and failed "should roll" (2026-11-29). A frame moves a wheel well under 180 degrees, so steps don't alias.
+            float rolled = 0f, rearRolled = 0f, last = car.WheelSpinShown;
+            Quaternion lastRear = car.wheelRL.localRotation;
+            float t0 = Time.time;
+            while (Time.time - t0 < 0.5f)
+            {
+                yield return null;
+                rolled += Mathf.Abs(Mathf.DeltaAngle(last, car.WheelSpinShown)); last = car.WheelSpinShown;
+                rearRolled += Quaternion.Angle(lastRear, car.wheelRL.localRotation); lastRear = car.wheelRL.localRotation;
+            }
+            Debug.Log($"[Test] car wheels: {car.name} at {car.Velocity.magnitude:0.0} m/s rolled {rolled:0} degrees in 0.5 s (rear {rearRolled:0})");
+            Assert.Greater(rolled, 90f, "the wheels should roll while the car moves");
+            Assert.Greater(rearRolled, 90f, "the rear wheels should roll too");
+            worst = 0f;
+            CheckAxles(car);
+            Assert.Less(worst, 0.05f, $"a rolling wheel left its axle: {worstName}");
+
+            // steering turns the front wheels about the car's up axis, and the body leans out of the bend
+            car.devSteer = 1f;
+            float maxRoll = 0f;
+            t0 = Time.time;
+            while (Time.time - t0 < 0.9f) { yield return null; maxRoll = Mathf.Max(maxRoll, Mathf.Abs(car.BodyLean.y)); }
+            Vector3 up = car.transform.up;
+            float axle = Vector3.SignedAngle(Vector3.ProjectOnPlane(car.transform.right, up), Vector3.ProjectOnPlane(car.wheelFL.right, up), up);
+            Capture("car_wheels_steer");
+            Debug.Log($"[Test] car steering: wheels show {car.WheelSteerShown:0.0} degrees, front-left axle turned {axle:0.0}, body roll up to {maxRoll:0.00}");
+            Assert.Greater(Mathf.Abs(axle), 5f, "the front wheels should turn with the steering");
+            Assert.Less(Vector3.Angle(car.transform.right, car.wheelRL.right), 1f, "the rear wheels should not steer");
+            Assert.Greater(maxRoll, 0.5f, "the body should roll in a bend");
+
+            // braking dips the nose
+            car.devSteer = 0f; car.devGas = 0f; car.devBrake = 1f;
+            float maxPitch = 0f;
+            t0 = Time.time;
+            while (Time.time - t0 < 0.7f) { yield return null; maxPitch = Mathf.Max(maxPitch, car.BodyLean.x); }
+            Debug.Log($"[Test] car braking: nose dive up to {maxPitch:0.00} degrees");
+            Assert.Greater(maxPitch, 0.5f, "braking should dip the nose");
+            Assert.Less(maxPitch, car.maxPitch * 1.5f, "the nose dive should stay near its limit (once it blew up to 17 degrees)");
+            car.devBrake = 0f; car.devManual = false;
+            car.Exit();
+            yield return null;
+            Assert.Less(car.BodyLean.magnitude, 0.01f, "the body should settle when the driver gets out");
+        }
+
+        [UnityTest]
+        public IEnumerator Map_Edge_RoadsEndInside_AndCarsStayIn()
+        {
+            // fifth playtest: "the map went wrong: the car goes under the road" (MAP006). OSM roads ran on past the
+            // terrain, and the border walls were on a layer the car's movement ignores: the car drove off the world.
+            var terrain = Object.FindFirstObjectByType<Terrain>();
+            Assert.IsNotNull(terrain, "no terrain");
+            Vector3 t0p = terrain.transform.position, size = terrain.terrainData.size;
+            int outside = 0; Vector3 example = default;
+            foreach (var mf in GameObject.Find("Roads").GetComponentsInChildren<MeshFilter>())
+            {
+                if (!mf.sharedMesh || !mf.sharedMesh.isReadable) continue;
+                foreach (var v in mf.sharedMesh.vertices)
+                {
+                    var w = mf.transform.TransformPoint(v);
+                    if (w.x < t0p.x + 1f || w.x > t0p.x + size.x - 1f || w.z < t0p.z + 1f || w.z > t0p.z + size.z - 1f) { outside++; example = w; }
+                }
+            }
+            Assert.AreEqual(0, outside, $"road vertices beyond the terrain's edge, e.g. at {example}");
+
+            // a car driven flat out at the east edge stops inside it
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            var car = OrdinaryCar(cars);
+            float edgeX = t0p.x + size.x;
+            Vector3 start = new Vector3(edgeX - 45f, 0f, t0p.z + size.z * 0.5f);
+            start.y = terrain.SampleHeight(start) + t0p.y + 0.4f;
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            car.transform.SetPositionAndRotation(start, Quaternion.LookRotation(Vector3.right));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(start + Vector3.forward * 2.6f, 0f);
+            yield return null;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "should be driving");
+            car.devManual = true; car.devGas = 1f;
+            float maxX = start.x, tStart = Time.time;
+            while (Time.time - tStart < 5f) { yield return null; maxX = Mathf.Max(maxX, car.transform.position.x); }
+            car.devGas = 0f; car.devManual = false;
+            Capture("map_edge_car");
+            car.Exit();
+            Debug.Log($"[Test] map edge: the car got to {edgeX - maxX:0.0} m from the terrain's edge");
+            Assert.Less(maxX, edgeX - 2f, "the car should stop at the border wall, inside the map");
+        }
+
+        [UnityTest]
+        public IEnumerator Car_PowerSlide_ScrubsSpeed()
+        {
+            // fifth playtest: "when power sliding the car doesn't slow down, it slides as if on ice" (VEH003). Handbrake,
+            // full lock and full throttle at about 60 km/h: the old model kept the speed (the drive pushed through the
+            // slide); real tyres can't push and hold the car sideways at once, and a slide scrubs speed.
+            var p = Lane(60f, out var dir, true);
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            var car = OrdinaryCar(cars);
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            // Lane gives the start of a clear, straight 60 m: about 45 m to reach speed, then the slide
+            car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            yield return null;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "should be driving");
+            car.devManual = true;
+            car.devGas = 1f;
+            float t0 = Time.time;
+            while (car.Velocity.magnitude < 16f && Time.time - t0 < 8f) yield return null;
+            float v0 = car.Velocity.magnitude;
+            Assert.Greater(v0, 14f, "the car should reach about 60 km/h first");
+            car.devHandbrake = true; car.devSteer = 1f;          // gas stays flat out: a power slide
+            float maxSlip = 0f;
+            t0 = Time.time;
+            while (Time.time - t0 < 1.5f) { maxSlip = Mathf.Max(maxSlip, Mathf.Abs(car.SlipAngle)); yield return null; }
+            float v1 = car.Velocity.magnitude;
+            Capture("car_power_slide");
+            Debug.Log($"[Test] power slide: {v0 * 3.6f:0} km/h to {v1 * 3.6f:0} km/h in 1.5 s, slip up to {maxSlip:0} degrees");
+            car.devHandbrake = false; car.devSteer = 0f; car.devGas = 0f; car.devManual = false;
+            car.Exit();
+            Assert.Greater(maxSlip, 15f, "it should be sliding");
+            Assert.Less(v1, v0 * 0.7f, "a power slide should lose at least 30% of its speed in 1.5 s, not glide on as if on ice");
+        }
+
+        [UnityTest]
         public IEnumerator Car_ManualGears_Stall_AndDrift()
         {
             // fourth playtest: "make it manual with proper gears and clutch, realistic but arcade" and "power sliding
@@ -503,7 +982,9 @@ namespace ZS.Tests
             var p = Lane(45f, out var dir, true);
             var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
             cars.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
-            var car = cars[0];
+            // an ordinary car: the heavy, weak van (1.6 t) is slower off the line than this test's thresholds,
+            // and the first car by position turned out to be a van once the Blender cars came in
+            var car = OrdinaryCar(cars);
             car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = false;
             car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
             Physics.SyncTransforms();
@@ -576,6 +1057,182 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Car_RealModels_OnTheMapWithTheirOwnLook()
+        {
+            // fifth playtest (VEH004): "araba modelleri gercek araba olsun". The real-car lookalikes (Sketchfab models
+            // prepared by Tools/Blender/car_prep.py) are parked around the map, drivable ones and wrecks, in URP Lit
+            // materials made from each model's own (the toon slots of the Blender set read as toys).
+            string[] models = { "W124", "E39", "W212", "W123" };
+            var found = new Dictionary<string, List<Transform>>();
+            foreach (var lg in Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
+            {
+                foreach (var r in lg.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    string style = null;
+                    foreach (var m in r.sharedMaterials)
+                        if (m) foreach (var s in models) if (m.name.StartsWith(s + "_")) { style = s; break; }
+                    if (style == null) continue;
+                    if (!found.TryGetValue(style, out var list)) found[style] = list = new List<Transform>();
+                    list.Add(lg.transform);
+                    break;
+                }
+            }
+            var summary = new List<string>();
+            foreach (var kv in found) summary.Add($"{kv.Key} x{kv.Value.Count}");
+            Debug.Log("[Test] real cars on the map: " + string.Join(", ", summary));
+            Assert.AreEqual(models.Length, found.Count, "every real car model (W124, E39, W212, W123) should be parked somewhere on the map");
+
+            var drivable = new List<Vehicle>();
+            foreach (var v in Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None))
+                if (v.displayName.StartsWith("Kessler") || v.displayName.StartsWith("Brenner")) drivable.Add(v);
+            drivable.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            Assert.Greater(drivable.Count, 0, "at least one real car should be drivable");
+            var car = drivable[0];
+            int lit = 0, textured = 0;
+            foreach (var r in car.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (var m in r.sharedMaterials)
+                {
+                    Assert.IsNotNull(m, $"{car.name}/{r.name} has an empty material slot");
+                    Assert.AreEqual("Universal Render Pipeline/Lit", m.shader.name, $"{car.name}/{r.name}: {m.name}");
+                    lit++;
+                    if (m.GetTexture("_BaseMap") || m.GetTexture("_BumpMap")) textured++;
+                }
+            Debug.Log($"[Test] real car {car.name} ({car.displayName}): {lit} material slots, {textured} with the model's textures, wheel radius {car.wheelRadius:0.000}, wheelbase {car.wheelbase:0.00}");
+            Assert.Greater(car.wheelbase, 2.5f, "a real car's wheelbase (W124 coupe 2.715 m, E39 2.83 m, W212 2.87 m, W123 2.80 m)");
+            // the low-poly saloon, estate and hatchback are off the streets now; only the van and the police car remain
+            foreach (var v in Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None))
+                Assert.IsFalse(v.displayName == "Saloon" || v.displayName == "Estate" || v.displayName == "Hatchback", $"{v.name}: a low-poly car is still parked on the map");
+
+            // photos: the drivable one from ahead and from the side, and a wreck
+            var c = car.transform.position + Vector3.up * 0.8f;
+            CaptureFrom(c + car.transform.forward * 5.5f + car.transform.right * 3.5f + Vector3.up * 0.9f, c, "real_car_front");
+            CaptureFrom(c + car.transform.right * 6.5f + Vector3.up * 0.4f, c, "real_car_side");
+            bool shotWreck = false;
+            foreach (var kv in found)
+                foreach (var t in kv.Value)
+                    if (!shotWreck && !t.GetComponent<Vehicle>())
+                    {
+                        var w = t.position + Vector3.up * 0.8f;
+                        CaptureFrom(w + t.forward * 5f - t.right * 4f + Vector3.up * 1.2f, w, $"real_car_wreck_{kv.Key}");
+                        shotWreck = true;
+                    }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Car_Cockpit_GetInKeyWheelPedalsLeverHands()
+        {
+            // fifth playtest (VEH005): "make first-person driving possible; I should see it when I shift gear, press the
+            // gas, brake and clutch; a getting-in animation and turning the key". A real car with a modelled cabin:
+            // the camera goes into the seat, a hand turns the key and the engine catches; then the wheel turns with
+            // the steering, the pedals with the feet, the lever through the gate with a hand on it, and the needles move.
+            Vehicle car = null;
+            var all = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            all.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            foreach (var v in all) if (v.Cockpit) { car = v; break; }
+            Assert.IsNotNull(car, "no drivable car with a cockpit on the map (the E39 and W212 have one)");
+            // every car you can drive is driven from its seat (sixth playtest: "some cars drive in first person, others
+            // only in third"); cars without an interior to sit in stay parked
+            var thirdOnly = all.FindAll(v => !v.Cockpit || !v.Cockpit.eye);
+            Debug.Log($"[Test] drivable cars {all.Count}, without a cockpit {thirdOnly.Count}");
+            Assert.AreEqual(0, thirdOnly.Count, $"drivable cars without a cockpit: {string.Join(", ", thirdOnly.ConvertAll(v => v.name))}");
+            Assert.Greater(all.Count, 20, "there should still be plenty of cars to drive");
+            var ck = car.Cockpit;
+            Assert.IsTrue(ck.eye && ck.steer && ck.lever && ck.knob && ck.key && ck.pedals.Length == 3 && ck.needles.Length >= 2, $"{car.name}: cockpit parts missing");
+            var p = Lane(45f, out var dir, true);
+            car.partsNeeded = 0; car.fuel = 0.9f; car.condition = 1f; car.automatic = false;
+            car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            yield return null;
+            Vehicle.PreferCockpit = true;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven);
+            Assert.IsTrue(car.InCockpit, "a car with a cockpit starts in the first-person view");
+            Assert.GreaterOrEqual(car.StartSequence, 0f, "getting in starts the door and key sequence");
+            var cam = Camera.main.transform;
+
+            // into the seat, then the key
+            float t0 = Time.time, maxKey = 0f;
+            bool armsSeenOnKey = false;
+            while (Time.time - t0 < Cockpit.SeatedAt + 0.05f) yield return null;
+            Assert.Less(Vector3.Distance(cam.position, ck.eye.position), 0.05f, "the camera should be at the driver's eyes once seated");
+            Assert.Less(car.Rpm, 50f, "the engine must not run before the key turns");
+            while (car.StartSequence >= 0f && Time.time - t0 < 4f)
+            {
+                yield return null;
+                maxKey = Mathf.Max(maxKey, ck.KeyAngle);
+                if (!armsSeenOnKey && car.StartSequence > Cockpit.KeyAt + 0.1f && car.StartSequence < Cockpit.EngineAt && ck.Arms)
+                {
+                    var keyHand = ck.rightHandDrive ? ck.Arms.HandR : ck.Arms.HandL;
+                    if (Vector3.Distance(keyHand, ck.key.position) < 0.15f) { armsSeenOnKey = true; Capture("cockpit_key"); }
+                }
+            }
+            Debug.Log($"[Test] cockpit {car.name}: key turned to {maxKey:0} degrees, rpm {car.Rpm:0} after the sequence, hand on the key: {armsSeenOnKey}");
+            Assert.Greater(maxKey, 60f, "the key should turn to start");
+            Assert.Greater(car.Rpm, 500f, "the engine should run once the key has turned");
+            Assert.IsTrue(ck.Arms && ck.Arms.Visible, "the driver's arms should show in the cockpit");
+            Assert.IsTrue(armsSeenOnKey, "a hand should go to the key while it turns");
+            Capture("cockpit_seated");
+
+            // first gear: clutch down, shift, the lever goes up-left with a hand on it
+            car.devManual = true; car.devClutch = true;
+            yield return new WaitForSeconds(0.25f);
+            Assert.Greater(ck.pedalDown[0], 0.8f, "the clutch pedal should go down");
+            car.ShiftUp();
+            float handToKnob = 9f;
+            float s0 = Time.time;
+            while (Time.time - s0 < 0.45f)
+            {
+                yield return null;
+                var lh = ck.rightHandDrive ? ck.Arms.HandL : ck.Arms.HandR;
+                handToKnob = Mathf.Min(handToKnob, Vector3.Distance(lh, ck.knob.position));
+            }
+            Debug.Log($"[Test] cockpit shift: lever at {ck.LeverShown}, the hand came to {handToKnob:0.000} m of the knob");
+            Assert.AreEqual(1, car.Gear);
+            Assert.Less(ck.LeverShown.x, -0.8f, "first gear: the lever goes across to the left of the gate");
+            Assert.Greater(ck.LeverShown.y, 0.8f, "first gear: the lever goes forward");
+            Assert.Less(handToKnob, 0.1f, "a hand should go to the gear knob for the change");
+
+            // gas, steering: the gas pedal, the wheel, the speed needle
+            car.devClutch = false; car.devGas = 1f;
+            yield return new WaitForSeconds(1.2f);
+            Assert.Greater(ck.pedalDown[2], 0.8f, "the gas pedal should go down");
+            car.devSteer = 1f;
+            yield return new WaitForSeconds(0.6f);
+            float wheel = ck.WheelAngle;
+            Capture("cockpit_turning");
+            Cockpit.Needle speedNeedle = null;
+            foreach (var n in ck.needles) if (n.kind == "speed") speedNeedle = n;
+            Debug.Log($"[Test] cockpit driving: {car.Velocity.magnitude:0.0} m/s, steering wheel {wheel:0} degrees, speed needle {(speedNeedle != null ? speedNeedle.shown : -1f):0.00}, arms reach error {ck.Arms.ReachError:0.000} m");
+            Assert.Greater(wheel, 30f, "the steering wheel should turn right with the steering");
+            Assert.IsNotNull(speedNeedle, "a speed needle");
+            Assert.Greater(speedNeedle.shown, 0.02f, "the speed needle should move off zero");
+            Assert.Less(ck.Arms.ReachError, 0.03f, "the hands should reach the wheel");
+
+            // the brake
+            car.devGas = 0f; car.devSteer = 0f; car.devBrake = 1f;
+            yield return new WaitForSeconds(0.3f);
+            Assert.Greater(ck.pedalDown[1], 0.8f, "the brake pedal should go down");
+            car.DevLook(ck.rightHandDrive ? -30f : 30f, 48f);
+            yield return null;
+            Capture("cockpit_lever_pedals");
+            car.DevLook(0f, 0f);
+
+            // V: the chase camera and back
+            car.SetCockpitView(false);
+            yield return null;
+            Assert.IsFalse(car.InCockpit);
+            Assert.IsFalse(ck.Arms.Visible, "the arms hide in the chase view");
+            car.SetCockpitView(true);
+            car.devManual = false; car.devBrake = 0f;
+            car.Exit();
+            Assert.IsNull(Vehicle.Driven);
+            Assert.IsFalse(ck.Arms && ck.Arms.gameObject.activeSelf, "the arms go when the driver gets out");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Car_GetInWithE_StaysIn()
         {
             // third playtest: the E press that got you in also threw you straight out (both scripts read the key)
@@ -608,24 +1265,139 @@ namespace ZS.Tests
             var p = Lane(14f, out var dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
             var z = Zombie.Spawn(ZombieVariant.Crawler, p + dir * 12f, Quaternion.LookRotation(-dir), null);
-            foreach (var an in z.GetComponentsInChildren<Animation>()) an.cullingType = AnimationCullingType.AlwaysAnimate;
+            AlwaysAnimate(z);
             yield return new WaitForSeconds(0.5f);
             float worst = 0f; string where = "";
+            float floating = 0f;     // the worst sample's lowest bone above the ground (logged)
+            var lows = new List<float>();
+            int found = 0;
             for (int i = 0; i < 16; i++)
             {
                 yield return new WaitForSeconds(0.25f);
-                foreach (var bone in new[] { "Head", "Hips", "Foot.L", "Foot.R", "LowerArm.L" })
+                float lowest = float.MaxValue;
+                // every limb that can rest on the ground: reaching forward, the hand is the lowest point and the
+                // chest is lifted 0.3 m by the arm (2026-11-29), which is the crawl, not floating
+                foreach (var bone in new[] { "Head", "Hips", "Foot.L", "Foot.R", "LowerArm.L", "Hand.L", "Hand.R", "LowerLeg.L", "LowerLeg.R" })
                 {
-                    var t = RagdollProfile.Find(z.transform, bone);
+                    var t = ZombieMecanim.Bone(z, bone);
                     if (!t) continue;
+                    found++;
                     if (!Physics.Raycast(t.position + Vector3.up * 1.5f, Vector3.down, out var g, 4f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                     float under = g.point.y - t.position.y;          // > 0: the bone is below the ground
                     if (under > worst) { worst = under; where = bone + " at " + t.position.ToString("0.0"); }
+                    lowest = Mathf.Min(lowest, -under);
                 }
+                if (lowest < float.MaxValue) { floating = Mathf.Max(floating, lowest); lows.Add(lowest); }
             }
             Capture("play_crawler");
+            lows.Sort();
+            float typical = lows.Count > 0 ? lows[lows.Count / 2] : 0f;
+            Debug.Log($"[Test] crawler: deepest bone {worst:0.00} m into the ground, lowest bone {typical:0.00} m above it typically, up to {floating:0.00} " +
+                      $"(samples {string.Join(" ", lows.ConvertAll(v => v.ToString("0.00")))})");
+            // a missing bone used to be skipped silently: after a rig change the test would have passed checking nothing
+            Assert.Greater(found, 16 * 8, "the crawler's head, hips, hands, legs, feet and forearm bones were not found");
             Assert.Less(worst, 0.12f, "a crawler's " + where + " sank " + worst.ToString("0.00") + " m into the ground");
+            // and not in the air: the first Mixamo crawlers lay flat 0.7 m up and this test passed (2026-11-29). Judged on
+            // the typical sample: a crawl stroke lifts the whole body about 0.3 m for a moment, and one such moment
+            // (0.31 m) failed the worst-sample check on a sound crawler
+            Assert.Less(typical, 0.25f, "the crawler floats: its lowest bone is typically " + typical.ToString("0.00") + " m above the ground");
+            Assert.Less(floating, 0.45f, "the crawler floats: its lowest bone rose " + floating.ToString("0.00") + " m above the ground");
             z.Despawn();
+        }
+
+        [UnityTest]
+        public IEnumerator Items_EatDrinkBandage_TakeTimeAndShowTheArms()
+        {
+            // sixth playtest: "add an eating animation to food, drinking to drinks, and a bandaging one to bandages and
+            // healing items". Using one lowers the weapon, the gloved arms bring the item to the mouth (or wind the
+            // bandage round the left forearm), and it works when the motion ends.
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var user = ItemUser.Local;
+            Assert.IsNotNull(user, "the player should have an ItemUser");
+            var gun = Give("glock");
+            gm.Weapons.Equip(gm.Inventory.IndexOf(gun));
+            yield return new WaitForSeconds(0.5f);
+            foreach (var id in new[] { "canned_beans", "water_bottle", "bandage" })
+            {
+                var stack = Give(id);
+                var c = (ConsumableDefinition)stack.def;
+                Assert.IsNotNull(c.useViewModel, $"{id}: no use arms");
+                gm.Stats.hunger = 30f; gm.Stats.thirst = 30f;
+                if (c.stopsBleeding) gm.Stats.bleeding = true;
+                int before = gm.Inventory.Count(c);
+                float hunger = gm.Stats.hunger, thirst = gm.Stats.thirst;
+                ItemActions.Use(gm.Inventory.IndexOf(stack));
+                Assert.IsTrue(user.Busy, $"{id}: using it should take time");
+                Assert.AreEqual(before, gm.Inventory.Count(c), $"{id}: used up only when the motion ends");
+                var arms = user.Arms;
+                Assert.IsNotNull(arms, $"{id}: the arms should be in front of the camera");
+                Assert.IsNotNull(arms.grip ? arms.grip.Find("Held") : null, $"{id}: the item should be in the right fist");
+                Assert.IsFalse(gm.Weapons.Rigged && gm.Weapons.Rigged.gameObject.activeInHierarchy, $"{id}: the gun should be put down while using it");
+                yield return new WaitForSeconds(c.UseTime * 0.38f);
+                Capture($"use_{id}");
+                float t0 = Time.time;
+                while (user.Busy && Time.time - t0 < 6f) yield return null;
+                Assert.IsFalse(user.Busy, $"{id}: the use never finished");
+                Assert.AreEqual(before - 1, gm.Inventory.Count(c), $"{id}: one should be used up");
+                if (c.hunger > 0f) Assert.Greater(gm.Stats.hunger, hunger, $"{id}: food should feed");
+                if (c.thirst > 0f) Assert.Greater(gm.Stats.thirst, thirst, $"{id}: a drink should quench");
+                if (c.stopsBleeding) Assert.IsFalse(gm.Stats.bleeding, $"{id}: a bandage should stop the bleeding");
+                yield return null;
+                Assert.IsTrue(gm.Weapons.Rigged && gm.Weapons.Rigged.gameObject.activeInHierarchy, $"{id}: the gun should come back up");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Zombies_BodyStaysOverItsAgent_WhileMoving()
+        {
+            // sixth playtest: "crawling zombies fly left and right along the ground", "this zombie's walk goes wrong" (the
+            // Blind). Every gait clip kept its ground travel in the pose: the body went 0.7-2.9 m ahead of the agent and
+            // snapped back at each loop. Now the agent alone moves the zombie: the hips stay over it, without jumps.
+            var p = Lane(16f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var side = Vector3.Cross(Vector3.up, dir).normalized;
+            var list = new List<Zombie>();
+            foreach (var v in new[] { ZombieVariant.Crawler, ZombieVariant.Blind, ZombieVariant.Walker, ZombieVariant.Runner })
+            {
+                var z = Zombie.Spawn(v, p + dir * 14f + side * (list.Count * 2.5f - 4f), Quaternion.LookRotation(side), null);
+                AlwaysAnimate(z);
+                list.Add(z);
+            }
+            yield return new WaitForSeconds(0.3f);
+            var hips = list.ConvertAll(z => ZombieMecanim.Bone(z, "Hips"));
+            var last = new Vector3[list.Count];
+            var far = new float[list.Count];
+            var jump = new float[list.Count];
+            var moved = new float[list.Count];
+            var start = list.ConvertAll(z => z.transform.position);
+            for (float t = 0f; t < 5f; t += Time.deltaTime)
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var z = list[i];
+                    var ag = z.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    // walk across the view, a few metres each way
+                    if (ag && ag.enabled && ag.isOnNavMesh) ag.SetDestination(start[i] + side * (Mathf.Repeat(t, 4f) < 2f ? 6f : -6f));
+                    Vector3 local = z.transform.InverseTransformPoint(hips[i].position);
+                    Vector2 flat = new Vector2(local.x, local.z);
+                    far[i] = Mathf.Max(far[i], flat.magnitude);
+                    if (t > 0f) jump[i] = Mathf.Max(jump[i], (flat - new Vector2(last[i].x, last[i].z)).magnitude);
+                    last[i] = local;
+                    moved[i] = Mathf.Max(moved[i], Vector3.Distance(z.transform.position, start[i]));
+                }
+                yield return null;
+            }
+            Capture("play_zombies_moving");
+            for (int i = 0; i < list.Count; i++)
+            {
+                Debug.Log($"[Test] {list[i].variant} moving: hips up to {far[i]:0.00} m from the agent's centre, biggest jump {jump[i] * 100f:0.0} cm in a frame, moved {moved[i]:0.0} m");
+                Assert.Greater(moved[i], 0.8f, $"{list[i].variant}: the zombie should have moved");
+                // a crawler's hips lie behind its middle (the body is along the ground); a standing body's are over it
+                Assert.Less(far[i], list[i].variant == ZombieVariant.Crawler ? 0.6f : 0.35f, $"{list[i].variant}: the body wandered off its agent");
+                Assert.Less(jump[i], 0.15f, $"{list[i].variant}: the body jumped {jump[i]:0.00} m in one frame");
+            }
+            foreach (var z in list) z.Despawn();
         }
 
         [UnityTest]
@@ -1186,10 +1958,11 @@ namespace ZS.Tests
                 // The pose must be sane from the first frame and must not drift while nothing is rendering it
                 // (in batch mode nothing is, which is exactly the off-screen case in the real game).
                 yield return null;
-                var torsoBone = RagdollProfile.Find(z.transform, "Torso");
-                var armBone = RagdollProfile.Find(z.transform, "UpperArm.L");
-                var hipsBone = RagdollProfile.Find(z.transform, "Hips");
-                var headBone = RagdollProfile.Find(z.transform, "Head");
+                var torsoBone = ZombieMecanim.Bone(z, "Torso");
+                var armBone = ZombieMecanim.Bone(z, "UpperArm.L");
+                var hipsBone = ZombieMecanim.Bone(z, "Hips");
+                var headBone = ZombieMecanim.Bone(z, "Head");
+                if (v != ZombieVariant.Hound && (!torsoBone || !armBone || !hipsBone || !headBone)) problems.Add($"{v}: its torso, arm, hips or head bone was not found (the pose checks would pass on nothing)");
                 Quaternion torso0 = torsoBone ? torsoBone.localRotation : Quaternion.identity, arm0 = armBone ? armBone.localRotation : Quaternion.identity;
                 for (int i = 0; i < 12; i++) yield return null;
                 if (torsoBone && armBone && v != ZombieVariant.Hound)
@@ -1198,10 +1971,21 @@ namespace ZS.Tests
                     report.AppendLine($"   {v}: over 12 unrendered frames the torso turned {torsoDrift:0} deg, the arm {armDrift:0} deg; hips {hipsBone.position.y - z.transform.position.y:0.00} m, head {headBone.position.y - z.transform.position.y:0.00} m");
                     if (torsoDrift > 20f || armDrift > 40f) problems.Add($"{v}: its pose drifts while off screen (torso {torsoDrift:0} deg, arm {armDrift:0} deg in 12 frames)");
                     float hipsUp = hipsBone.position.y - z.transform.position.y, headUp = headBone.position.y - z.transform.position.y;
-                    if (v == ZombieVariant.Crawler) { if (hipsUp < 0f || headUp < -0.1f || headUp > 0.6f) problems.Add($"Crawler: should lie on the ground, but its hips are at {hipsUp:0.00} m and its head at {headUp:0.00} m"); }
-                    else if (headUp < hipsUp + 0.3f) problems.Add($"{v}: should stand upright, but its head ({headUp:0.00} m) is not above its hips ({hipsUp:0.00} m)");
+                    if (v == ZombieVariant.Crawler)
+                    {
+                        // Unrendered, the pose holds still at whatever phase of the crawl the zombie spawned in (12
+                        // frames, all the same), and a stroke props the body up on its arms: head 0.58-0.65 m in
+                        // two runs, against a 0.6 m limit that failed one of them (2026-11-29). The limits cover the
+                        // whole crawl; a crawler that floats or kneels (the first Mixamo ones lay 0.7 m up, head over
+                        // 1 m) still fails.
+                        if (hipsUp < 0f || hipsUp > 0.45f || headUp < -0.1f || headUp > 0.8f)
+                            problems.Add($"Crawler: should lie on the ground, but its hips are at {hipsUp:0.00} m and its head at {headUp:0.00} m");
+                    }
+                    // 0.12 m: a hunched pose (the blind's agonised idle puts the head 0.18 m over the hips) is a pose,
+                    // a body lying down or upside down is a broken rig
+                    else if (headUp < hipsUp + 0.12f) problems.Add($"{v}: should stand upright, but its head ({headUp:0.00} m) is not above its hips ({hipsUp:0.00} m)");
                 }
-                foreach (var an in z.GetComponentsInChildren<Animation>()) an.cullingType = AnimationCullingType.AlwaysAnimate;   // from here on, animate as if it were on screen
+                AlwaysAnimate(z);   // from here on, animate as if it were on screen
                 yield return new WaitForSeconds(0.7f);
                 Assert.IsTrue(z.Agent.isOnNavMesh, v + " is not on the navmesh");
                 gm.Player.LookAt(z.transform.position + Vector3.up * 0.8f);
@@ -1212,7 +1996,7 @@ namespace ZS.Tests
                 Vector3 at = z.transform.position;
                 // where the body is while alive: dying must not snap it into another pose
                 var poseBones = new List<Transform>();
-                foreach (var bn in new[] { "Hips", "Head", "LowerLeg.L" }) { var bt = RagdollProfile.Find(z.transform, bn); if (bt) poseBones.Add(bt); }
+                foreach (var bn in new[] { "Hips", "Head", "LowerLeg.L" }) { var bt = ZombieMecanim.Bone(z, bn); if (bt) poseBones.Add(bt); }
                 var alive = poseBones.ConvertAll(t => t.position);
                 var aliveScale = poseBones.ConvertAll(t => t.lossyScale.x);
                 bool killed = z.TakeDamage(new DamageInfo { amount = 5000f, point = at + Vector3.up, direction = dir, headshot = v == ZombieVariant.Walker, weapon = glock });
@@ -1360,6 +2144,22 @@ namespace ZS.Tests
             Capture(name, cam);
             Object.Destroy(go);
         }
+
+        /// <summary>
+        /// Batch mode renders nothing, so culled animation never plays: animate this zombie as if it were on screen
+        /// (legacy Animation for the Quaternius bodies, the Animator for the Mixamo ones).
+        /// </summary>
+        static void AlwaysAnimate(Zombie z)
+        {
+            foreach (var an in z.GetComponentsInChildren<Animation>()) an.cullingType = AnimationCullingType.AlwaysAnimate;
+            foreach (var an in z.GetComponentsInChildren<Animator>()) an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        }
+
+        /// <summary>An ordinary car for the driving tests: not the heavy, weak van, the police car or the slow old diesel
+        /// (the tests' thresholds are set for an ordinary saloon; the low-poly saloon, estate and hatchback they used
+        /// to pick by name left the streets when the real cars came, VEH004).</summary>
+        static Vehicle OrdinaryCar(List<Vehicle> cars) =>
+            cars.Find(v => v.displayName != "Van" && v.displayName != "Police Car" && v.displayName != "Kessler 240 Diesel") ?? cars[0];
 
         static void Capture(string name) => Capture(name, Camera.main);
 

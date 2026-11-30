@@ -138,7 +138,9 @@ namespace ZS.EditorTools
             });
             var shotgun = Weapon("pump_shotgun", "Pump Shotgun", WeaponClass.Shotgun, WeaponModelKind.PumpShotgun, "Devastating up close, useless far away.", w =>
             {
-                w.damage = 14; w.pellets = 9; w.fireInterval = 0.9f; w.magSize = 6; w.reloadTime = 3.0f; w.ammo = a12; w.hipSpread = 5.5f; w.adsSpreadMultiplier = 0.65f; w.moveSpread = 1.5f;
+                // reloadTime is a full tube, a shell at a time: 0.7 s a shell, an ordinary shooter's pace from a pocket
+                // (0.5 s pushed the hands through the loading cycle at nearly three times its speed, sixth playtest)
+                w.damage = 14; w.pellets = 9; w.fireInterval = 0.9f; w.magSize = 6; w.reloadTime = 4.2f; w.ammo = a12; w.hipSpread = 5.5f; w.adsSpreadMultiplier = 0.65f; w.moveSpread = 1.5f;
                 w.spreadPerShot = 2f; w.spreadRecovery = 4f; w.recoilVertical = 5.5f; w.recoilHorizontal = 1.6f; w.recoilRecovery = 4f; w.adsFov = 55f; w.adsTime = 0.2f;
                 w.noiseRadius = 80f; w.range = 40f; w.durabilityPerUse = 0.0025f; w.headshotMultiplier = 1.6f;
             });

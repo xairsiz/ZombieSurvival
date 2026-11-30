@@ -19,6 +19,8 @@ namespace ZS.EditorTools
 
         public readonly List<Road> roads = new List<Road>();
         readonly TerrainBuilder tb;
+        /// <summary>Roads end this far from the centre: inside the border walls (508 m) and the terrain's edge (512 m).</summary>
+        public const float Edge = MorristonBuilder.Limit + 12f;
 
         public RoadBuilder(TerrainBuilder terrain) { tb = terrain; }
 
@@ -50,16 +52,35 @@ namespace ZS.EditorTools
                 if (kind == null) continue;
                 float width = WidthFor(kind);
                 if (width <= 0f || w.pts.Count < 2) continue;
-                var r = new Road { way = w, kind = kind, name = w.Name ?? kind, width = width };
+                var dense = new List<Vector2>();
                 for (int i = 0; i < w.pts.Count - 1; i++)
                 {
                     Vector2 a = w.pts[i], b = w.pts[i + 1];
                     float len = Vector2.Distance(a, b);
                     int steps = Mathf.Max(1, Mathf.CeilToInt(len / 2f));
-                    for (int s = 0; s < steps; s++) r.pts.Add(Vector2.Lerp(a, b, s / (float)steps));
+                    for (int s = 0; s < steps; s++) dense.Add(Vector2.Lerp(a, b, s / (float)steps));
                 }
-                r.pts.Add(w.pts[w.pts.Count - 1]);
-                roads.Add(r);
+                dense.Add(w.pts[w.pts.Count - 1]);
+                // Roads stop inside the map (MAP006). The OSM data reaches past the 1 km terrain: those roads ran on
+                // over nothing, and in the fifth playtest a car followed one off the edge of the world. A way that
+                // leaves and comes back becomes two roads.
+                var run = new List<Vector2>();
+                void Flush()
+                {
+                    if (run.Count >= 2)
+                    {
+                        var r = new Road { way = w, kind = kind, name = w.Name ?? kind, width = width };
+                        r.pts.AddRange(run);
+                        roads.Add(r);
+                    }
+                    run.Clear();
+                }
+                foreach (var p in dense)
+                {
+                    if (Mathf.Abs(p.x) <= Edge && Mathf.Abs(p.y) <= Edge) run.Add(p);
+                    else Flush();
+                }
+                Flush();
             }
             // smoothed height profile from the natural terrain
             foreach (var r in roads)

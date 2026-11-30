@@ -212,7 +212,13 @@ namespace ZS
                 child.localScale = Vector3.one * 0.0001f;
             }
             foreach (var t in clone.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Ragdoll;
-            foreach (var smr in clone.GetComponentsInChildren<SkinnedMeshRenderer>()) smr.updateWhenOffscreen = true;
+            foreach (var smr in clone.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                smr.updateWhenOffscreen = true;
+                // the copy lost its LODGroup with the other components: keep only the near body, or all three
+                // detail levels of the Mixamo zombies would draw on top of each other
+                if (smr.name.EndsWith("_LOD1") || smr.name.EndsWith("_LOD2")) smr.enabled = false;
+            }
             var clonePart = part; clonePart.bone = cloneLimb;
             var rb = AddBody(clonePart, momentum);
             rb.AddForce((dir + Vector3.up * 0.6f).normalized * push * 0.6f, ForceMode.Impulse);

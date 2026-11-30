@@ -28,6 +28,8 @@ namespace ZS
         public Vector3 hipEuler;
         [Tooltip("Distance from the eye to the sight when aiming down sights")]
         public float adsDistance = 0.26f;
+        [Tooltip("Turn applied when fully aimed, so the bore lines up with the view (the animated rigs hold the gun at a slight angle)")]
+        public Vector3 adsEuler;
         public bool oneHanded;
         public Vector3 magBottom;
 

@@ -15,7 +15,48 @@ namespace ZS.EditorTools
     public static class DetailTextures
     {
         public const string SourceDir = "SourceAssets/Textures";
-        public const int Size = 512;
+        public const string StylizedDir = "SourceAssets/Textures/FreeStylized";
+        // 1024 since the overhaul (ART005): the detail reads up close now that it also carries normals
+        public const int Size = 1024;
+
+        /// <summary>
+        /// Layers that take a FreeStylized texture set (hand-painted PBR, custom CC0) instead of the Poly Haven photo:
+        /// its colour map gives the detail and its OpenGL normal map the relief. Asphalt, slate, the interior floor,
+        /// fabric, wallpaper and rubble keep their photos (the stylised asphalt has road lines baked in and the roof
+        /// tiles are fantasy fish-scales; see the References note on the asset sites).
+        /// </summary>
+        public static readonly System.Collections.Generic.Dictionary<string, string> Stylized = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "red_brick_03", "bricks_wall_02" },
+            { "gravel_embedded_concrete", "plaster_wall_01" },
+            { "concrete_pavement_02", "concrete_slabs_01" },
+            { "weathered_planks", "wood_planks_18" },
+            { "rusty_metal_02", "rusted_metal_paint_01" },
+            { "castle_wall_slates", "bricks_wall_13" },
+            { "brown_mud_leaves_01", "ground_08" },
+            { "leafy_grass", "grass_04" },
+        };
+
+        public static string StylizedPath(string set, string map) => Path.Combine(StylizedDir, set, $"{set}_{map}.png");
+
+        static Texture2D LoadPng(string path, bool linear)
+        {
+            if (!File.Exists(path)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear);
+            t.LoadImage(File.ReadAllBytes(path));
+            return t;
+        }
+
+        /// <summary>The colour source for a layer: the stylised set when there is one, else the photo.</summary>
+        public static Texture2D LoadLayerColour(string id)
+        {
+            if (Stylized.TryGetValue(id, out var set))
+            {
+                var t = LoadPng(StylizedPath(set, "color"), false);
+                if (t) return t;
+            }
+            return LoadSource(id);
+        }
 
         // order = layer index used by the shader (keep in sync with DetailRules and Toon.shader's scale table)
         public static readonly string[] Layers =
@@ -37,14 +78,14 @@ namespace ZS.EditorTools
             return t;
         }
 
-        /// <summary>Bilinear resize via the GPU.</summary>
-        public static Texture2D Resize(Texture2D src, int size)
+        /// <summary>Bilinear resize via the GPU. linear: keep the values as they are (normal maps).</summary>
+        public static Texture2D Resize(Texture2D src, int size, bool linear = false)
         {
-            var rt = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var rt = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
             Graphics.Blit(src, rt);
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false, linear);
             t.ReadPixels(new Rect(0, 0, size, size), 0, 0);
             t.Apply();
             RenderTexture.active = prev;
@@ -62,7 +103,7 @@ namespace ZS.EditorTools
             };
             for (int i = 0; i < Layers.Length; i++)
             {
-                var src = LoadSource(Layers[i]);
+                var src = LoadLayerColour(Layers[i]);
                 var small = Resize(src, Size);
                 var px = small.GetPixels();
                 // luminance, then normalise to mean 0.5 with a fixed contrast so every layer has the same strength
@@ -91,12 +132,69 @@ namespace ZS.EditorTools
         }
 
         /// <summary>
+        /// Builds Generated/DetailNormalArray.asset (ART005): one tangent-space normal map per detail layer, stored as
+        /// RG (x, y; the shader rebuilds z). Stylised sets bring their own OpenGL normal map; photo layers get a normal
+        /// derived from their luminance, so every surface gets relief under the sun.
+        /// </summary>
+        public static Texture2DArray BuildNormalArray(string genDir)
+        {
+            if (!Available) return null;
+            var arr = new Texture2DArray(Size, Size, Layers.Length, TextureFormat.RG16, true, true)
+            {
+                name = "DetailNormalArray", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
+            };
+            int fromSets = 0;
+            for (int i = 0; i < Layers.Length; i++)
+            {
+                Color[] outPx = null;
+                if (Stylized.TryGetValue(Layers[i], out var set))
+                {
+                    var nm = LoadPng(StylizedPath(set, "normal_gl"), true);
+                    if (nm)
+                    {
+                        var small = Resize(nm, Size, true);
+                        var px = small.GetPixels();
+                        outPx = new Color[px.Length];
+                        for (int k = 0; k < px.Length; k++) outPx[k] = new Color(px[k].r, px[k].g, 0f, 1f);
+                        Object.DestroyImmediate(nm); Object.DestroyImmediate(small);
+                        fromSets++;
+                    }
+                }
+                if (outPx == null)
+                {
+                    // derive: luminance as height, central differences with wrap-around (the textures tile)
+                    var src = LoadSource(Layers[i]);
+                    var small = Resize(src, Size);
+                    var px = small.GetPixels();
+                    var h = new float[px.Length];
+                    for (int k = 0; k < px.Length; k++) { var c = px[k].linear; h[k] = c.r * 0.2126f + c.g * 0.7152f + c.b * 0.0722f; }
+                    outPx = new Color[px.Length];
+                    const float strength = 3.2f;
+                    for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float dx = h[y * Size + (x + 1) % Size] - h[y * Size + (x - 1 + Size) % Size];
+                        float dy = h[((y + 1) % Size) * Size + x] - h[((y - 1 + Size) % Size) * Size + x];
+                        var n = new Vector3(-dx * strength, -dy * strength, 1f).normalized;
+                        outPx[y * Size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, 0f, 1f);
+                    }
+                    Object.DestroyImmediate(src); Object.DestroyImmediate(small);
+                }
+                arr.SetPixels(outPx, i, 0);
+            }
+            arr.Apply(true, false);
+            AssetDatabase.CreateAsset(arr, genDir + "/DetailNormalArray.asset");
+            Debug.Log($"[Detail] normal array: {Layers.Length} layers at {Size}, {fromSets} from FreeStylized sets, the rest derived from their photos");
+            return arr;
+        }
+
+        /// <summary>
         /// Stylised colour texture for a terrain layer: the photo, desaturated and pulled towards the palette
         /// colour so it sits with the cartoon buildings. Returns null when the source is missing.
         /// </summary>
         public static Texture2D TerrainTexture(string id, Color tint, float saturation, float tintAmount)
         {
-            var src = LoadSource(id);
+            var src = LoadLayerColour(id);       // the FreeStylized set when the layer has one (ART005)
             if (!src) return null;
             var small = Resize(src, 1024);
             var px = small.GetPixels();
@@ -148,7 +246,7 @@ namespace ZS.EditorTools
 
             if (context == "Roads")
             {
-                if (lum < 0.35f) return Asphalt;
+                if (lum < 0.42f) return Asphalt;     // the overhaul's road grey has luminance 0.356; kerbs (0.55) stay concrete
                 return grey && lum < 0.75f ? Concrete : None;
             }
 

@@ -14,6 +14,12 @@ namespace ZS
         public float stamina;
         public bool stopsBleeding;
         public UseSound useSound = UseSound.Eat;
+        [Tooltip("First-person arms that eat, drink, take pills or bandage an arm (ViewmodelImporter.BuildUse); none: used at once")]
+        public GameObject useViewModel;
+
+        /// <summary>How long using it takes, seconds: the hand to the mouth and back, a few gulps, a bandage wound round
+        /// the forearm (sixth playtest: "eating, drinking and bandaging need animations").</summary>
+        public float UseTime => useSound switch { UseSound.Drink => 2.0f, UseSound.Bandage => 3.2f, UseSound.Pills => 1.6f, _ => 2.4f };
 
         public override string GetStatsText()
         {

@@ -199,8 +199,9 @@ namespace ZS
                     maxHealth = 170f; wanderSpeed = 0.5f; chaseSpeed = 2.3f; damage = 18f; attackCooldown = 1.4f; sightRange = 26f; bleedChance = 0.2f; staggerResist = 0.7f; lootChance = 0.3f;
                     break;
                 case ZombieVariant.Crawler:
-                    // drags itself along: slow, low to the ground, easy to miss in long grass
-                    maxHealth = 60f; wanderSpeed = 0.3f; chaseSpeed = 1.3f; damage = 12f; attackCooldown = 1.1f; sightRange = 18f; bleedChance = 0.35f; staggerResist = 0.5f; lootChance = 0.1f; attackRange = 1.3f; lungeBoost = 1.5f;
+                    // drags itself along: slow, low to the ground, easy to miss in long grass. The belly crawl clip
+                    // covers 0.43 m/s; 0.8 m/s is as fast as it can be played (1.9x) without the body sliding (ZOM002)
+                    maxHealth = 60f; wanderSpeed = 0.25f; chaseSpeed = 0.8f; damage = 12f; attackCooldown = 1.1f; sightRange = 18f; bleedChance = 0.35f; staggerResist = 0.5f; lootChance = 0.1f; attackRange = 1.3f; lungeBoost = 1.5f;
                     break;
                 case ZombieVariant.Blind:
                     // eyeless: stands listening, then comes fast for whatever made a noise. Crouch past it.

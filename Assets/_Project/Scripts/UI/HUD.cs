@@ -468,32 +468,112 @@ namespace ZS
             UIStyles.Bar(new Rect(x, y + 20, w, 3), cs.Progress, UIStyles.Accent, new Color(1, 1, 1, 0.15f));
         }
 
-        /// <summary>Speed, fuel and condition while driving.</summary>
+        // ------------------------------------------------------------------ the car's gauges (UI003)
+        // Fifth playtest: "the car UI looks like shit, make a proper speedometer". An instrument cluster in place of the
+        // bars: a speedometer (mph: this is Wales) and a rev counter with its redline, needles with a little weight, the
+        // gear between them, fuel and engine condition, warning lights. In the cockpit view (VEH005) the car's own dials
+        // carry all of it, and only the key hints and the alarms stay on screen.
+        float gSpeed, gSpeedVel, gRpm, gRpmVel;
+        static Texture2D gaugeDisc, gaugeRing;
+        public const float GaugeSweep = 130f;                     // degrees either side of twelve o'clock
+
+        static Texture2D Circle(bool ring)
+        {
+            const int N = 256;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(N * 0.5f, N * 0.5f)) / (N * 0.5f);
+                    float a = Mathf.Clamp01((1f - d) * N * 0.5f);                 // a smooth outer edge
+                    if (ring) a *= Mathf.Clamp01((d - 0.955f) * N * 0.5f);         // a thin band at the rim
+                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            t.SetPixels32(px);
+            t.Apply();
+            return t;
+        }
+
         void DrawVehicle()
         {
             var v = Vehicle.Driven;
             if (!v) return;
-            // speed, gear, revs, clutch; fuel and condition; a DRIFT tag while it slides (fourth playtest: manual box)
-            float w = 420f, x = W * 0.5f - w * 0.5f, y = H - Bottom - 160f;
-            UIStyles.Panel(new Rect(x - 16, y - 12, w + 32, 108), new Color(0, 0, 0, 0.45f), true);
-            UIStyles.T(new Rect(x, y - 6, 120, 52), $"{v.Velocity.magnitude * 2.237f:0}", UIStyles.XXL, Wt.Bold, UIStyles.Text);
-            UIStyles.T(new Rect(x + 2, y + 44, 60, 18), "MPH", UIStyles.XS, Wt.Bold, UIStyles.Muted);
+            if (Event.current.type == EventType.Repaint)
+            {
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                gSpeed = Mathf.SmoothDamp(gSpeed, v.Velocity.magnitude * 2.237f, ref gSpeedVel, 0.12f, Mathf.Infinity, dt);
+                gRpm = Mathf.SmoothDamp(gRpm, v.Rpm, ref gRpmVel, 0.06f, Mathf.Infinity, dt);
+            }
+            string keys = v.automatic ? "W GAS  ·  S BRAKE  ·  SPACE HANDBRAKE  ·  E OUT"
+                : "W GAS  ·  S BRAKE  ·  C CLUTCH  ·  SHIFT UP  ·  CTRL DOWN  ·  SPACE HANDBRAKE  ·  R START  ·  E OUT";
+            if (v.Cockpit) keys += "  ·  V VIEW";
+            float cx = W * 0.5f, baseY = H - Bottom;
+            if (v.Stalled) UIStyles.T(new Rect(cx - 220, baseY - 270, 440, 30), "STALLED  ·  CLUTCH (C) + R", UIStyles.L, Wt.Bold, UIStyles.Red, TextAnchor.UpperCenter);
+            if (v.Drifting) UIStyles.T(new Rect(cx - 220, baseY - 238, 440, 26), $"DRIFT  {Mathf.Abs(v.SlipAngle):0}°", UIStyles.M, Wt.Bold, A(UIStyles.Accent, 0.75f + 0.25f * Mathf.Sin(Time.time * 10f)), TextAnchor.UpperCenter);
+            UIStyles.T(new Rect(cx - 420, baseY - 14, 840, 16), keys, UIStyles.XS, Wt.SemiBold, UIStyles.Faint, TextAnchor.UpperCenter);
+            if (v.InCockpit) return;
+
+            if (!gaugeDisc) { gaugeDisc = Circle(false); gaugeRing = Circle(true); }
+            const float R = 88f;
+            float cy = baseY - 30f - R;
+            var speedC = new Vector2(cx - R - 78f, cy);
+            var revC = new Vector2(cx + R + 78f, cy);
+            Dial(speedC, R, gSpeed / 160f, 8, 2, new[] { "0", "20", "40", "60", "80", "100", "120", "140", "160" }, 2f, "MPH", $"{gSpeed:0}");
+            Dial(revC, R, gRpm / 8000f, 8, 2, new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8" }, v.redline / 8000f, "x1000 RPM", null);
+
+            // between the dials: the gear, then fuel and condition, then the warning lights
             Color gearCol = v.Stalled ? UIStyles.Red : v.Gear == 0 ? UIStyles.Muted : UIStyles.Accent;
-            UIStyles.T(new Rect(x + 104, y - 6, 60, 52), v.GearLabel, UIStyles.XXL, Wt.Bold, gearCol, TextAnchor.UpperCenter);
-            UIStyles.T(new Rect(x + 104, y + 44, 60, 18), "GEAR", UIStyles.XS, Wt.Bold, UIStyles.Muted, TextAnchor.UpperCenter);
-            float rpm = Mathf.Clamp01(v.Rpm / (v.redline + 400f)), red = v.redline / (v.redline + 400f);
-            UIStyles.T(new Rect(x + 180, y, 120, 16), $"RPM  {v.Rpm:0}", UIStyles.XS, Wt.Bold, UIStyles.Muted);
-            UIStyles.Bar(new Rect(x + 180, y + 18, 230, 8), rpm, rpm > red * 0.95f ? UIStyles.Red : UIStyles.Text, new Color(1, 1, 1, 0.15f));
-            UIStyles.Rect(new Rect(x + 180 + 230 * red, y + 14, 2, 16), A(UIStyles.Red, 0.8f));
-            if (v.ClutchPedal > 0.5f) UIStyles.T(new Rect(x + 340, y, 70, 16), "CLUTCH", UIStyles.XS, Wt.Bold, UIStyles.Accent, TextAnchor.UpperRight);
-            UIStyles.T(new Rect(x + 180, y + 32, 110, 16), "FUEL", UIStyles.XS, Wt.Bold, UIStyles.Muted);
-            UIStyles.Bar(new Rect(x + 180, y + 50, 110, 6), v.fuel, v.fuel < 0.15f ? UIStyles.Red : UIStyles.Accent, new Color(1, 1, 1, 0.15f));
-            UIStyles.T(new Rect(x + 300, y + 32, 110, 16), "CONDITION", UIStyles.XS, Wt.Bold, UIStyles.Muted);
-            UIStyles.Bar(new Rect(x + 300, y + 50, 110, 6), v.condition, v.condition < 0.25f ? UIStyles.Red : UIStyles.Text, new Color(1, 1, 1, 0.15f));
-            if (v.Drifting) UIStyles.T(new Rect(x + 180, y + 60, 230, 22), $"DRIFT  {Mathf.Abs(v.SlipAngle):0}°", UIStyles.M, Wt.Bold, A(UIStyles.Accent, 0.75f + 0.25f * Mathf.Sin(Time.time * 10f)));
-            if (v.Stalled) UIStyles.T(new Rect(x + 180, y + 60, 230, 22), "STALLED  ·  C + R", UIStyles.M, Wt.Bold, UIStyles.Red);
-            UIStyles.T(new Rect(x - 8, y + 78, w + 16, 16), v.automatic ? "W GAS  ·  S BRAKE  ·  SPACE HANDBRAKE  ·  E OUT"
-                : "W GAS  ·  S BRAKE  ·  C CLUTCH  ·  SHIFT UP  ·  CTRL DOWN  ·  SPACE HANDBRAKE  ·  R START  ·  E OUT", UIStyles.XS, Wt.SemiBold, UIStyles.Faint, TextAnchor.UpperCenter);
+            UIStyles.T(new Rect(cx - 50, cy - 62, 100, 60), v.GearLabel, UIStyles.XXL, Wt.Bold, gearCol, TextAnchor.MiddleCenter);
+            UIStyles.T(new Rect(cx - 50, cy - 4, 100, 16), "GEAR", UIStyles.XS, Wt.Bold, UIStyles.Faint, TextAnchor.MiddleCenter);
+            float bw = 96f, bx = cx - bw * 0.5f;
+            UIStyles.T(new Rect(bx, cy + 18, bw, 14), "FUEL", UIStyles.XS, Wt.Bold, UIStyles.Faint);
+            UIStyles.Bar(new Rect(bx, cy + 34, bw, 5), v.fuel, v.fuel < 0.15f ? UIStyles.Red : UIStyles.Accent, new Color(1, 1, 1, 0.15f));
+            UIStyles.T(new Rect(bx, cy + 44, bw, 14), "ENGINE", UIStyles.XS, Wt.Bold, UIStyles.Faint);
+            UIStyles.Bar(new Rect(bx, cy + 60, bw, 5), v.condition, v.condition < 0.25f ? UIStyles.Red : UIStyles.Text, new Color(1, 1, 1, 0.15f));
+            float ly = cy + 74f;
+            void Lamp(ref float x, string label, bool on, Color c)
+            {
+                var size = UIStyles.Measure(label, UIStyles.XS, Wt.Bold);
+                UIStyles.T(new Rect(x, ly, size.x + 2, 16), label, UIStyles.XS, Wt.Bold, on ? c : A(UIStyles.Text, 0.14f), TextAnchor.MiddleLeft, false);
+                x += size.x + 10f;
+            }
+            float lx = cx - 70f;
+            Lamp(ref lx, "(P)", v.HandbrakeOn, UIStyles.Red);
+            Lamp(ref lx, "OIL", v.EngineDead || v.condition < 0.3f, UIStyles.Yellow);
+            Lamp(ref lx, "FUEL", v.fuel < 0.15f, UIStyles.Yellow);
+            Lamp(ref lx, "CL", v.ClutchPedal > 0.5f, UIStyles.Green);
+        }
+
+        /// <summary>One round gauge: dark face, ticks (red past redFrom01), numbers, the unit and a digital readout under
+        /// the hub, and the needle at value01 of its sweep.</summary>
+        void Dial(Vector2 c, float R, float value01, int majors, int minorsPer, string[] labels, float redFrom01, string unit, string readout)
+        {
+            UIStyles.Tex(new Rect(c.x - R - 8, c.y - R - 8, 2 * R + 16, 2 * R + 16), gaugeDisc, new Color(0.02f, 0.022f, 0.026f, 0.78f));
+            UIStyles.Tex(new Rect(c.x - R, c.y - R, 2 * R, 2 * R), gaugeRing, new Color(1f, 1f, 1f, 0.16f));
+            var m = GUI.matrix;
+            int n = majors * minorsPer;
+            for (int i = 0; i <= n; i++)
+            {
+                float t = (float)i / n, ang = Mathf.Lerp(-GaugeSweep, GaugeSweep, t);
+                bool major = i % minorsPer == 0, red = t >= redFrom01 - 0.001f;
+                GUIUtility.RotateAroundPivot(ang, c);
+                float len = major ? 13f : 7f, w = major ? 3f : 1.5f;
+                UIStyles.Rect(new Rect(c.x - w * 0.5f, c.y - R + 7f, w, len), red ? A(UIStyles.Red, 0.95f) : A(UIStyles.Text, major ? 0.9f : 0.45f));
+                GUI.matrix = m;
+                if (major && labels != null && i / minorsPer < labels.Length)
+                {
+                    float a = ang * Mathf.Deg2Rad;
+                    Vector2 p = c + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * (R - 32f);
+                    UIStyles.T(new Rect(p.x - 22, p.y - 9, 44, 18), labels[i / minorsPer], UIStyles.XS, Wt.Bold, red ? UIStyles.Red : UIStyles.Muted, TextAnchor.MiddleCenter, false);
+                }
+            }
+            UIStyles.T(new Rect(c.x - 50, c.y + R * 0.3f, 100, 16), unit, UIStyles.XS, Wt.Bold, UIStyles.Faint, TextAnchor.MiddleCenter, false);
+            if (readout != null) UIStyles.T(new Rect(c.x - 50, c.y + R * 0.44f, 100, 28), readout, UIStyles.L, Wt.Bold, UIStyles.Text, TextAnchor.MiddleCenter, false);
+            GUIUtility.RotateAroundPivot(Mathf.Lerp(-GaugeSweep, GaugeSweep, Mathf.Clamp01(value01)), c);
+            UIStyles.Rect(new Rect(c.x - 2f, c.y - R + 12f, 4f, R - 4f), UIStyles.Accent);
+            GUI.matrix = m;
+            UIStyles.Tex(new Rect(c.x - 9, c.y - 9, 18, 18), gaugeDisc, new Color(0.12f, 0.12f, 0.13f, 1f));
         }
 
         void DrawNotes()

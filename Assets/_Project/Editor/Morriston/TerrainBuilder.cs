@@ -308,11 +308,13 @@ namespace ZS.EditorTools
             // photo texture (CC0, Poly Haven) when available, else procedural noise; tint keeps the cartoon palette
             var specs = new (string name, Color a, Color b, float grain, float tile, int pattern, string photo, float sat)[]
             {
-                ("Grass", new Color(0.36f, 0.42f, 0.24f), new Color(0.46f, 0.5f, 0.3f), 0.5f, 6f, 0, "leafy_grass", 0.55f),
-                ("Dirt", new Color(0.36f, 0.3f, 0.22f), new Color(0.47f, 0.4f, 0.3f), 0.6f, 5f, 0, "brown_mud_leaves_01", 0.6f),
-                ("Pavement", new Color(0.5f, 0.5f, 0.48f), new Color(0.58f, 0.58f, 0.55f), 0.25f, 1.8f, 1, "concrete_pavement_02", 0.3f),
+                // grass, dirt and pavement come from FreeStylized sets with normal maps since ART005 (smaller tiles:
+                // the painted textures carry more detail per metre); rubble keeps its photo
+                ("Grass", new Color(0.36f, 0.42f, 0.24f), new Color(0.46f, 0.5f, 0.3f), 0.5f, 4f, 0, "leafy_grass", 0.55f),
+                ("Dirt", new Color(0.36f, 0.3f, 0.22f), new Color(0.47f, 0.4f, 0.3f), 0.6f, 4f, 0, "brown_mud_leaves_01", 0.6f),
+                ("Pavement", new Color(0.5f, 0.5f, 0.48f), new Color(0.58f, 0.58f, 0.55f), 0.25f, 2.8f, 1, "concrete_pavement_02", 0.3f),
                 ("Rubble", new Color(0.32f, 0.31f, 0.3f), new Color(0.45f, 0.43f, 0.4f), 0.9f, 3f, 2, "rubble", 0.45f),
-                ("Lawn", new Color(0.4f, 0.48f, 0.27f), new Color(0.48f, 0.55f, 0.32f), 0.35f, 5f, 0, "leafy_grass", 0.7f),
+                ("Lawn", new Color(0.4f, 0.48f, 0.27f), new Color(0.48f, 0.55f, 0.32f), 0.35f, 4f, 0, "leafy_grass", 0.7f),
             };
             var layers = new TerrainLayer[specs.Length];
             for (int i = 0; i < specs.Length; i++)
@@ -334,6 +336,23 @@ namespace ZS.EditorTools
                     smoothness = 0f,
                     metallic = 0f
                 };
+                // the set's OpenGL normal map, so the ground has relief under the sun (ART005)
+                if (DetailTextures.Stylized.TryGetValue(s.photo, out var set))
+                {
+                    string nSrc = DetailTextures.StylizedPath(set, "normal_gl"), nPath = $"{dir}/{s.name}_normal.png";
+                    if (File.Exists(nSrc))
+                    {
+                        File.Copy(nSrc, nPath, true);
+                        AssetDatabase.ImportAsset(nPath);
+                        var ni = (TextureImporter)AssetImporter.GetAtPath(nPath);
+                        ni.textureType = TextureImporterType.NormalMap;
+                        ni.wrapMode = TextureWrapMode.Repeat;
+                        ni.maxTextureSize = 1024;
+                        ni.SaveAndReimport();
+                        layer.normalMapTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(nPath);
+                        layer.normalScale = 0.8f;
+                    }
+                }
                 AssetDatabase.CreateAsset(layer, $"{dir}/{s.name}.terrainlayer");
                 layers[i] = layer;
             }

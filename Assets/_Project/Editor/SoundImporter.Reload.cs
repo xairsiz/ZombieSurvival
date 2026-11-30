@@ -76,6 +76,29 @@ namespace ZS.EditorTools
                 Whole("reloads_bmaczero/singlebullet1.wav", "rl_shell");
             }
             if (chamber == null) Whole("reloads_bmaczero/clipload2.wav", "rl_shell_chamber");
+
+            // real recordings (sixth playtest; SourceAssets/Sounds/freesound_real, credits there): a Remington 870
+            // being racked (17 racks, each about 0.45 s), a 12 ga shell pushed into a magazine tube, and a revolver
+            // reloaded (cylinder out at 0.5 s, cartridges, cylinder shut at 2.9 s)
+            string realDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../SourceAssets/Sounds/freesound_real"));
+            void RealCut(string file, string group, params int[] events)
+            {
+                var src = Path.Combine(realDir, file);
+                if (!File.Exists(src) || !ReadWav(src, out var mono, out int rate)) { Debug.LogWarning("[Sounds] missing or unreadable: " + file); return; }
+                if (rate != SR) { mono = Resample(mono, rate, SR); rate = SR; }
+                var ev = SplitEvents(mono, rate);
+                foreach (int n in events)
+                {
+                    if (n < 1 || n > ev.Count) { Debug.LogWarning($"[Sounds] {file}: no event {n} (it has {ev.Count})"); continue; }
+                    Save(group, $"{group}_real_{n}", Excerpt(mono, rate, ev[n - 1].x, ev[n - 1].y));
+                }
+                Debug.Log($"[Sounds] {file}: {ev.Count} events, kept {string.Join(",", events)} as {group}");
+            }
+            RealCut("755495__totallyphilip__remington-870-pump-racking.wav", "rack", 2, 4, 6, 8);
+            RealCut("500293__bratish__shotgun-shell-load.wav", "rl_shell", 1, 2, 3);
+            RealCut("177863__dredile__clean-revolver-reload.wav", "rl_cyl_close", 7);
+            RealCut("177863__dredile__clean-revolver-reload.wav", "rl_eject", 2);
+            RealCut("177863__dredile__clean-revolver-reload.wav", "rl_round", 3, 5);
             AssetDatabase.DeleteAsset(OutDir + "/_decode");
             Debug.Log($"[Sounds] reload parts: {shells} shotgun shells");
         }

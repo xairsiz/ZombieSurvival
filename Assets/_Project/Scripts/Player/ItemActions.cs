@@ -23,6 +23,13 @@ namespace ZS
                         GameManager.Notify("You are not bleeding.", UIStyles.Muted);
                         return;
                     }
+                    // shown being eaten, drunk or wound round the arm; used up when the motion ends (ItemUser)
+                    var user = ItemUser.Local;
+                    if (user && c.useViewModel)
+                    {
+                        if (!user.Busy) user.Begin(c);
+                        return;
+                    }
                     GM.Stats.Consume(c);
                     inv.TakeAt(slot, 1);
                     string clip = c.useSound == UseSound.Drink ? "drink" : c.useSound == UseSound.Bandage ? "bandage" : c.useSound == UseSound.Pills ? "pickup" : "eat";

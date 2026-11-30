@@ -36,3 +36,19 @@ Mixamo has no dedicated "crawl attack"; the game layers "Zombie Biting" on the u
 In the **Characters** tab search "zombie" and "mutant". Take the ones that look right (research found "Warzombie F Pedroso"; possibly "Copzombie L Actisdato", "Zombiegirl W Kurniawan", "Parasite L Starkie", "Mutant"). Download: Format **FBX for Unity**, Pose **T-pose**, into `SourceAssets/Mixamo/Characters`.
 
 Tell Claude when the files are in. The zombies move to Unity's Animator with Humanoid retargeting, so these play on the current zombies and on any new model.
+
+## Downloaded (2026-11-29)
+Downloaded by Claude in the app's browser pane after the owner signed in to Mixamo. Settings: FBX for Unity, 30 fps,
+no keyframe reduction; single animations without skin and In Place where Mixamo offers it; packs and characters with
+the character in T-pose.
+- `Animations/ScaryZombiePack` (12 animations + X Bot) and `Animations/NotSoScaryZombiePack` (24 + X Bot): walks, runs,
+  idles, scream, attacks, punches, headbutt, kicks, biting, neck bite, hit reactions, stumbling, agonizing, deaths,
+  stand-ups, transitions, turn, crawl and running crawl.
+- `Animations/MaleInjuredPack` (20 + X Bot): injured walk, run, idles (hurting, stumbling), turns, backwards.
+- `Animations/Crawl`: Zombie Crawl (in place), Low Crawl (in place, the legless crawler), Running Crawl (in place),
+  Crawl Reach Left Hand ("Male Action Pose", the crawler's grab), Getting Up From Stomach.
+- `Characters` (T-pose, skinned, textures embedded): Zombiegirl W Kurniawan, Copzombie L Actisdato, Warzombie F Pedroso,
+  Parasite L Starkie, Romero (file Ch10_nonPBR, 110 MB, high-poly: decimate on import), Skeletonzombie T Avelange,
+  Prisoner B Styperek.
+Not taken: "Walking With Arm Injury" as a single (the injured pack covers the limp); the clown, pumpkin, girl scout and
+other off-theme characters.

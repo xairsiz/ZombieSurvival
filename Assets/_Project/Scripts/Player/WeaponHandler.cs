@@ -42,6 +42,9 @@ namespace ZS
 
         // state
         WeaponModel model;
+        RiggedViewModel rigged;     // the animated arms and gun, when the weapon has one (ART001, WPN003)
+        /// <summary>The animated first-person rig in the hands, or null (procedural arms). Tests read its counters.</summary>
+        public RiggedViewModel Rigged => rigged;
         Transform weaponPivot;
         float nextFireTime, reloadTimer, reloadDuration, aimT, spreadBloom, equipT, sprintT;
         bool reloading, clearingJam, jammed;
@@ -54,6 +57,7 @@ namespace ZS
         bool swingHitDone;
         int punchSide;
         float kickBack, kickPitch, kickVel, slideKick, pumpT = 1f;
+        float rackAt = -1f;     // when the rig's pump moves after a shot (Time.time), -1: none due
         float cylinderTarget, cylinderAngle; // revolver: the cylinder turns one chamber per shot
         Vector2 sway;
         float wallPush;
@@ -163,6 +167,8 @@ namespace ZS
             EquippedStack = s;
             BuildModel();
             equipT = 0f;
+            // the rig's draw over the time input stays locked (equipT reaches 0.85 after 0.3 s); a little longer reads better
+            if (rigged) rigged.Draw(0.42f);
             if (s != null) AudioFX.Play2D("equip", 0.5f);
         }
 
@@ -193,6 +199,7 @@ namespace ZS
             jammed = false;
             swingTimer = -1f;
             aimT = 0f;
+            rackAt = -1f;
         }
 
         public void RefreshModel() => BuildModel();
@@ -209,8 +216,10 @@ namespace ZS
         void BuildModel()
         {
             if (model) Destroy(model.gameObject);
-            // the weapon prefab in Assets/_Project/Prefabs/Weapons (editable in the editor), or the placeholder
-            model = WeaponModelFactory.Create(Current, EquippedStack);
+            // the animated arms-and-gun rig when the weapon has one, else the weapon prefab in Prefabs/Weapons
+            // (editable in the editor) or the placeholder, held by the procedural arms
+            model = WeaponModelFactory.CreateView(Current, EquippedStack);
+            rigged = model.GetComponent<RiggedViewModel>();
             model.transform.SetParent(weaponPivot, false);
             ModelBuilder.SetShadows(model.gameObject, false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.receiveShadows = true;
@@ -461,11 +470,14 @@ namespace ZS
             slideKick = 1f;
             cylinderTarget += 60f;
             if (w.weaponClass == WeaponClass.Shotgun) pumpT = 0f;
+            if (rigged) rigged.Fire(w.fireInterval, w.automatic);
+            rackAt = rigged && rigged.slideStart > 0f && w.weaponClass == WeaponClass.Shotgun ? Time.time + rigged.SlideDelay : -1f;
 
             bool suppressed = EquippedStack.GetMod(ModSlot.Muzzle) is ModDefinition md && md.noiseMultiplier < 0.7f;
             GunSound.Fire(w, suppressed, transform.position + Vector3.up * 1.6f);
             NoiseSystem.Emit(transform.position, w.noiseRadius * ModMult(m => m.noiseMultiplier));
-            if (model) Effects.I?.MuzzleFlash(model.muzzle, w.weaponClass == WeaponClass.Shotgun || w.model == WeaponModelKind.Deagle ? 1.5f : w.model == WeaponModelKind.Revolver ? 1.3f : 1f, suppressed);
+            // aimed, the flash sits right on the front sight: smaller, so the target stays in view (sixth playtest)
+            if (model) Effects.I?.MuzzleFlash(model.muzzle, (w.weaponClass == WeaponClass.Shotgun || w.model == WeaponModelKind.Deagle ? 1.5f : w.model == WeaponModelKind.Revolver ? 1.3f : 1f) * Mathf.Lerp(1f, 0.65f, aimT), suppressed);
 
             float wear = w.durabilityPerUse * mastery.DurabilityLossMultiplier(w) * (PlayerSkills.Local ? PlayerSkills.Local.WearMultiplier : 1f);
             bool wasOk = !s.IsBroken;
@@ -548,11 +560,28 @@ namespace ZS
                 shellTime = w.reloadTime / Mathf.Max(1, s.MagSize) * speed;
                 shellTimer = -(plan.lead * speed + fumble);   // turning the gun and reaching for the first shell
                 reloadDuration = reloadFull = float.MaxValue;
+                // a loading cycle per shell, at the game's pace (UpdateShells starts each next one); a rig without the cut
+                // clips stretches its one loading clip over the whole expected loading
+                if (rigged && rigged.HasShellReload) rigged.ShellsStart(plan.lead * speed + fumble + shellTime);
+                else if (rigged) rigged.Reload(false, plan.lead * speed + fumble + shellsWanted * shellTime + (reloadEmpty ? 0.5f : 0f));
                 return;
             }
             // the events are timed for a reload from empty; with rounds still in it skips the slide and ends sooner
             reloadFull = w.reloadTime * speed + fumble;
             reloadDuration = reloadFull * (reloadEmpty ? 1f : plan.tacticalFactor);
+            // the clip plays over the reload's real length (mastery, a fumble, tactical or from empty); a revolver's crane
+            // swings out procedurally instead (its rig's clips are the pistol's: a magazine out of the grip)
+            if (rigged && !RigSwingsCylinder) rigged.Reload(reloadEmpty, reloadDuration);
+        }
+
+        /// <summary>The revolver's rig: its reload is the crane swung out by code, not the pistol rig's magazine clip.</summary>
+        bool RigSwingsCylinder => rigged && rigged.crane && plan != null && plan.style == ReloadStyle.Revolver;
+
+        /// <summary>Turns the held weapon by d about a point in its own space (the hand), not about the pivot's origin.</summary>
+        static void TurnAbout(ref Vector3 pos, ref Quaternion rot, Quaternion d, Vector3 about)
+        {
+            pos += rot * (about - d * about);
+            rot *= d;
         }
 
         void PlayReloadEvents()
@@ -583,7 +612,8 @@ namespace ZS
             bool chamber = reloadEmpty && shellsDone == 1;
             ReloadSound(chamber ? "rl_shell_chamber" : "rl_shell", 0.75f);
             shellTimer -= shellTime + (chamber ? 0.5f : 0f);   // closing the action on the chambered shell takes longer
-            if (shellsDone >= shellsWanted || s.ammo >= s.MagSize) reloading = false;
+            if (shellsDone >= shellsWanted || s.ammo >= s.MagSize || inv.Count(w.ammo) <= 0) reloading = false;
+            else if (rigged && rigged.HasShellReload) rigged.ShellNext(shellTime + (chamber ? 0.5f : 0f));   // the hands go for the next one
         }
 
         /// <summary>Stops a shell-by-shell reload with what is loaded so far (pulling the trigger does this).</summary>
@@ -632,6 +662,9 @@ namespace ZS
             swingTimer = 0f;
             swingHitDone = false;
             punchSide = 1 - punchSide;
+            // the gloved fists throw a real jab (left) or cross (right), timed to land with the hit
+            if (rigged && w.weaponClass == WeaponClass.Unarmed)
+                rigged.Punch(punchSide == 1, swingDuration, Mathf.Clamp01(w.hitTime / Mathf.Max(0.01f, w.swingTime)));
             AudioFX.Play2D("swing", 0.5f, w.weaponClass == WeaponClass.Unarmed ? 1.3f : 0.9f);
         }
 
@@ -978,7 +1011,13 @@ namespace ZS
             float pumpBefore = pumpT;
             pumpT = Mathf.MoveTowards(pumpT, 1f, dt * 2.2f);
             // the pump goes back and forward after every shot: you hear it (fourth playtest: no pump sound)
-            if (pumpBefore < 0.25f && pumpT >= 0.25f && w.weaponClass == WeaponClass.Shotgun) AudioFX.Play2D("rack", 0.8f, 1f, 0.04f);
+            // a rig's pump moves at its own moment in the shot clip (measured on import), the procedural pump at a quarter
+            if (w.weaponClass == WeaponClass.Shotgun)
+            {
+                bool rigPump = rigged && rigged.slideStart > 0f;
+                bool rackNow = rigPump ? rackAt > 0f && Time.time >= rackAt : pumpBefore < 0.25f && pumpT >= 0.25f;
+                if (rackNow) { AudioFX.Play2D("rack", 0.8f, 1f, 0.04f); rackAt = -1f; }
+            }
             cylinderAngle = Mathf.MoveTowards(cylinderAngle, cylinderTarget, dt * 900f);
             if (cylinderAngle >= 360f && cylinderTarget >= 360f) { cylinderAngle -= 360f; cylinderTarget -= 360f; }
             if (!model) return;
@@ -992,19 +1031,31 @@ namespace ZS
             Quaternion rot = hipRot;
             if (w.IsFirearm && model.sight)
             {
+                // the sight on the view axis; adsEuler lines the bore up with the view (zero for the old models)
+                Quaternion adsRot = Quaternion.Euler(model.adsEuler);
                 Vector3 sightLocal = model.transform.InverseTransformPoint(model.sight.position);
-                Vector3 adsPos = new Vector3(0f, 0f, model.adsDistance) - sightLocal;
+                Vector3 adsPos = new Vector3(0f, 0f, model.adsDistance) - adsRot * sightLocal;
                 pos = Vector3.Lerp(hipPos, adsPos, aim);
-                rot = Quaternion.Slerp(hipRot, Quaternion.identity, aim);
+                rot = Quaternion.Slerp(hipRot, adsRot, aim);
             }
 
-            // sprint pose
-            if (w.IsFirearm) { pos += new Vector3(-0.03f, -0.04f, -0.05f) * sprintT; rot *= Quaternion.Euler(14f * sprintT, -30f * sprintT, 12f * sprintT); }
+            // the animated rig: idle, walk and run clips by speed (held still while aiming), and the end of a reload
+            if (rigged)
+            {
+                float move = aim > 0.5f ? 0f : sprintT > 0.5f && rigged.hasRun ? 2f : pc.MoveAmount > 0.08f ? 1f : 0f;
+                rigged.SetMove(move, dt);
+                rigged.aimWeight = w.IsFirearm && !reloading ? aim : 0f;     // the sights locked on the view axis
+                if (!reloading) rigged.EndReload();
+            }
+
+            // sprint pose (a rig with a run clip already lowers the gun itself)
+            float sprintPose = rigged ? (rigged.hasRun ? 0f : 0.6f) : 1f;
+            if (w.IsFirearm) { pos += new Vector3(-0.03f, -0.04f, -0.05f) * sprintT * sprintPose; rot *= Quaternion.Euler(14f * sprintT * sprintPose, -30f * sprintT * sprintPose, 12f * sprintT * sprintPose); }
             else { pos += new Vector3(0f, -0.03f, -0.02f) * sprintT; rot *= Quaternion.Euler(-12f * sprintT, 0f, 8f * sprintT); }
 
-            // walk bob
+            // walk bob (the rig's walk clip carries most of it)
             float t = Time.time;
-            float bobAmt = pc.MoveAmount * (1f - aim * 0.85f) * (pc.IsGrounded ? 1f : 0.3f);
+            float bobAmt = pc.MoveAmount * (1f - aim * 0.85f) * (pc.IsGrounded ? 1f : 0.3f) * (rigged && rigged.hasWalk ? 0.3f : 1f);
             pos += new Vector3(Mathf.Sin(t * 9f) * 0.012f, Mathf.Abs(Mathf.Cos(t * 9f)) * 0.012f, 0f) * bobAmt * 1.4f;
 
             // mouse sway (lower with mastery)
@@ -1022,9 +1073,13 @@ namespace ZS
                 rot *= Quaternion.Euler(Mathf.PerlinNoise(t * 7f, 0f) * shake * 10f - shake * 5f, Mathf.PerlinNoise(0f, t * 7f) * shake * 10f - shake * 5f, 0f);
             }
 
-            // recoil kick
-            pos += new Vector3(0f, 0.15f * kickBack, -kickBack);
-            rot *= Quaternion.Euler(-kickPitch, 0f, 0f);
+            // recoil kick; aimed, a third of it: the gun jumping up over the sights hid the target on every gun
+            // (sixth playtest: "zooming in, the recoil shows so much you can't see ahead"). The view still climbs.
+            // A rig's muzzle flips about the hand: turned about the eye, the whole gun rose across the view.
+            float kickShow = Mathf.Lerp(1f, 0.35f, aim);
+            Vector3 hand = rigged ? rigged.handPivot : Vector3.zero;
+            pos += new Vector3(0f, 0.15f * kickBack, -kickBack) * kickShow;
+            TurnAbout(ref pos, ref rot, Quaternion.Euler(-kickPitch * kickShow, 0f, 0f), hand);
 
             // reload: each gun goes through its own steps (ReloadPlans)
             Vector3 magOff = Vector3.zero;
@@ -1042,9 +1097,21 @@ namespace ZS
                 slideBack = tilt;
                 if (model.pump) model.pump.localPosition = model.pumpRest + new Vector3(0, 0, -0.07f * tilt);
             }
-            else if (reloading && plan != null && plan.style != ReloadStyle.Shells)
+            else if (reloading && plan != null && plan.style != ReloadStyle.Shells && !rigged)    // a rig's reload clip does all of it
                 ReloadPose(ref pos, ref rot, out magOff, out magTurn, out slideBack, out swing);
-            if (shellPose > 0f && plan != null && plan.style == ReloadStyle.Shells)
+            else if (reloading && RigSwingsCylinder)
+            {
+                // the revolver rig: the same steps (swing out, muzzle up to dump the empties, load, flick shut), the gun
+                // turned about the hand, the crane carrying the cylinder out to the left (sixth playtest: "it reloads
+                // like the pistol, a magazine out of the grip, not swinging the cylinder out")
+                Vector3 dp = Vector3.zero;
+                Quaternion dr = Quaternion.identity;
+                ReloadPose(ref dp, ref dr, out magOff, out magTurn, out slideBack, out swing);
+                pos += dp;
+                TurnAbout(ref pos, ref rot, dr, hand);
+            }
+            if (rigged && rigged.crane) rigged.PoseCylinder(swing, cylinderAngle);
+            if (shellPose > 0f && plan != null && plan.style == ReloadStyle.Shells && !rigged)
             {
                 // the gun rolls to show its loading port; each shell pushed home nudges it
                 float k = Ease(shellPose);
@@ -1109,7 +1176,11 @@ namespace ZS
             weaponPivot.localPosition = pos;
             weaponPivot.localRotation = rot;
 
-            // arms
+            // arms: the rig has its own; the procedural ones hide
+            bool procArms = !rigged;
+            foreach (var a in new[] { armR, armL, handR, handL })
+                if (a && a.gameObject.activeSelf != procArms) a.gameObject.SetActive(procArms);
+            if (!procArms) return;
             Vector3 shoulderR = new Vector3(0.24f, -0.42f, -0.02f), shoulderL = new Vector3(-0.24f, -0.42f, -0.02f);
             if (w.weaponClass == WeaponClass.Unarmed)
             {

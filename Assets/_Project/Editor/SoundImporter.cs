@@ -26,29 +26,42 @@ namespace ZS.EditorTools
 
             // ---------------- gunshots: slice single shots
             PrototypeBuilder.EnsureFolder(OutDir + "/Guns");
+            // Sixth playtest: "the gun sounds are still the same; I've said it fifty times: real sounds". Each gun now
+            // plays a real recording of its own kind of gun, cut with its natural tail and only normalised: the old
+            // chain (tanh saturation, a synthesized sine thump, reverb tails built from the shot) made every gun sound
+            // alike. The revolver was a snub .38 (S&W 642) and the "Desert Eagle" another handgun; now a .357 Magnum
+            // and a .44 Magnum (no recording of a .50 AE with a usable licence; the .44 is the nearest).
             var firstShot = new Dictionary<string, float[]>();
-            void Gun(string file, string group, int maxShots)
+            string realDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../SourceAssets/Sounds/freesound_real"));
+            var written = new HashSet<string>();
+            void GunFrom(string src, string name, string group, int maxShots, float seconds)
             {
-                var src = Path.Combine(SrcDir, "guns", file);
-                if (!File.Exists(src)) return;
-                if (!ReadWav(src, out var mono, out int rate)) { Debug.LogWarning("Can't read " + file); return; }
-                var shots = SliceShots(mono, rate, maxShots, group == "shot_shotgun" ? 1.8f : 1.4f);
+                if (!File.Exists(src)) { Debug.LogWarning("[Sound] missing gun recording " + src); return; }
+                if (!ReadWav(src, out var mono, out int rate)) { Debug.LogWarning("Can't read " + src); return; }
+                if (rate != SR) mono = Resample(mono, rate, SR);                // 48 and 96 kHz recordings played 2.2x low
+                var shots = SliceShots(mono, SR, maxShots, seconds);
                 for (int i = 0; i < shots.Count; i++)
                 {
-                    string path = $"{OutDir}/Guns/{Path.GetFileNameWithoutExtension(file)}_{i + 1}.wav";
-                    WriteWav(path, KickProcess(shots[i]), 44100);   // the raw slice feeds the body and tail layers
+                    string path = $"{OutDir}/Guns/{name}_{i + 1}.wav";
+                    WriteWav(path, CleanShot(shots[i]), SR);
+                    written.Add(path);
                     Add(group, path);
                     if (!firstShot.ContainsKey(group)) firstShot[group] = shots[i];
                 }
             }
-            Gun("ak47.wav", "shot_rifle", 3);
-            Gun("pistol.wav", "shot_pistol", 2);
-            Gun("pistol_b.wav", "shot_pistol", 2);
-            Gun("revolver.wav", "shot_revolver", 3); // S&W 642 .38 Special
-            Gun("deagle.wav", "shot_deagle", 3);
-            Gun("smg.wav", "shot_smg", 3);
-            Gun("shotgun.wav", "shot_shotgun", 2);
+            void Gun(string file, string group, int maxShots) =>
+                GunFrom(Path.Combine(SrcDir, "guns", file), Path.GetFileNameWithoutExtension(file), group, maxShots, group == "shot_shotgun" ? 1.8f : group == "shot_smg" ? 1.0f : 1.4f);
+            Gun("ak47.wav", "shot_rifle", 3);                                                  // AK-47 (Free Firearm Sound Library)
+            GunFrom(Path.Combine(realDir, "427592__michorvath__9mm-pistol-shot.wav"), "pistol9mm_mh", "shot_pistol", 1, 1.3f);
+            Gun("pistol.wav", "shot_pistol", 2);   // (gezortenplotz's Glock 17 was tried: clipped and dry, 0.07 s of ring)
+            GunFrom(Path.Combine(realDir, "49512__jon285__357mag.wav"), "revolver357", "shot_revolver", 3, 1.8f);
+            GunFrom(Path.Combine(realDir, "139979__dcsimon__44-magnum.wav"), "magnum44", "shot_deagle", 3, 1.8f);
+            Gun("smg.wav", "shot_smg", 3);                                                     // 9mm SMG (library)
+            Gun("shotgun.wav", "shot_shotgun", 2);                                             // 12 ga pumps (library)
             Gun("shotgun_b.wav", "shot_shotgun", 2);
+            // shots this import no longer makes (the old pistol, revolver and "deagle" files) leave the project
+            foreach (var old in new[] { "pistol_b_1", "pistol_b_2", "pistol9mm_glock17_1", "pistol9mm_glock17_2", "revolver_1", "revolver_2", "revolver_3", "deagle_1", "deagle_2", "deagle_3" })
+                if (File.Exists($"{OutDir}/Guns/{old}.wav")) AssetDatabase.DeleteAsset($"{OutDir}/Guns/{old}.wav");
             // layers GunSound plays with each shot: thump, outdoor and indoor tails (SoundImporter.GunLayers.cs)
             MakeGunLayers(firstShot, (group, data) =>
             {
@@ -117,7 +130,7 @@ namespace ZS.EditorTools
             Copy("reloads", "pistol_reload.wav", "reload_pistol");
             Copy("reloads", "rifle_reload.wav", "reload_rifle");
             Copy("reloads", "shotgun_shell.mp3", "reload_shotgun");
-            Copy("reloads", "shotgun_rack.mp3", "rack");
+            // (the pump's rack is a real Remington 870 now: SoundImporter.Reload.cs)
             // each gun's reload, step by step (SoundImporter.Reload.cs)
             MakeReloadParts(Add);
 
@@ -151,11 +164,15 @@ namespace ZS.EditorTools
                     if (!File.Exists(dst)) File.Copy(from, dst);
                     Add(group, dst);
                 }
-                Car("Car_Engine_Loop.ogg", "car_engine");
-                Car("Car_Engine_Start_Up.ogg", "car_start");
-                Car("Car_Engine_Turning_Off.ogg", "car_off");
-                Car("Car_Door_Open.ogg", "car_door");
-                Car("Car_Door_Close.ogg", "car_door");
+                // engine, start, stop and doors are real recordings now (sixth playtest; SoundImporter.Car.cs); only
+                // the horn stays from the PSX pack
+                int real = 0;
+                MakeRealCarSounds(realDir, (group, data) =>
+                {
+                    string path = $"{OutDir}/Car/real_{group}_{++real}.wav";
+                    WriteWav(path, data, SR);
+                    Add(group, path);
+                });
                 Car("Car_Horn.ogg", "car_horn");
             }
             const string K = "kenney/x/Audio";
@@ -319,9 +336,18 @@ namespace ZS.EditorTools
             return true;
         }
 
+        /// <summary>
+        /// Writes a 16-bit mono WAV, only if its bytes changed. Every map build used to rewrite all the generated
+        /// sounds; on the next editor start Unity's import worker re-read those "changed" files while this code
+        /// rewrote them, and the build stopped on "Win32 IO returned 1224" (a file mapped by another process) in two
+        /// of three runs on 2026-11-29. Unchanged files are now left alone, and a write that still meets a mapped
+        /// file waits and tries again.
+        /// </summary>
         public static void WriteWav(string path, float[] data, int rate)
         {
-            using (var w = new BinaryWriter(File.Create(path)))
+            byte[] bytes;
+            using (var ms = new MemoryStream(44 + data.Length * 2))
+            using (var w = new BinaryWriter(ms))
             {
                 int len = data.Length * 2;
                 w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + len);
@@ -329,6 +355,18 @@ namespace ZS.EditorTools
                 w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
                 w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(len);
                 foreach (var s in data) w.Write((short)Mathf.Clamp(Mathf.RoundToInt(s * 32767f), -32768, 32767));
+                w.Flush();
+                bytes = ms.ToArray();
+            }
+            if (File.Exists(path) && new FileInfo(path).Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return;
+            for (int attempt = 1; ; attempt++)
+            {
+                try { File.WriteAllBytes(path, bytes); return; }
+                catch (IOException e) when (attempt < 6)
+                {
+                    Debug.LogWarning($"[Sound] {path} is busy ({e.Message}); try {attempt} of 5 again in 0.5 s");
+                    System.Threading.Thread.Sleep(500);
+                }
             }
         }
 
