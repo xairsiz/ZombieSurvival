@@ -281,10 +281,12 @@ namespace ZS
             bool blunt = frameMelee && !(frameWeapon && frameWeapon.id == "machete");
             bool sharp = frameMelee && !blunt;
             bool lost = false;
-            if (profile && profile.weightedSkin && !blunt && ZombieGore.Level != GoreLevel.Off)
+            // the same rules at every gore level (RC29): with gore off (or a body that can't be cut) the limb stays on
+            // but is ruined, a broken-leg crawler, a useless arm
+            if (profile && !blunt)
                 for (int z = 0; z < 4 && !lost; z++)
                 {
-                    if (frameZone[z] <= 0f || zonePart[z] < 0) continue;
+                    if (frameZone[z] <= 0f || zonePart[z] < 0 || zoneLost[z]) continue;
                     bool cut = zoneDamage[z] >= zombie.LimbHealth
                                || (sharp && frameZone[z] >= 60f)
                                || (shotgun && dist < 8f && frameZone[z] >= 70f)
@@ -294,13 +296,13 @@ namespace ZS
                     if (Torn.Contains(p.bone)) continue;
                     bool leg = z >= 2;
                     if (leg && !zombie.CanLoseLeg) continue;
-                    if (ZombieRagdoll.TearLimbAlive(zombie, profile, p, dir))
-                    {
-                        lost = true;
-                        LimbsLost++;
-                        if (leg) zombie.LoseLeg(dir);
-                        else zombie.LoseArm();
-                    }
+                    bool visual = profile.weightedSkin && ZombieGore.Level != GoreLevel.Off;
+                    if (visual && !ZombieRagdoll.TearLimbAlive(zombie, profile, p, dir)) continue;
+                    lost = true;
+                    zoneLost[z] = true;
+                    LimbsLost++;
+                    if (leg) zombie.LoseLeg(dir);
+                    else zombie.LoseArm();
                 }
             for (int z = 0; z < 4; z++) { frameZone[z] = 0f; frameLower[z] = 0f; }
             if (down && !lost) zombie.Knockdown(dir, Mathf.Clamp(frameDamage / 60f, 0.6f, 2f));
@@ -309,6 +311,7 @@ namespace ZS
         // ------------------------------------------------------------------ limb zones (rework 2)
         readonly float[] zoneDamage = new float[4], frameZone = new float[4], frameLower = new float[4];
         readonly int[] zonePart = { -1, -1, -1, -1 };
+        readonly bool[] zoneLost = new bool[4];
         /// <summary>Limbs taken off this zombie while it lived.</summary>
         public int LimbsLost { get; private set; }
         /// <summary>Damage so far to a limb: 0 left arm, 1 right arm, 2 left leg, 3 right leg.</summary>

@@ -505,6 +505,69 @@ namespace ZS.Tests
             za.Despawn(); zb.Despawn();
         }
 
+        // ------------------------------------------------------------------ zombies at a car (ZOM4)
+        [UnityTest, Timeout(600000)]       // the first test of a run also loads the 3x3 km scene (2-3 minutes)
+        public IEnumerator Rework2_CarSiege_ThumpVehicle_NoClipping()
+        {
+            var p = Lane(16f, out var dir);
+            var side = Vector3.Cross(Vector3.up, dir).normalized;
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            Assert.Greater(cars.Count, 0, "drivable cars on the map");
+            var car = cars.Find(v => v.displayName != "Van" && v.displayName != "Police Car" && v.displayName != "Kessler 240 Diesel" && v.mass < 1800f) ?? cars[0];
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            car.transform.SetPositionAndRotation(p + dir * 2f + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + dir * 2f + side * 2.6f, 0f);
+            yield return null;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "the player should be in the car");
+            yield return new WaitForSeconds(1.5f);              // the car settles and its obstacle carves
+            var ring = new List<Zombie>();
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 at = Ground(car.transform.position + Quaternion.Euler(0f, i * 60f, 0f) * dir * 10f);
+                var z = Zombie.Spawn(i == 5 ? ZombieVariant.Brute : ZombieVariant.Walker, at, Quaternion.LookRotation(car.transform.position - at), null);
+                z.SetSenses(SightSense.Eagle, HearingSense.Normal, 30f);
+                z.maxHealth = z.health = 2000f;
+                AlwaysAnimate(z);
+                ring.Add(z);
+            }
+            float worst = 0f, t0 = Time.time;
+            var carCols = car.GetComponentsInChildren<Collider>();
+            while (Time.time - t0 < 16f)
+            {
+                foreach (var z in ring)
+                {
+                    var body = z.GetComponent<CapsuleCollider>();
+                    if (!body) continue;
+                    foreach (var c in carCols)
+                    {
+                        if (!c || !c.enabled || c.isTrigger) continue;
+                        if (Physics.ComputePenetration(body, body.transform.position, body.transform.rotation, c, c.transform.position, c.transform.rotation, out _, out float depth))
+                            worst = Mathf.Max(worst, depth);
+                    }
+                }
+                yield return null;
+            }
+            int sieging = ring.FindAll(z => z.CurrentState == Zombie.State.ThumpVehicle).Count;
+            int striking = ring.FindAll(z => z.CarBlows > 0).Count;
+            CaptureFrom(car.transform.position + side * 7f + dir * 3f + Vector3.up * 3.5f, car.transform.position, "rw2_car_siege", 55f);
+            CaptureFrom(car.transform.position + Vector3.up * 10f - dir * 3f, car.transform.position, "rw2_car_siege_top", 60f);
+            Debug.Log($"[Test] car siege: {sieging} of {ring.Count} at the car, {striking} striking (brute blows {ring[5].CarBlows}); deepest overlap with the car {worst * 100f:0.0} cm; car condition {car.condition:0.00}");
+            foreach (var z in ring) Debug.Log($"[Test] car siege: {z.DebugLine}");
+            Assert.GreaterOrEqual(sieging, 4, "the zombies should take places round the car");
+            Assert.GreaterOrEqual(striking, 3, "and beat on it");
+            Assert.Less(worst, 0.1f, "no zombie should stand inside the car's body");
+            // out of the car: the siege ends and they come for you
+            car.Exit();
+            yield return new WaitForSeconds(1.5f);
+            int after = ring.FindAll(z => z.CurrentState == Zombie.State.ThumpVehicle).Count;
+            Debug.Log($"[Test] car siege: after getting out, {after} still at the car, grabs {PlayerGrab.Grabs}");
+            Assert.AreEqual(0, after, "once you are out of the car they come after you");
+            foreach (var z in ring) if (z) z.Despawn();
+        }
+
         // ------------------------------------------------------------------ helpers
         static float Flat(Vector3 a, Vector3 b) { a.y = b.y = 0f; return Vector3.Distance(a, b); }
 

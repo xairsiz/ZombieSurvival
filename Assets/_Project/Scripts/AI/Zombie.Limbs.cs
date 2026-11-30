@@ -28,7 +28,7 @@ namespace ZS
             if (IsDead) return;
             ArmsLost = Mathf.Min(2, ArmsLost + 1);
             damage *= ArmsLost == 1 ? 0.6f : 1f;
-            if (ArmsLost >= 2) grabs = false;
+            if (ArmsLost >= 2) { grabs = false; attackRange = Mathf.Max(0.9f, attackRange - 0.3f); }    // a bite only, a shorter reach
             // the brute's smash goes with its arm: it shoves now, it can't crush
             if (variant == ZombieVariant.Brute) attackRange = Mathf.Min(attackRange, 1.6f);
             ZombieVoice("zombie_hurt", 1f);

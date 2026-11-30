@@ -38,7 +38,8 @@ namespace ZS
         public Vector2 rushDistance = new Vector2(45f, 80f);
         [Tooltip("Seconds every zombie in a rush keeps knowing where you are")] public float rushKnows = 75f;
         [Tooltip("Chance per minute of a rush in daylight (nights use hordeChancePerMinute)")] [Range(0, 1)] public float dayRushChancePerMinute = 0.06f;
-        [Tooltip("Seconds after the game starts before the first rush can roll")] public float firstRushDelay = 90f;
+        [Tooltip("The old rule: quietly remove far idle zombies whenever more are alive than the cap (after sunrise). Off in rework 2: the dead persist")] public bool dawnCull = false;
+        [Tooltip("Seconds after the game starts before the first rush can roll (rework 2, ZOM2: no random rush before minute 15)")] public float firstRushDelay = 900f;
 
         [Header("Remaster (each part has its own on/off switch, so the old rules can be restored)")]
         [Tooltip("Calm, build-up, peak, relax; noise hordes, runner packs and the crowd round the player")] public DirectorProfile pacing = new DirectorProfile();
@@ -154,6 +155,8 @@ namespace ZS
             if (DayNightCycle.I) { DayNightCycle.I.NightChanged += OnNightChanged; DayNightCycle.I.DayStarted += OnDayStarted; }
             // no rush the moment the game starts: the first roll used to happen on the first frame (6% by day, 30% at
             // night), so a rush could land on the player in the safehouse before they had moved
+            // rework 2 (ZOM2): never before minute 15, also in scenes saved with the old 90 s
+            firstRushDelay = Mathf.Max(firstRushDelay, 900f);
             nextHordeRoll = Time.time + firstRushDelay;
             SetPhase(Phase.Calm, "game start", Random.Range(calmTime.x, calmTime.y));
             nextNoiseHorde = Time.time + 60f;
@@ -410,7 +413,8 @@ namespace ZS
             var plan = Progression.Plan(HordeNightNumber);
             int wave = WavesSpawned + 1;
             int size = plan.waveSize + Random.Range(-2, 3) + (wave - 1) * 2;
-            var group = SpawnGroup(player, size, plan.Pick);
+            // the Hound is off in Early Access (RC28): its share of a wave walks instead
+            var group = SpawnGroup(player, size, () => { var v = plan.Pick(); return v == ZombieVariant.Hound && !SpecialsBudget.HoundEnabled ? ZombieVariant.Walker : v; });
             if (group == null) return false;
             WavesSpawned = wave;
             Announce(wave == plan.waves ? $"LAST WAVE  ·  {wave} OF {plan.waves}" : $"WAVE {wave} OF {plan.waves}");
@@ -440,8 +444,9 @@ namespace ZS
             var gm = GameManager.I;
             if (!gm || !gm.Player || (gm.Stats && gm.Stats.IsDead)) return;
 
-            // too many after sunrise: quietly remove far-away idle zombies, one at a time
-            if (Time.time > nextCull)
+            // rework 2 (ZOM2): no dawn despawn. The population persists; only a rush pays for itself by retiring far,
+            // unseen idle wanderers (StartRush). Kept as a switch for the old behaviour
+            if (dawnCull && Time.time > nextCull)
             {
                 nextCull = Time.time + 1f;
                 if (Zombie.All.Count > CurrentCap + 4) CullOne(gm.Player.transform.position);

@@ -17,7 +17,7 @@ namespace ZS
     {
         public static readonly List<Zombie> All = new List<Zombie>();
 
-        public enum State { Idle, Wander, Investigate, Chase, Attack, Stagger, Dead, Grab, Thump, Vault }
+        public enum State { Idle, Wander, Investigate, Chase, Attack, Stagger, Dead, Grab, Thump, Vault, ThumpVehicle }
 
         // ------------------------------------------------------------------ hooks for other systems (rework 2)
         /// <summary>Where a zombie that wants the player should go instead (true + a point), e.g. an anchor outside the car the player sits in.</summary>
@@ -62,7 +62,7 @@ namespace ZS
         public bool IsDead => CurrentState == State.Dead;
         public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab;
         /// <summary>After you in any way: chasing, holding, thumping its way to you, climbing over, or searching from memory.</summary>
-        public bool IsHunting => IsChasing || CurrentState == State.Thump || CurrentState == State.Vault || Searching;
+        public bool IsHunting => IsChasing || CurrentState == State.Thump || CurrentState == State.Vault || CurrentState == State.ThumpVehicle || Searching;
         public float AttackAnim { get; private set; } = -1f;
         public float StaggerAnim { get; private set; }
         public CharacterRig Rig => rig;
@@ -339,6 +339,7 @@ namespace ZS
             All.Remove(this);
             PlayerGrab.Remove(this);
             if (thumpTarget) thumpTarget.Leave(this);
+            if (siegeCar) Siege.Release(this, siegeCar);
         }
 
         void Start()
@@ -412,7 +413,9 @@ namespace ZS
                     {
                         if (CurrentState == State.Wander && idleAct != IdleAct.None) BeginIdleAct();
                         else if (CurrentState == State.Investigate && (JoinThumpNear() || SearchOn())) { }
-                        else EnterIdle(CurrentState == State.Investigate ? Random.Range(3f, 6f) : Random.Range(3f, 10f));
+                        // night changes how they move, not how many there are (ZOM2): half the standing about after dark
+                        else EnterIdle((CurrentState == State.Investigate ? Random.Range(3f, 6f) : Random.Range(3f, 10f))
+                                       * Mathf.Lerp(1f, 0.5f, DayNightCycle.I ? DayNightCycle.I.NightFactor : 0f));
                     }
                     break;
                 case State.Chase:
@@ -443,6 +446,9 @@ namespace ZS
                     break;
                 case State.Thump:
                     UpdateThump(dt);
+                    break;
+                case State.ThumpVehicle:
+                    UpdateSiege(dt);
                     break;
                 case State.Stagger:
                     stateTimer -= dt;
@@ -708,6 +714,13 @@ namespace ZS
             // in a rush they know where you are, the way a Left 4 Dead mob does (the director's crescendos)
             bool noclip = playerController && playerController.Noclip;
             bool sees = !noclip && (Rushing || (CurrentState != State.Stagger && Perceive(dist, dt)));
+            // the player sits in a car: the siege runs it (Zombie.Vehicle.cs); a chaser near a car goes to besiege it
+            if (CurrentState == State.ThumpVehicle) { if (sees) Spotted(); return; }
+            if (Vehicle.Driven && !noclip && (CurrentState == State.Chase || (CurrentState == State.Investigate && Searching) || (sees && CurrentState != State.Stagger && CurrentState != State.Attack)))
+            {
+                if (sees) Spotted();
+                if (ConsiderSiege(sees)) return;
+            }
             if (sees)
             {
                 lostSight = 0f;
@@ -765,7 +778,7 @@ namespace ZS
             rushUntil = Time.time + seconds;
             if (variant == ZombieVariant.Walker || variant == ZombieVariant.Police || variant == ZombieVariant.Soldier || variant == ZombieVariant.Firefighter)
                 chaseSpeed = Mathf.Max(chaseSpeed, 3.6f);
-            if (CurrentState != State.Attack && CurrentState != State.Stagger && CurrentState != State.Grab && CurrentState != State.Vault) StartChase();
+            if (CurrentState != State.Attack && CurrentState != State.Stagger && CurrentState != State.Grab && CurrentState != State.Vault && CurrentState != State.ThumpVehicle) StartChase();
         }
 
         // ------------------------------------------------------------------ states
@@ -1123,6 +1136,7 @@ namespace ZS
             ClearIdleAct();
             if (CurrentState == State.Thump) EndThump(false);
             if (CurrentState == State.Grab) ReleaseGrab();
+            if (CurrentState == State.ThumpVehicle) EndSiege();
             CurrentState = State.Stagger;
             KnockedDown = false;
             stateTimer = seconds;
@@ -1168,6 +1182,7 @@ namespace ZS
             if (isBoss) BossDown();
             if (CurrentState == State.Grab) ReleaseGrab();
             if (CurrentState == State.Thump) EndThump(false);
+            if (CurrentState == State.ThumpVehicle) EndSiege();
             if (CurrentState == State.Vault && agent && agent.enabled) agent.updatePosition = true;
             PlayerGrab.Remove(this);
             CurrentState = State.Dead;
@@ -1208,6 +1223,7 @@ namespace ZS
             if (IsDead) return;
             if (CurrentState == State.Grab) ReleaseGrab();
             if (CurrentState == State.Thump) EndThump(false);
+            if (CurrentState == State.ThumpVehicle) EndSiege();
             PlayerGrab.Remove(this);
             CurrentState = State.Dead;
             health = 0f;

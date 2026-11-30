@@ -254,7 +254,7 @@ namespace ZS
         }
 
         static bool Mobile(Zombie z) => z.CurrentState != Zombie.State.Attack && z.CurrentState != Zombie.State.Stagger && z.CurrentState != Zombie.State.Grab
-                                        && z.CurrentState != Zombie.State.Thump && z.CurrentState != Zombie.State.Vault && !z.Feeding;
+                                        && z.CurrentState != Zombie.State.Thump && z.CurrentState != Zombie.State.Vault && z.CurrentState != Zombie.State.ThumpVehicle && !z.Feeding;
 
         // ------------------------------------------------------------------ player motion, rally groups (rework 2)
         /// <summary>The player's smoothed velocity (m/s).</summary>

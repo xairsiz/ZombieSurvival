@@ -27,11 +27,13 @@ namespace ZS
         public float giantWeight = 0.012f;
         public float houndWeight = 0.035f;
 
-        [Header("Rework 2: no refill behind your back (roster research ZR9)")]
-        [Tooltip("Killed zombies are not replaced while you are around; the area grows back only while you are this far away")]
+        [Header("Rework 2: a persistent population (RC5, ZOM2)")]
+        [Tooltip("The area counts as unseen while you are further than this")]
         public float regrowDistance = 150f;
-        [Tooltip("Share of the area's population that grows back per game hour while you are away: day, night")]
-        public Vector2 regrowPerHour = new Vector2(0.05f, 0.25f);
+        [Tooltip("A cleared area stays cleared (only walk-ins and hordes) for this many in-game hours after its last kill")]
+        public float clearedLockHours = 48f;
+        [Tooltip("Then it grows back by this share of its population per in-game day, while it has been unseen for 48 hours")]
+        public float regrowPerDay = 0.05f;
 
         readonly List<Zombie> alive = new List<Zombie>();
         float nextSpawn;
@@ -39,7 +41,7 @@ namespace ZS
         bool filledOnce;
         /// <summary>Zombies killed here that have not grown back yet.</summary>
         public float Deficit { get; private set; }
-        float lastGameHours = -1f;
+        float lastGameHours = -1f, lastKillHours = -1000f, lastSeenHours = -1000f;
 
         static float GameHours => DayNightCycle.I ? DayNightCycle.I.Day * 24f + DayNightCycle.I.Hour : Time.time / 60f;
 
@@ -65,26 +67,25 @@ namespace ZS
                 }
             }
 
-            // the dead grow back only while you are far away, slowly by day and faster at night
+            // the dead stay dead (RC5): a cleared area is locked for 2 in-game days after its last kill, then grows back
+            // 5% a day while nobody has been near it for 2 days (Dead Island's cleared-cell lock plus Project Zomboid)
             float gh = GameHours;
-            if (lastGameHours >= 0f && dist > regrowDistance && Deficit > 0f)
-            {
-                float night = DayNightCycle.I ? DayNightCycle.I.NightFactor : 0f;
-                Deficit = Mathf.Max(0f, Deficit - maxAlive * Mathf.Lerp(regrowPerHour.x, regrowPerHour.y, night) * Mathf.Max(0f, gh - lastGameHours));
-            }
+            if (dist <= regrowDistance) lastSeenHours = gh;
+            if (lastGameHours >= 0f && Deficit > 0f && gh - lastKillHours >= clearedLockHours && gh - lastSeenHours >= 48f)
+                Deficit = Mathf.Max(0f, Deficit - maxAlive * regrowPerDay * Mathf.Max(0f, gh - lastGameHours) / 24f);
             lastGameHours = gh;
 
             if (dist > activationRange + radius) { filledOnce = false; return; }
             var director = ZombieDirector.I;
-            int cap = Mathf.RoundToInt(maxAlive * (director ? director.SpawnerMultiplier : 1f)) - Mathf.CeilToInt(Deficit);
+            // the area's own population; night changes how they move, not how many there are (ZOM2)
+            int cap = maxAlive - Mathf.CeilToInt(Deficit);
             if (alive.Count >= cap) return;
             if (director && !director.CanSpawn) return;
             if (!filledOnce)
             {
-                // a few are already here when you arrive; the rest trickle in over time (night = faster)
+                // they are all here when you arrive (no 45% start and trickle); only ones that wandered off are replaced
                 filledOnce = true;
-                int initial = Mathf.CeilToInt(cap * (director ? director.initialFill : 1f));
-                StartCoroutine(Fill(initial - alive.Count));
+                StartCoroutine(Fill(cap - alive.Count));
                 nextSpawn = Time.time + (director ? director.NextInterval() : respawnDelay);
                 return;
             }
@@ -152,6 +153,7 @@ namespace ZS
         ZombieVariant PickVariant()
         {
             var v = PickAnyVariant();
+            if (v == ZombieVariant.Hound && !SpecialsBudget.HoundEnabled) return ZombieVariant.Walker;     // RC28: off in Early Access
             int day = DayNightCycle.I ? DayNightCycle.I.Day : 1;
             if (!Progression.Unlocked(v, day)) return ZombieVariant.Walker;
             return ZombieDirector.I ? ZombieDirector.I.specials.Filter(v) : v;
@@ -178,7 +180,8 @@ namespace ZS
         public void OnZombieDied(Zombie z)
         {
             alive.Remove(z);
-            Deficit = Mathf.Min(maxAlive * 2f, Deficit + 1f);
+            Deficit = Mathf.Min(maxAlive, Deficit + 1f);
+            lastKillHours = GameHours;
             // killing zombies buys you a breather before replacements wander in
             nextSpawn = Mathf.Max(nextSpawn, Time.time + (ZombieDirector.I ? ZombieDirector.I.NextInterval() * 2f : respawnDelay));
         }

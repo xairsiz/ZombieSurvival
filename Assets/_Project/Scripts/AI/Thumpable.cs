@@ -29,6 +29,9 @@ namespace ZS
         public static readonly List<Thumpable> All = new List<Thumpable>();
         public const float ThumpNoise = 25f;
         public const float PlankHealth = 150f;
+        [Tooltip("The Carpentry level of whoever nailed the planks: each plank takes 150 + 20 per level (RC21)")] public int carpentry;
+        /// <summary>One plank's health: 150 + 20 × the builder's Carpentry (RC21).</summary>
+        public float PlankHp => PlankHealth + 20f * Mathf.Max(0, carpentry);
 
         public Kind kind = Kind.FrontDoor;
         public float maxHealth = 450f;
@@ -64,7 +67,7 @@ namespace ZS
             t.seeThrough = kind == Kind.Window || kind == Kind.MetalBars || kind == Kind.Fence || kind == Kind.Barricade;
             t.thumpersNeeded = kind == Kind.Fence ? 8 : 1;
             t.planksLeft = t.planks;
-            t.plankHealth = PlankHealth;
+            t.plankHealth = t.PlankHp;
             t.UpdateSight();
             t.Setup();
             return t;
@@ -81,7 +84,7 @@ namespace ZS
                 case Kind.Window: return 30f;
                 case Kind.Barricade: return 0f;            // only its planks
                 case Kind.MetalBars: return 450f;          // 3 planks' worth (Project Zomboid's 1,000 / 3,000 / 5,000)
-                case Kind.MetalSheet: return 750f;         // 5 planks' worth
+                case Kind.MetalSheet: return 800f;         // the master plan's value (ZOM5)
                 default: return 90f;                       // a panel or chain-link fence (a brute: 3 thumps)
             }
         }
@@ -95,7 +98,7 @@ namespace ZS
         {
             if (set) return;
             set = true;
-            if (planksLeft < 0) { planksLeft = planks; plankHealth = PlankHealth; UpdateSight(); }
+            if (planksLeft < 0) { planksLeft = planks; plankHealth = PlankHp; UpdateSight(); }
             cols = GetComponentsInChildren<Collider>();
             obstacle = GetComponent<NavMeshObstacle>();
             if (!obstacle && !Broken)
@@ -197,7 +200,7 @@ namespace ZS
                 if (plankHealth <= 0f)
                 {
                     planksLeft--;
-                    plankHealth = PlankHealth;
+                    plankHealth = PlankHp;
                     DropPlank();
                     UpdateSight();
                 }

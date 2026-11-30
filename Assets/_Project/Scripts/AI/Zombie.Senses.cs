@@ -231,6 +231,7 @@ namespace ZS
                 case State.Vault:
                 case State.Grab:
                 case State.Attack:
+                case State.ThumpVehicle:
                     return false;
                 case State.Chase:
                     // chasing what it sees: a noise doesn't pull it off you
