@@ -130,7 +130,8 @@ namespace ZS.EditorTools
             ModelBuilder.Cyl(root, "Pole", new Vector3(0, 2.6f, 0), 0.08f, 5.2f, pole);
             Deco(root, "Arm", new Vector3(0, 5.15f, 0.6f), new Vector3(0.1f, 0.1f, 1.3f), pole, 0.03f);
             Deco(root, "Head", new Vector3(0, 5.05f, 1.2f), new Vector3(0.35f, 0.15f, 0.55f), pole, 0.05f);
-            ModelBuilder.Glow(root, "Bulb", new Vector3(0, 4.96f, 1.2f), new Vector3(0.25f, 0.05f, 0.4f), new Color(1f, 0.92f, 0.7f), MeshFactory.RoundedBox(Vector3.one, 0.2f, 1));
+            // white 4000 K LED lantern (art bible: Morriston's street lights are LED, not orange sodium)
+            ModelBuilder.Glow(root, "Bulb", new Vector3(0, 4.96f, 1.2f), new Vector3(0.25f, 0.05f, 0.4f), new Color32(0xFF, 0xCE, 0xA6, 0xFF), MeshFactory.RoundedBox(Vector3.one, 0.2f, 1));
             var c = root.gameObject.AddComponent<CapsuleCollider>();
             c.radius = 0.12f; c.height = 5.2f; c.center = new Vector3(0, 2.6f, 0);
         }

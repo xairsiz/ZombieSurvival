@@ -14,10 +14,16 @@ namespace ZS
         /// <summary>Dev captures and tests: the beam works without the item.</summary>
         public static bool DevAlwaysAvailable;
 
-        public float range = 40f;
-        public float spotAngle = 58f;
-        public float intensity = 10f;
-        public Color color = new Color(1f, 0.95f, 0.84f);
+        // graphics remaster (2026-11-30, art bible A6): a 5000 K LED torch (slightly cold, so it reads against warm
+        // fires), 55 degree cone with a 25 degree hot core, 30 m, a reflector cookie and soft shadows from a 1024 tile,
+        // so zombies throw long shadows down the street. The only shadowed light the player carries.
+        public float range = 30f;
+        public float spotAngle = 55f;
+        public float innerSpotAngle = 25f;
+        // 12: the bible's "3-4x the night ambient at 5 m" assumes auto-exposure lifting the night; without it a 4.5
+        // beam vanished on dark wet tarmac (measured in GraphicsShots.TorchTest)
+        public float intensity = 12f;
+        public Color color = new Color(1f, 0.894f, 0.808f);   // 5000 K
         [Tooltip("Zombie sight range multiplier while the light is on at night")] public float visibilityBoost = 1.6f;
 
         Light beam;
@@ -48,11 +54,48 @@ namespace ZS
             beam.type = LightType.Spot;
             beam.range = range;
             beam.spotAngle = spotAngle;
-            beam.innerSpotAngle = spotAngle * 0.45f;
+            beam.innerSpotAngle = innerSpotAngle;
             beam.intensity = intensity;
             beam.color = color;
-            beam.shadows = LightShadows.None; // cheap: the beam does not need shadows for gameplay
+            beam.cookie = Cookie();
+            beam.shadows = LightShadows.Soft;
+            beam.shadowStrength = 0.92f;
+            beam.shadowBias = 0.04f;
+            beam.shadowNormalBias = 0.4f;
+            beam.shadowNearPlane = 0.2f;
+            // the 1024 shadow tile (URP's "High" tier); the setter refuses outside play mode, which only matters to tools
+            try { UnityEngine.Rendering.Universal.LightExtensions.GetUniversalAdditionalLightData(beam).additionalLightsShadowResolutionTier = 2; }
+            catch (System.Exception) { }
             beam.enabled = false;
+        }
+
+        static Texture2D cookie;
+
+        /// <summary>A torch reflector pattern: bright core, soft falloff, a faint ring at the reflector's edge and a
+        /// little unevenness, so the beam reads as a real torch rather than a perfect disc.</summary>
+        static Texture2D Cookie()
+        {
+            if (cookie) return cookie;
+            const int n = 256;
+            cookie = new Texture2D(n, n, TextureFormat.RGBA32, true, true) { name = "FlashlightCookie", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.Atan2(v, u);
+                    float core = Mathf.Exp(-r * r * 9f);                                   // hot spot
+                    float body = 1f - Mathf.SmoothStep(0.35f, 0.97f, r);                  // main beam
+                    float ring = Mathf.Exp(-Mathf.Pow((r - 0.62f) / 0.045f, 2f)) * 0.22f;  // reflector edge
+                    float uneven = 1f + 0.05f * Mathf.Sin(a * 7f + r * 11f) + 0.04f * Mathf.Sin(a * 3f - r * 23f);
+                    float val = Mathf.Clamp01((0.38f * body + 0.62f * core + ring) * uneven) * (r < 1f ? 1f : 0f);
+                    byte b = (byte)Mathf.RoundToInt(val * 255f);
+                    px[y * n + x] = new Color32(b, b, b, b);
+                }
+            cookie.SetPixels32(px);
+            cookie.Apply(true, true);
+            return cookie;
         }
 
         void OnDestroy() { if (I == this) I = null; }
