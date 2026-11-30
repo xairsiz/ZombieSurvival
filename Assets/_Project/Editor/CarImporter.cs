@@ -1011,6 +1011,13 @@ namespace ZS.EditorTools
             // remaster: lamps on every real car that isn't burnt out, damage anchors on the ones you can drive
             if (real != null && data != null && state != State.Burnt) AddLights(ctx, root, body, data, state, drivable, bounds);
             if (real != null && data != null && drivable) AddDamage(root, body, bounds, data);
+            // rework 2 (VEH007): the hull zombies are kept out of, measured from the drawn body and wheels now, while
+            // the meshes can be read (a player can't: it would fall back to a box)
+            if (drivable)
+            {
+                var vzc = root.AddComponent<VehicleZombies>();
+                if (!vzc.MeasureHull()) Debug.LogError($"[Cars] {root.name}: the zombie hull could not be measured");
+            }
             if (boot)
             {
                 var bootGo = new GameObject("Boot") { layer = Layers.Interactable };

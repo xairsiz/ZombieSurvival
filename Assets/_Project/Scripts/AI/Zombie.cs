@@ -333,7 +333,8 @@ namespace ZS
                         // near ones re-plan often, far ones (a rush 60 m out) a few times a second at most (AI research #1)
                         repathTimer = pd < 10f ? 0.25f : pd < 35f ? 0.5f : 1f;
                         // the blind only know where they last heard or touched you
-                        Vector3 target = blind ? lastKnown : ChaseTarget(pd);
+                        // someone in a car: a place at its panels, never the driver inside it (VEH007)
+                        Vector3 target = VehicleZombies.ChasePoint(this, blind ? lastKnown : ChaseTarget(pd));
                         if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
                         {
                             agent.SetDestination(target);
@@ -342,7 +343,7 @@ namespace ZS
                         // the lunge: a burst of speed over the last few metres
                         agent.speed = chaseSpeed * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
+                    if (player && Time.time >= nextAttackTime && (Vehicle.Driven ? VehicleZombies.InReach(this) : FlatDistance(player.position) <= attackRange && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this))) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
@@ -519,9 +520,6 @@ namespace ZS
             float pitch = variant == ZombieVariant.Giant ? 0.6f : variant == ZombieVariant.Brute ? 0.75f : variant == ZombieVariant.Runner ? 1.18f : variant == ZombieVariant.Blind ? 1.3f : variant == ZombieVariant.Hound ? 1.55f : 1f;
             AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, 32f);
         }
-
-        /// <summary>Extra reach needed to hit someone sitting in the middle of a car.</summary>
-        static float CarReach => Vehicle.Driven ? Vehicle.Driven.halfExtents.z * 0.8f : 0f;
 
         float FlatDistance(Vector3 p)
         {
@@ -701,14 +699,12 @@ namespace ZS
                 {
                     float d = FlatDistance(player.position);
                     Vector3 to = player.position - transform.position; to.y = 0;
-                    if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
+                    // in a car the blow lands on its panel: glass, bonnet, or the driver through a broken window (VEH007)
+                    if (Vehicle.Driven) VehicleZombies.Strike(this, damage);
+                    else if (d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
-                        if (Vehicle.Driven) Vehicle.Driven.TakeHit(damage);       // it beats on the bodywork instead
-                        else
-                        {
-                            playerStats.TakeDamage(damage, transform.position, bleedChance);
-                            AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
-                        }
+                        playerStats.TakeDamage(damage, transform.position, bleedChance);
+                        AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
                         ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }
