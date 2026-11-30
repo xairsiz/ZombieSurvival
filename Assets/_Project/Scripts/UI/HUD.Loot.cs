@@ -77,8 +77,8 @@ namespace ZS
 
             // ---------------- vicinity: the open container, or what lies on the ground
             int vicCount = cont ? cont.items.Count : nearby.Count;
-            UIStyles.T(new Rect(vicCol.x, top, vicW - 130, 30), cont ? cont.containerName.ToUpperInvariant() : "VICINITY", UIStyles.L, Wt.Bold, cont ? UIStyles.Accent : UIStyles.Text);
-            UIStyles.T(new Rect(vicCol.x, top + 30, vicW, 18), cont ? $"{cont.items.Count} / {cont.capacity} ITEMS" : vicCount > 0 ? $"{vicCount} ON THE GROUND" : "NOTHING ON THE GROUND NEARBY", UIStyles.XS, Wt.SemiBold, UIStyles.Muted);
+            ColumnTitle(new Rect(vicCol.x, top, vicW - 130, 30), cont ? cont.containerName.ToUpperInvariant() : "VICINITY", cont ? UIStyles.Accent : UIStyles.Text,
+                cont ? $"{cont.items.Count} / {cont.capacity} ITEMS" : vicCount > 0 ? $"{vicCount} ON THE GROUND" : "NOTHING ON THE GROUND NEARBY", UIStyles.Muted);
             if (cont && UIStyles.Btn(new Rect(vicCol.xMax - 120, top + 2, 120, 34), "Take all", cont.items.Count > 0)) TakeAll(cont);
             float vy = top + 58;
             int maxRows = Mathf.Max(1, Mathf.FloorToInt((vicCol.yMax - vy) / (RowH + 4)));
@@ -98,19 +98,18 @@ namespace ZS
             var vicArea = new Rect(vicCol.x - 8, top + 50, vicW + 16, vicCol.yMax - top - 50);
 
             // ---------------- you: backpack slot, quick slots, the selected item
-            UIStyles.T(new Rect(youCol.x, top, youW, 30), "YOU", UIStyles.L, Wt.Bold, UIStyles.Text);
-            UIStyles.T(new Rect(youCol.x, top + 30, youW, 18), gm.Skills ? $"LEVEL {gm.Skills.Level}" : "", UIStyles.XS, Wt.SemiBold, UIStyles.Muted);
+            ColumnTitle(new Rect(youCol.x, top, youW, 30), "SURVIVOR", UIStyles.Text, gm.Skills ? $"LEVEL {gm.Skills.Level}   ·   DAY {(DayNightCycle.I ? DayNightCycle.I.Day : 1)}" : "", UIStyles.Muted);
             float yy = top + 58;
             var packSlot = new Rect(youCol.x, yy, Tile, Tile);
             bool packHover = packSlot.Contains(e.mousePosition);
-            UIStyles.Panel(packSlot, packHover ? new Color(1f, 1f, 1f, 0.12f) : new Color(0.05f, 0.055f, 0.06f, 0.62f), true);
+            UIStyles.Panel(packSlot, packHover ? UIStyles.RowHover : UIStyles.RowBg, true);
             UIStyles.Outline(packSlot, inv.backpack ? A(UIStyles.Accent, 0.6f) : UIStyles.Hairline);
             if (inv.backpack && inv.backpack.icon) UIStyles.Tex(new Rect(packSlot.x + 8, packSlot.y + 8, Tile - 16, Tile - 16), inv.backpack.icon, Color.white, ScaleMode.ScaleToFit);
-            UIStyles.T(new Rect(packSlot.xMax + 14, yy + 8, youW - Tile - 14, 22), inv.backpack ? inv.backpack.displayName.ToUpperInvariant() : "NO BACKPACK", UIStyles.M, Wt.Bold, inv.backpack ? UIStyles.Text : UIStyles.Faint);
-            UIStyles.T(new Rect(packSlot.xMax + 14, yy + 34, youW - Tile - 14, 18), inv.backpack ? $"+{inv.backpack.extraSlots} SLOTS" : "DRAG A BACKPACK HERE TO WEAR IT", UIStyles.XS, Wt.SemiBold, UIStyles.Muted);
+            UIStyles.Tracked(new Rect(packSlot.xMax + 14, yy + 6, youW - Tile - 14, 26), inv.backpack ? inv.backpack.displayName.ToUpperInvariant() : "NO BACKPACK", UIStyles.M, Wt.Bold, inv.backpack ? UIStyles.Text : UIStyles.Faint, 1.4f, TextAnchor.UpperLeft);
+            UIStyles.Tracked(new Rect(packSlot.xMax + 14, yy + 36, youW - Tile - 14, 18), inv.backpack ? $"+{inv.backpack.extraSlots} SLOTS" : "DRAG A BACKPACK HERE TO WEAR IT", UIStyles.XS, Wt.Bold, UIStyles.Muted, 1.4f, TextAnchor.UpperLeft);
             yy += Tile + 22;
-            UIStyles.T(new Rect(youCol.x, yy, youW, 16), "QUICK SLOTS", UIStyles.XS, Wt.Bold, UIStyles.Accent);
-            yy += 22;
+            UIStyles.Header(new Rect(youCol.x, yy - 1, youW, 18), "Quick slots", UIStyles.Accent);
+            yy += 24;
             var quickRects = new Rect[Inventory.HotbarSize];
             float qGap = (youW - Inventory.HotbarSize * Tile) / (Inventory.HotbarSize - 1);
             for (int q = 0; q < Inventory.HotbarSize; q++)
@@ -128,9 +127,8 @@ namespace ZS
             int packSlots = inv.Capacity - Inventory.HotbarSize, packUsed = 0;
             for (int i = Inventory.HotbarSize; i < inv.Capacity; i++) if (inv.Get(i) != null) packUsed++;
             bool full = packUsed >= packSlots;
-            UIStyles.T(new Rect(packCol.x, top, packW, 30), "BACKPACK", UIStyles.L, Wt.Bold, UIStyles.Text);
-            UIStyles.T(new Rect(packCol.x, top + 30, 130, 18), $"{packUsed} / {packSlots} SLOTS", UIStyles.XS, Wt.SemiBold, full ? UIStyles.Red : UIStyles.Muted);
-            UIStyles.Bar(new Rect(packCol.x + 130, top + 37, packW - 130, 4), packSlots > 0 ? packUsed / (float)packSlots : 1f, full ? UIStyles.Red : UIStyles.Accent, new Color(1, 1, 1, 0.1f));
+            ColumnTitle(new Rect(packCol.x, top, packW, 30), "BACKPACK", UIStyles.Text, $"{packUsed} / {packSlots} SLOTS", full ? UIStyles.Red : UIStyles.Muted);
+            UIStyles.SegBar(new Rect(packCol.x + 140, top + 38, packW - 140, 4), packSlots > 0 ? packUsed / (float)packSlots : 1f, Mathf.Clamp(packSlots, 1, 24), 2f, full ? UIStyles.Red : UIStyles.Accent, new Color(1, 1, 1, 0.1f));
             float py = top + 58;
             int pRows = Mathf.Max(1, Mathf.FloorToInt((packCol.yMax - py) / (RowH + 4)));
             packScroll = Mathf.Clamp(packScroll, 0, Mathf.Max(0, packUsed - pRows));
@@ -147,7 +145,7 @@ namespace ZS
                 packIndex.Add(i);
             }
             DrawScrollBar(new Rect(packCol.x, py, packW, pRows * (RowH + 4) - 4), packScroll, pRows, packUsed);
-            if (packRects.Count == 0) UIStyles.T(new Rect(packCol.x, py, packW, 20), "EMPTY", UIStyles.S, Wt.SemiBold, UIStyles.Faint);
+            if (packRects.Count == 0) UIStyles.Tracked(new Rect(packCol.x, py, packW, 24), "EMPTY", UIStyles.S, Wt.Bold, UIStyles.Faint, 2f, TextAnchor.UpperLeft);
             var packArea = new Rect(packCol.x - 8, top + 50, packW + 16, packCol.yMax - top - 50);
 
             // the selected item with its actions, or the one under the mouse, or a hint
@@ -220,31 +218,38 @@ namespace ZS
             if (dragged != null && (e.mousePosition - lootDragStart).sqrMagnitude >= 36f)
             {
                 var dr = new Rect(e.mousePosition.x - Tile * 0.5f, e.mousePosition.y - Tile * 0.5f, Tile, Tile);
-                UIStyles.Panel(dr, new Color(0.2f, 0.21f, 0.23f, 0.85f), true);
+                UIStyles.Panel(dr, new Color(0.12f, 0.12f, 0.13f, 0.9f), true);
                 UIStyles.Outline(dr, A(UIStyles.Accent, 0.8f));
                 if (dragged.def.icon) UIStyles.Tex(new Rect(dr.x + 7, dr.y + 7, dr.width - 14, dr.height - 14), dragged.def.icon, Color.white, ScaleMode.ScaleToFit);
             }
-            UIStyles.T(new Rect(x0, H - 48, W - x0 * 2, 20),
-                cont ? "DRAG BETWEEN THE COLUMNS   ·   RIGHT-CLICK OR DOUBLE-CLICK TO MOVE QUICKLY   ·   TAB OR WALK AWAY TO CLOSE"
-                     : "DRAG TO MOVE   ·   DRAG OUT OF THE BACKPACK TO DROP   ·   CLICK TO INSPECT   ·   RIGHT-CLICK TO USE OR EQUIP   ·   TAB TO CLOSE",
-                UIStyles.XS, Wt.SemiBold, UIStyles.Faint);
+            DrawFooterKeys(x0, H - 50,
+                cont ? "LMB  DRAG BETWEEN COLUMNS   ·   RMB  MOVE QUICKLY   ·   TAB  CLOSE"
+                     : "LMB  DRAG OR INSPECT   ·   RMB  USE OR EQUIP   ·   DRAG OUT  DROP ON THE GROUND   ·   TAB  CLOSE");
+        }
+
+        /// <summary>A column heading: letter-spaced title with a sub line under it.</summary>
+        static void ColumnTitle(Rect r, string title, Color c, string sub, Color subColor)
+        {
+            UIStyles.Tracked(new Rect(r.x, r.y, r.width, 30), title, UIStyles.L, Wt.Bold, c, 2.4f, TextAnchor.UpperLeft);
+            if (!string.IsNullOrEmpty(sub)) UIStyles.Tracked(new Rect(r.x, r.y + 32, r.width, 18), sub, UIStyles.XS, Wt.Bold, subColor, 1.6f, TextAnchor.UpperLeft);
         }
 
         /// <summary>One item as a list row: icon, name, kind, and amount or condition.</summary>
         void DrawRow(Rect r, ItemStack s, bool sel)
         {
             bool hover = r.Contains(Event.current.mousePosition);
-            UIStyles.Panel(r, hover ? new Color(1f, 1f, 1f, 0.12f) : new Color(0.05f, 0.055f, 0.06f, 0.62f), true);
-            UIStyles.Outline(r, sel ? A(UIStyles.Text, 0.6f) : UIStyles.Hairline);
+            UIStyles.Panel(r, hover ? UIStyles.RowHover : UIStyles.RowBg, true);
+            UIStyles.Outline(r, sel ? A(UIStyles.Accent, 0.7f) : UIStyles.Hairline);
+            if (sel) UIStyles.Rect(new Rect(r.x, r.y + 6, 3, r.height - 12), UIStyles.Accent);
             if (s == null || s.def == null) return;
             if (hover) hovered = s;
             var ic = new Rect(r.x + 6, r.y + 4, r.height - 8, r.height - 8);
             if (s.def.icon) UIStyles.Tex(ic, s.def.icon, Color.white, ScaleMode.ScaleToFit);
             float tx = ic.xMax + 10, textW = r.xMax - tx - 80;
-            UIStyles.T(new Rect(tx, r.y + 4, textW, 20), s.DisplayName, UIStyles.S, Wt.SemiBold, UIStyles.Text, TextAnchor.UpperLeft);
-            string sub = s.def.category.ToString().ToUpperInvariant();
+            UIStyles.T(new Rect(tx, r.y + 2, textW, 22), s.DisplayName, UIStyles.M - 2, Wt.SemiBold, UIStyles.Text, TextAnchor.UpperLeft);
+            string sub = CategoryName(s.def.category);
             if (s.IsFirearm) sub += $"  ·  {s.ammo} RNDS";
-            UIStyles.T(new Rect(tx, r.y + 24, textW, 16), sub, UIStyles.XS, Wt.Bold, UIStyles.Faint, TextAnchor.UpperLeft);
+            UIStyles.Tracked(new Rect(tx, r.y + 24, textW, 16), sub, UIStyles.XS - 1, Wt.Bold, UIStyles.Faint, 1.2f, TextAnchor.UpperLeft);
             if (s.IsWeapon)
             {
                 float d = Mathf.Clamp01(s.durability);
@@ -252,7 +257,7 @@ namespace ZS
                 UIStyles.Bar(new Rect(r.xMax - 70, r.y + r.height * 0.5f - 2, 56, 4), d, c, new Color(1, 1, 1, 0.1f));
             }
             else if (s.amount > 1)
-                UIStyles.T(new Rect(r.xMax - 76, r.y + 10, 64, 24), "x" + s.amount, UIStyles.M, Wt.Bold, UIStyles.Text, TextAnchor.MiddleRight);
+                UIStyles.T(new Rect(r.xMax - 76, r.y + 10, 64, 24), "×" + s.amount, UIStyles.M, Wt.Bold, UIStyles.Text, TextAnchor.MiddleRight);
         }
 
         void TakeVicinity(LootContainer cont, int i, int slot)

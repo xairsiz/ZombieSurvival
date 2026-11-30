@@ -56,7 +56,7 @@ namespace ZS.EditorTools
                 {
                     a.id = id; a.displayName = name; a.caliber = cal; a.category = ItemCategory.Ammo; a.maxStack = stack;
                     a.shape = ItemShape.AmmoBox; a.primaryColor = col; a.secondaryColor = new Color(0.95f, 0.85f, 0.4f);
-                    a.description = $"Box of {cal} rounds.";
+                    a.description = $"A cardboard box of {cal} rounds, rattling loose.";
                 }
                 c.items[id] = a;
                 return a;
@@ -81,62 +81,62 @@ namespace ZS.EditorTools
                 return w;
             }
 
-            var fists = Weapon("fists", "Fists", WeaponClass.Unarmed, WeaponModelKind.Fists, "Barely better than nothing. Find a real weapon.", w =>
+            var fists = Weapon("fists", "Fists", WeaponClass.Unarmed, WeaponModelKind.Fists, "Bare knuckles. Better than nothing, but only just. Find something heavier.", w =>
             {
                 w.damage = 6; w.swingTime = 0.45f; w.hitTime = 0.17f; w.reach = 1.6f; w.hitRadius = 0.42f; w.staminaCost = 7; w.knockback = 0.35f; w.durabilityPerUse = 0f;
             });
-            var bat = Weapon("baseball_bat", "Baseball Bat", WeaponClass.Melee, WeaponModelKind.BaseballBat, "Heavy, slow, knocks zombies back. A classic.", w =>
+            var bat = Weapon("baseball_bat", "Baseball Bat", WeaponClass.Melee, WeaponModelKind.BaseballBat, "Heavy and slow, but every swing sends them sprawling. Some car-boot sale's finest.", w =>
             {
                 w.damage = 40; w.swingTime = 0.78f; w.hitTime = 0.3f; w.reach = 2.3f; w.hitRadius = 0.55f; w.staminaCost = 13; w.knockback = 1.4f; w.durabilityPerUse = 0.009f; w.primaryColor = new Color(0.78f, 0.56f, 0.32f);
             });
-            var wrench = Weapon("wrench", "Wrench", WeaponClass.Melee, WeaponModelKind.Wrench, "Quick one-handed swings. Built to last.", w =>
+            var wrench = Weapon("wrench", "Pipe Wrench", WeaponClass.Melee, WeaponModelKind.Wrench, "Quick, one-handed and practically unbreakable. A plumber's best friend.", w =>
             {
                 w.damage = 32; w.swingTime = 0.6f; w.hitTime = 0.24f; w.reach = 1.9f; w.hitRadius = 0.5f; w.staminaCost = 9; w.knockback = 0.9f; w.durabilityPerUse = 0.006f; w.twoHanded = false; w.primaryColor = new Color(0.6f, 0.62f, 0.66f);
             });
-            var crowbar = Weapon("crowbar", "Crowbar", WeaponClass.Melee, WeaponModelKind.Crowbar, "Long reach and nearly indestructible.", w =>
+            var crowbar = Weapon("crowbar", "Crowbar", WeaponClass.Melee, WeaponModelKind.Crowbar, "Long reach and solid steel. It will outlast you.", w =>
             {
                 w.damage = 36; w.swingTime = 0.66f; w.hitTime = 0.26f; w.reach = 2.15f; w.hitRadius = 0.5f; w.staminaCost = 11; w.knockback = 1.0f; w.durabilityPerUse = 0.005f; w.twoHanded = false; w.primaryColor = new Color(0.62f, 0.13f, 0.11f);
             });
-            var machete = Weapon("machete", "Machete", WeaponClass.Melee, WeaponModelKind.Machete, "Cuts deep. Dulls fast.", w =>
+            var machete = Weapon("machete", "Machete", WeaponClass.Melee, WeaponModelKind.Machete, "Cuts deep and loses its edge just as quickly.", w =>
             {
                 w.damage = 50; w.swingTime = 0.62f; w.hitTime = 0.24f; w.reach = 2.0f; w.hitRadius = 0.5f; w.staminaCost = 11; w.knockback = 0.6f; w.durabilityPerUse = 0.009f; w.twoHanded = false; w.primaryColor = new Color(0.7f, 0.72f, 0.75f);
             });
-            var flashlight = Weapon("flashlight", "Flashlight", WeaponClass.Melee, WeaponModelKind.Flashlight, "Lights the dark while it is in your hand (F). Tape it to a gun to keep the weapon out: craft a Weapon Light.", w =>
+            var flashlight = Weapon("flashlight", "Torch", WeaponClass.Melee, WeaponModelKind.Flashlight, "A heavy rubber torch. Lights the way while it is in your hand (F). To keep a gun up as well, tape one under the barrel: craft a Weapon Light.", w =>
             {
                 w.damage = 14; w.swingTime = 0.5f; w.hitTime = 0.2f; w.reach = 1.6f; w.hitRadius = 0.45f; w.staminaCost = 6; w.knockback = 0.5f; w.durabilityPerUse = 0.002f; w.twoHanded = false; w.primaryColor = new Color(0.16f, 0.16f, 0.18f);
             });
-            var glock = Weapon("glock", "Glock 17", WeaponClass.Pistol, WeaponModelKind.Glock, "Reliable 9mm sidearm with a big magazine.", w =>
+            var glock = Weapon("glock", "Service Pistol", WeaponClass.Pistol, WeaponModelKind.Glock, "Police-issue 9mm with a generous magazine. Dependable, if unremarkable.", w =>
             {
                 w.damage = 26; w.fireInterval = 0.13f; w.magSize = 17; w.reloadTime = 1.6f; w.ammo = a9; w.hipSpread = 2.0f; w.adsSpreadMultiplier = 0.3f; w.moveSpread = 2.2f;
                 w.spreadPerShot = 0.55f; w.spreadRecovery = 7f; w.recoilVertical = 1.1f; w.recoilHorizontal = 0.45f; w.recoilRecovery = 7f; w.adsFov = 52f; w.adsTime = 0.14f;
                 w.noiseRadius = 45f; w.range = 90f; w.durabilityPerUse = 0.0014f; w.headshotMultiplier = 2.4f;
             });
             // six shots of .357: nearly Deagle damage with less kick and great accuracy, paid for with a slow reload
-            var revolver = Weapon("revolver", ".357 Revolver", WeaponClass.Pistol, WeaponModelKind.Revolver, "Six rounds of .357 Magnum. Accurate and hard hitting, never jams, slow to reload.", w =>
+            var revolver = Weapon("revolver", ".357 Revolver", WeaponClass.Pistol, WeaponModelKind.Revolver, "Six rounds of .357 Magnum. Accurate, punishing and it never jams, but reloading it is slow work.", w =>
             {
                 w.damage = 48; w.fireInterval = 0.28f; w.magSize = 6; w.reloadTime = 2.6f; w.ammo = a357; w.hipSpread = 2.0f; w.adsSpreadMultiplier = 0.22f; w.moveSpread = 2.4f;
                 w.spreadPerShot = 1.1f; w.spreadRecovery = 6f; w.recoilVertical = 3.0f; w.recoilHorizontal = 0.9f; w.recoilRecovery = 5.5f; w.adsFov = 50f; w.adsTime = 0.16f;
                 w.noiseRadius = 65f; w.range = 110f; w.durabilityPerUse = 0.00125f; w.headshotMultiplier = 2.5f; w.penetration = 1;
             });
-            var deagle = Weapon("deagle", "Desert Eagle", WeaponClass.Pistol, WeaponModelKind.Deagle, "Hand cannon. Brutal damage, brutal recoil. Mastery tames it.", w =>
+            var deagle = Weapon("deagle", ".50 Hand Cannon", WeaponClass.Pistol, WeaponModelKind.Deagle, "Absurd power and absurd recoil. Mastery tames it, mostly.", w =>
             {
                 w.damage = 64; w.fireInterval = 0.36f; w.magSize = 7; w.reloadTime = 2.1f; w.ammo = a50; w.hipSpread = 2.6f; w.adsSpreadMultiplier = 0.3f; w.moveSpread = 3f;
                 w.spreadPerShot = 1.6f; w.spreadRecovery = 5f; w.recoilVertical = 4.6f; w.recoilHorizontal = 1.4f; w.recoilRecovery = 5f; w.adsFov = 50f; w.adsTime = 0.17f;
                 w.noiseRadius = 75f; w.range = 110f; w.durabilityPerUse = 0.0022f; w.headshotMultiplier = 2.5f; w.penetration = 2;
             });
-            var uzi = Weapon("uzi", "Uzi", WeaponClass.SMG, WeaponModelKind.Uzi, "Sprays 9mm fast. Hard to control until you know it.", w =>
+            var uzi = Weapon("uzi", "Machine Pistol", WeaponClass.SMG, WeaponModelKind.Uzi, "Sprays 9mm at a frightening rate. Hard to keep on target until you know it.", w =>
             {
                 w.damage = 18; w.fireInterval = 0.075f; w.automatic = true; w.magSize = 32; w.reloadTime = 2.0f; w.ammo = a9; w.hipSpread = 3.4f; w.adsSpreadMultiplier = 0.45f; w.moveSpread = 2f;
                 w.spreadPerShot = 0.35f; w.spreadRecovery = 8f; w.recoilVertical = 0.75f; w.recoilHorizontal = 0.75f; w.recoilRecovery = 9f; w.adsFov = 55f; w.adsTime = 0.16f;
                 w.noiseRadius = 55f; w.range = 70f; w.durabilityPerUse = 0.001f; w.headshotMultiplier = 2f;
             });
-            var ak = Weapon("ak47", "AK-47", WeaponClass.Rifle, WeaponModelKind.AK47, "Hits hard at any range. Loud. Kicks like a mule at low mastery.", w =>
+            var ak = Weapon("ak47", "Assault Rifle", WeaponClass.Rifle, WeaponModelKind.AK47, "Hits hard at any range and tells the whole valley where you are. Kicks like a mule until you master it.", w =>
             {
                 w.damage = 35; w.fireInterval = 0.1f; w.automatic = true; w.magSize = 30; w.reloadTime = 2.5f; w.ammo = a762; w.hipSpread = 2.8f; w.adsSpreadMultiplier = 0.22f; w.moveSpread = 3f;
                 w.spreadPerShot = 0.45f; w.spreadRecovery = 6f; w.recoilVertical = 1.45f; w.recoilHorizontal = 0.7f; w.recoilRecovery = 6f; w.adsFov = 44f; w.adsTime = 0.22f;
                 w.noiseRadius = 85f; w.range = 220f; w.durabilityPerUse = 0.00075f; w.headshotMultiplier = 2.2f; w.penetration = 2;
             });
-            var shotgun = Weapon("pump_shotgun", "Pump Shotgun", WeaponClass.Shotgun, WeaponModelKind.PumpShotgun, "Devastating up close, useless far away.", w =>
+            var shotgun = Weapon("pump_shotgun", "Pump Shotgun", WeaponClass.Shotgun, WeaponModelKind.PumpShotgun, "A farmer's pump-action. Devastating across a room, useless across a street.", w =>
             {
                 // reloadTime is a full tube, a shell at a time: 0.7 s a shell, an ordinary shooter's pace from a pocket
                 // (0.5 s pushed the hands through the loading cycle at nearly three times its speed, sixth playtest)
@@ -157,18 +157,18 @@ namespace ZS.EditorTools
                 c.items[id] = f;
                 return f;
             }
-            Food("canned_beans", "Canned Beans", ItemCategory.Food, ItemShape.Can, new Color(0.9f, 0.5f, 0.2f), new Color(0.95f, 0.9f, 0.7f), 35, -2, 0, 0, false, UseSound.Eat, 4, "Cold, but filling.");
-            Food("canned_soup", "Canned Soup", ItemCategory.Food, ItemShape.Can, new Color(0.8f, 0.2f, 0.18f), Color.white, 28, 8, 0, 0, false, UseSound.Eat, 4, "Tomato soup. Food and a bit of water.");
-            Food("chips", "Bag of Chips", ItemCategory.Food, ItemShape.ChipsBag, new Color(0.95f, 0.8f, 0.2f), new Color(0.85f, 0.2f, 0.2f), 15, -5, 0, 0, false, UseSound.Eat, 4, "Salty. Makes you thirsty.");
-            Food("chocolate", "Chocolate Bar", ItemCategory.Food, ItemShape.Bar, new Color(0.4f, 0.22f, 0.12f), new Color(0.9f, 0.75f, 0.3f), 12, 0, 0, 25, false, UseSound.Eat, 6, "Quick energy. Restores stamina.");
-            Food("apple", "Apple", ItemCategory.Food, ItemShape.Fruit, new Color(0.85f, 0.2f, 0.15f), new Color(0.35f, 0.65f, 0.25f), 10, 5, 0, 0, false, UseSound.Eat, 6, "Fresh from the orchard.");
-            Food("mre", "Military MRE", ItemCategory.Food, ItemShape.Box, new Color(0.42f, 0.4f, 0.28f), new Color(0.8f, 0.78f, 0.6f), 60, 0, 5, 0, false, UseSound.Eat, 3, "A full meal in a bag.");
-            Food("water_bottle", "Water Bottle", ItemCategory.Drink, ItemShape.Bottle, new Color(0.55f, 0.78f, 0.92f), new Color(0.2f, 0.45f, 0.85f), 0, 40, 0, 0, false, UseSound.Drink, 4, "Clean water.");
-            Food("soda", "Soda Can", ItemCategory.Drink, ItemShape.Can, new Color(0.25f, 0.65f, 0.35f), Color.white, 0, 25, 0, 15, false, UseSound.Drink, 6, "Warm and flat, still wet.");
-            Food("energy_drink", "Energy Drink", ItemCategory.Drink, ItemShape.Can, new Color(0.5f, 0.25f, 0.7f), new Color(0.6f, 0.95f, 0.3f), 0, 15, 0, 60, false, UseSound.Drink, 4, "Restores a lot of stamina.");
-            Food("bandage", "Bandage", ItemCategory.Medical, ItemShape.Bandage, new Color(0.95f, 0.93f, 0.88f), Color.white, 0, 0, 8, 0, true, UseSound.Bandage, 5, "Stops bleeding.");
-            Food("medkit", "Medkit", ItemCategory.Medical, ItemShape.Medkit, new Color(0.85f, 0.2f, 0.2f), Color.white, 0, 0, 55, 0, true, UseSound.Bandage, 2, "Heals a lot and stops bleeding.");
-            Food("painkillers", "Painkillers", ItemCategory.Medical, ItemShape.Pills, new Color(0.95f, 0.95f, 0.92f), new Color(0.95f, 0.55f, 0.2f), 0, 0, 20, 0, false, UseSound.Pills, 4, "Takes the edge off.");
+            Food("canned_beans", "Tin of Beans", ItemCategory.Food, ItemShape.Can, new Color(0.9f, 0.5f, 0.2f), new Color(0.95f, 0.9f, 0.7f), 35, -2, 0, 0, false, UseSound.Eat, 4, "Cold baked beans, eaten straight from the tin. Filling, if nothing else.");
+            Food("canned_soup", "Tin of Soup", ItemCategory.Food, ItemShape.Can, new Color(0.8f, 0.2f, 0.18f), Color.white, 28, 8, 0, 0, false, UseSound.Eat, 4, "Cream of tomato. A meal and a drink, after a fashion.");
+            Food("chips", "Packet of Crisps", ItemCategory.Food, ItemShape.ChipsBag, new Color(0.95f, 0.8f, 0.2f), new Color(0.85f, 0.2f, 0.2f), 15, -5, 0, 0, false, UseSound.Eat, 4, "Salt and vinegar. Leaves you parched.");
+            Food("chocolate", "Chocolate Bar", ItemCategory.Food, ItemShape.Bar, new Color(0.4f, 0.22f, 0.12f), new Color(0.9f, 0.75f, 0.3f), 12, 0, 0, 25, false, UseSound.Eat, 6, "A quick hit of sugar. Puts the spring back in your step.");
+            Food("apple", "Apple", ItemCategory.Food, ItemShape.Fruit, new Color(0.85f, 0.2f, 0.15f), new Color(0.35f, 0.65f, 0.25f), 10, 5, 0, 0, false, UseSound.Eat, 6, "Bruised, but fresh enough. Somebody's garden tree is still fruiting.");
+            Food("mre", "Army Ration Pack", ItemCategory.Food, ItemShape.Box, new Color(0.42f, 0.4f, 0.28f), new Color(0.8f, 0.78f, 0.6f), 60, 0, 5, 0, false, UseSound.Eat, 3, "A day's food in foil pouches. Heavy going, but it keeps you on your feet.");
+            Food("water_bottle", "Bottled Water", ItemCategory.Drink, ItemShape.Bottle, new Color(0.55f, 0.78f, 0.92f), new Color(0.2f, 0.45f, 0.85f), 0, 40, 0, 0, false, UseSound.Drink, 4, "Still sealed. Worth more than anything in the tills now.");
+            Food("soda", "Can of Pop", ItemCategory.Drink, ItemShape.Can, new Color(0.25f, 0.65f, 0.35f), Color.white, 0, 25, 0, 15, false, UseSound.Drink, 6, "Warm and flat, but it is still wet.");
+            Food("energy_drink", "Energy Drink", ItemCategory.Drink, ItemShape.Can, new Color(0.5f, 0.25f, 0.7f), new Color(0.6f, 0.95f, 0.3f), 0, 15, 0, 60, false, UseSound.Drink, 4, "Tastes of batteries. Gets your legs going again.");
+            Food("bandage", "Bandage", ItemCategory.Medical, ItemShape.Bandage, new Color(0.95f, 0.93f, 0.88f), Color.white, 0, 0, 8, 0, true, UseSound.Bandage, 5, "Clean gauze and a safety pin. Stops the bleeding.");
+            Food("medkit", "First Aid Kit", ItemCategory.Medical, ItemShape.Medkit, new Color(0.85f, 0.2f, 0.2f), Color.white, 0, 0, 55, 0, true, UseSound.Bandage, 2, "A proper green-box kit off a works van. Patches you up and stops the bleeding.");
+            Food("painkillers", "Painkillers", ItemCategory.Medical, ItemShape.Pills, new Color(0.95f, 0.95f, 0.92f), new Color(0.95f, 0.55f, 0.2f), 0, 0, 20, 0, false, UseSound.Pills, 4, "Paracetamol from a bathroom cabinet. Takes the edge off.");
 
             // ---------------------------------------------------------------- materials
             ItemDefinition Mat(string id, string name, ItemShape shape, Color a, Color b, int stack, string desc)
@@ -181,15 +181,15 @@ namespace ZS.EditorTools
                 c.items[id] = m;
                 return m;
             }
-            Mat("weapon_parts", "Weapon Parts", ItemShape.Parts, new Color(0.25f, 0.27f, 0.3f), new Color(0.55f, 0.57f, 0.6f), 5, "Springs, pins and bits. Repairs firearms (needs mastery 4).");
-            Mat("duct_tape", "Duct Tape", ItemShape.Tape, new Color(0.6f, 0.62f, 0.65f), new Color(0.4f, 0.3f, 0.2f), 5, "Fixes anything. Repairs melee weapons (needs mastery 4).");
-            Mat("scrap_metal", "Scrap Metal", ItemShape.Scrap, new Color(0.5f, 0.52f, 0.55f), new Color(0.55f, 0.4f, 0.3f), 10, "Bent metal. Repairs melee weapons.");
-            Mat("cloth", "Cloth Rags", ItemShape.Cloth, new Color(0.7f, 0.64f, 0.52f), new Color(0.55f, 0.28f, 0.24f), 10, "Torn clothing scavenged from the dead. Crafts bandages and grip wraps.");
-            Mat("wood_planks", "Wood Planks", ItemShape.Planks, new Color(0.62f, 0.45f, 0.28f), new Color(0.45f, 0.32f, 0.2f), 10, "Salvaged timber. Needed for workbenches.");
-            Mat("nails", "Nails", ItemShape.Nails, new Color(0.62f, 0.63f, 0.66f), new Color(0.3f, 0.3f, 0.32f), 40, "A handful of nails.");
-            Mat("fuel_can", "Jerry Can", ItemShape.FuelCan, new Color(0.62f, 0.12f, 0.1f), new Color(0.12f, 0.12f, 0.12f), 2, "Five litres of petrol. Pour it into a car: hold E at the car with this in your pack.");
-            Mat("engine_parts", "Engine Parts", ItemShape.EngineParts, new Color(0.35f, 0.36f, 0.38f), new Color(0.7f, 0.45f, 0.15f), 6, "Spark plugs, a belt and a handful of hose clips. Gets a broken-down car running again.");
-            Mat("gunpowder", "Gunpowder", ItemShape.Powder, new Color(0.2f, 0.2f, 0.2f), new Color(0.75f, 0.62f, 0.32f), 10, "Pulled from shotgun shells and fireworks. Used to reload ammo at a Gunsmith Workshop.");
+            Mat("weapon_parts", "Weapon Parts", ItemShape.Parts, new Color(0.25f, 0.27f, 0.3f), new Color(0.55f, 0.57f, 0.6f), 5, "Springs, pins and trigger bits. Repairs firearms (weapon mastery 4).");
+            Mat("duct_tape", "Duct Tape", ItemShape.Tape, new Color(0.6f, 0.62f, 0.65f), new Color(0.4f, 0.3f, 0.2f), 5, "Holds the world together. Repairs melee weapons (weapon mastery 4).");
+            Mat("scrap_metal", "Scrap Metal", ItemShape.Scrap, new Color(0.5f, 0.52f, 0.55f), new Color(0.55f, 0.4f, 0.3f), 10, "Twisted offcuts. Patches up melee weapons.");
+            Mat("cloth", "Cloth Rags", ItemShape.Cloth, new Color(0.7f, 0.64f, 0.52f), new Color(0.55f, 0.28f, 0.24f), 10, "Torn from curtains, and from the dead. Makes bandages and grip wraps.");
+            Mat("wood_planks", "Wood Planks", ItemShape.Planks, new Color(0.62f, 0.45f, 0.28f), new Color(0.45f, 0.32f, 0.2f), 10, "Salvaged timber. Every workbench starts with a few of these.");
+            Mat("nails", "Nails", ItemShape.Nails, new Color(0.62f, 0.63f, 0.66f), new Color(0.3f, 0.3f, 0.32f), 40, "A fistful of nails, some of them straight.");
+            Mat("fuel_can", "Jerry Can", ItemShape.FuelCan, new Color(0.62f, 0.12f, 0.1f), new Color(0.12f, 0.12f, 0.12f), 2, "Five litres of petrol. Hold E at a car with this in your pack to fill the tank.");
+            Mat("engine_parts", "Engine Parts", ItemShape.EngineParts, new Color(0.35f, 0.36f, 0.38f), new Color(0.7f, 0.45f, 0.15f), 6, "Spark plugs, a fan belt and a fistful of hose clips. Enough to get a dead car turning over again.");
+            Mat("gunpowder", "Gunpowder", ItemShape.Powder, new Color(0.2f, 0.2f, 0.2f), new Color(0.75f, 0.62f, 0.32f), 10, "Scraped out of shotgun shells and bonfire-night rockets. Reloads ammunition at a Gunsmith Workshop.");
 
             // ---------------------------------------------------------------- placeable crafting stations (prefabs are assigned by the map builder)
             PlaceableDefinition Kit(string id, string name, Color a, Color b, string desc)
@@ -202,8 +202,8 @@ namespace ZS.EditorTools
                 c.items[id] = k;
                 return k;
             }
-            Kit("kit_workbench", "Workbench Kit", new Color(0.6f, 0.44f, 0.26f), new Color(0.35f, 0.36f, 0.38f), "Flat-packed workbench. Place it to unlock tier 1 crafting: melee upgrades, medical kits, weapon parts.");
-            Kit("kit_workshop", "Gunsmith Workshop Kit", new Color(0.32f, 0.35f, 0.32f), new Color(0.75f, 0.55f, 0.2f), "Vice, files and a reloading press. Place it to unlock tier 2 crafting: ammo and gun mods.");
+            Kit("kit_workbench", "Workbench Kit", new Color(0.6f, 0.44f, 0.26f), new Color(0.35f, 0.36f, 0.38f), "A flat-packed bench and a bag of tools. Place it to unlock tier 1 crafting: melee upgrades, first aid and weapon parts.");
+            Kit("kit_workshop", "Gunsmith Workshop Kit", new Color(0.32f, 0.35f, 0.32f), new Color(0.75f, 0.55f, 0.2f), "A vice, files and a reloading press. Place it to unlock tier 2 crafting: ammunition and gun mods.");
 
             // ---------------------------------------------------------------- mods
             ModDefinition Mod(string id, string name, ModSlot slot, ItemShape shape, Color col, string desc, WeaponDefinition[] fits, System.Action<ModDefinition> set)
@@ -222,13 +222,13 @@ namespace ZS.EditorTools
                 return m;
             }
             var pistols = new[] { glock, revolver, deagle };
-            Mod("mod_reddot", "Red Dot Sight", ModSlot.Sight, ItemShape.ModSight, new Color(0.15f, 0.15f, 0.16f), "Faster, tighter aiming down sights.", new[] { glock, revolver, deagle, uzi, ak, shotgun }, m => { m.adsSpreadMultiplier = 0.6f; m.adsSpeedMultiplier = 1.15f; m.extraAdsZoom = 4f; });
-            Mod("mod_compensator", "Compensator", ModSlot.Muzzle, ItemShape.ModMuzzle, new Color(0.25f, 0.26f, 0.28f), "Vents gas to fight muzzle climb.", new[] { glock, deagle, uzi, ak }, m => { m.recoilMultiplier = 0.72f; m.noiseMultiplier = 1.1f; });
-            Mod("mod_suppressor", "Suppressor", ModSlot.Muzzle, ItemShape.ModSuppressor, new Color(0.12f, 0.12f, 0.13f), "Gunshots barely carry. Zombies far away won't hear you.", new[] { glock, uzi, ak }, m => { m.noiseMultiplier = 0.3f; m.damageMultiplier = 0.92f; m.recoilMultiplier = 0.92f; });
-            Mod("mod_extmag", "Extended Magazine", ModSlot.Magazine, ItemShape.ModMag, new Color(0.22f, 0.22f, 0.24f), "60% more rounds per magazine.", new[] { glock, uzi, ak }, m => { m.magMultiplier = 1.6f; });
-            Mod("mod_light", "Weapon Light", ModSlot.Light, ItemShape.ModLight, new Color(0.16f, 0.16f, 0.18f), "A flashlight taped under the barrel. Press F with the gun in your hands. Fits without any mastery.", new[] { glock, revolver, deagle, uzi, ak, shotgun }, m => { });
-            Mod("mod_nails", "Box of Nails", ModSlot.MeleeHead, ItemShape.ModNails, new Color(0.55f, 0.35f, 0.2f), "Hammer them into a bat for a nasty upgrade.", new[] { bat }, m => { m.damageMultiplier = 1.35f; m.swingSpeedMultiplier = 0.95f; m.namePrefix = "Spiked"; });
-            Mod("mod_grip", "Grip Wrap", ModSlot.MeleeGrip, ItemShape.ModGrip, new Color(0.15f, 0.45f, 0.85f), "Better grip: faster swings, less stamina.", new[] { bat, wrench, crowbar, machete }, m => { m.swingSpeedMultiplier = 1.15f; m.staminaMultiplier = 0.8f; });
+            Mod("mod_reddot", "Red Dot Sight", ModSlot.Sight, ItemShape.ModSight, new Color(0.15f, 0.15f, 0.16f), "Quicker, steadier aiming down the sights.", new[] { glock, revolver, deagle, uzi, ak, shotgun }, m => { m.adsSpreadMultiplier = 0.6f; m.adsSpeedMultiplier = 1.15f; m.extraAdsZoom = 4f; });
+            Mod("mod_compensator", "Compensator", ModSlot.Muzzle, ItemShape.ModMuzzle, new Color(0.25f, 0.26f, 0.28f), "Vents the gas upwards to keep the muzzle down.", new[] { glock, deagle, uzi, ak }, m => { m.recoilMultiplier = 0.72f; m.noiseMultiplier = 1.1f; });
+            Mod("mod_suppressor", "Suppressor", ModSlot.Muzzle, ItemShape.ModSuppressor, new Color(0.12f, 0.12f, 0.13f), "Turns a gunshot into a cough. The dead at the end of the street won't hear a thing.", new[] { glock, uzi, ak }, m => { m.noiseMultiplier = 0.3f; m.damageMultiplier = 0.92f; m.recoilMultiplier = 0.92f; });
+            Mod("mod_extmag", "Extended Magazine", ModSlot.Magazine, ItemShape.ModMag, new Color(0.22f, 0.22f, 0.24f), "Sixty per cent more rounds in every magazine.", new[] { glock, uzi, ak }, m => { m.magMultiplier = 1.6f; });
+            Mod("mod_light", "Weapon Light", ModSlot.Light, ItemShape.ModLight, new Color(0.16f, 0.16f, 0.18f), "A torch taped under the barrel. Press F with the gun in your hands. Fits any gun, no mastery needed.", new[] { glock, revolver, deagle, uzi, ak, shotgun }, m => { });
+            Mod("mod_nails", "Box of Nails", ModSlot.MeleeHead, ItemShape.ModNails, new Color(0.55f, 0.35f, 0.2f), "Hammer them through a bat for a nasty upgrade.", new[] { bat }, m => { m.damageMultiplier = 1.35f; m.swingSpeedMultiplier = 0.95f; m.namePrefix = "Spiked"; });
+            Mod("mod_grip", "Grip Wrap", ModSlot.MeleeGrip, ItemShape.ModGrip, new Color(0.15f, 0.45f, 0.85f), "Cloth tape wound round the handle: quicker swings for less effort.", new[] { bat, wrench, crowbar, machete }, m => { m.swingSpeedMultiplier = 1.15f; m.staminaMultiplier = 0.8f; });
 
             // ---------------------------------------------------------------- backpacks
             BackpackDefinition Pack(string id, string name, int slots, Color a, Color b, string desc)
@@ -242,9 +242,9 @@ namespace ZS.EditorTools
                 c.items[id] = p;
                 return p;
             }
-            Pack("backpack_daypack", "Daypack", 6, new Color(0.25f, 0.45f, 0.75f), new Color(0.15f, 0.25f, 0.45f), "A school backpack.");
-            Pack("backpack_hiking", "Hiking Backpack", 12, new Color(0.85f, 0.45f, 0.15f), new Color(0.3f, 0.4f, 0.3f), "Lots of room.");
-            Pack("rucksack_military", "Military Rucksack", 18, new Color(0.36f, 0.4f, 0.26f), new Color(0.26f, 0.29f, 0.19f), "The biggest bag around.");
+            Pack("backpack_daypack", "School Bag", 6, new Color(0.25f, 0.45f, 0.75f), new Color(0.15f, 0.25f, 0.45f), "A school rucksack with a broken zip. Better than your pockets.");
+            Pack("backpack_hiking", "Hiking Rucksack", 12, new Color(0.85f, 0.45f, 0.15f), new Color(0.3f, 0.4f, 0.3f), "Plenty of room. Made for a weekend in the Beacons.");
+            Pack("rucksack_military", "Army Bergen", 18, new Color(0.36f, 0.4f, 0.26f), new Color(0.26f, 0.29f, 0.19f), "The biggest bag you will find. Army issue, and it shows.");
 
             // ---------------------------------------------------------------- database
             c.db = Asset<ItemDatabase>(Root, "ItemDatabase", true);
