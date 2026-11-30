@@ -40,6 +40,7 @@ namespace ZS.EditorTools
             {
                 EditorSceneManager.OpenScene(PrototypeBuilder.ScenePath);
                 CaptureTimesOfDay();
+                Audit();
                 EditorApplication.Exit(0);
             }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
@@ -52,9 +53,26 @@ namespace ZS.EditorTools
                 PrototypeBuilder.Build(true);
                 Screenshots.CaptureAll();
                 CaptureTimesOfDay();
+                Audit();
                 EditorApplication.Exit(0);
             }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>The same-camera photos of the open scene, then the style audit (rework 2 look-dev rounds).</summary>
+        public static void CaptureAndAudit()
+        {
+            CaptureTimesOfDay();
+            Audit();
+        }
+
+        /// <summary>The style audit of the same scene, copied next to the photos (rework 2, ART008).</summary>
+        static void Audit()
+        {
+            StyleAudit.Run();
+            Directory.CreateDirectory(Dir);
+            foreach (var f in new[] { "style-audit.txt", "style-audit.json" })
+                if (File.Exists("Logs/" + f)) File.Copy("Logs/" + f, Path.Combine(Dir, f), true);
         }
 
         /// <summary>Debug: renders the street at night with the torch in four set-ups and logs the light it adds.</summary>
@@ -162,7 +180,105 @@ namespace ZS.EditorTools
             }
             var tab = GameObject.Find("Tabernacle");
             if (tab) list.Add(new Spot { name = "i_tabernacle", pos = tab.transform.position + tab.transform.forward * 34f + tab.transform.right * 12f + Vector3.up * 9f, target = tab.transform.position + Vector3.up * 10f, fov = 62 });
+            // rework 2 (art stream): street level and aerial in every built section, so one look can be judged
+            // across the whole map (each spot is lit by its own section's atmosphere box, see AtmosphereAt)
+            foreach (var kv in World.WorldLayout.Centres)
+            {
+                if (kv.Key == "morriston" || !GameObject.Find("Region_" + kv.Key)) continue;
+                var c = new Vector3(kv.Value.x, World.WorldLayout.PadHeight.TryGetValue(kv.Key, out var pad) ? pad : 6f, kv.Value.y);
+                if (StreetSpot(c, 260f, out var st)) { st.name = $"s_{kv.Key}_street"; list.Add(st); }
+                else Debug.LogWarning($"[GraphicsShots] {kv.Key}: no street spot found");
+                var g = Ground(c.x, c.z);
+                list.Add(new Spot { name = $"t_{kv.Key}_aerial", pos = g + new Vector3(-170f, 120f, -170f), target = g, fov = 55 });
+            }
             return list;
+        }
+
+        static bool IsStreet(Transform t)
+        {
+            for (int i = 0; t && i < 4; i++, t = t.parent)
+            {
+                string n = t.name.ToLowerInvariant();
+                foreach (var k in new[] { "road", "street", "lane", "pavement", "tarmac", "carriageway", "square", "car park", "carpark", "promenade", "plaza", "parade", "quay", "path" })
+                    if (n.Contains(k)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// An eye-level spot on a street near the centre with a long free view (30-70 m): rings of candidates every
+        /// 12 m, a ray down for the ground, nothing within 0.5 m of the eye, then the longest of 16 sight lines.
+        /// First pass only on things named like a street; second pass on any ground.
+        /// </summary>
+        static bool StreetSpot(Vector3 centre, float radius, out Spot spot)
+        {
+            spot = default;
+            for (int pass = 0; pass < 2; pass++)
+                for (float r = 0f; r <= radius; r += 12f)
+                {
+                    int n = Mathf.Max(1, Mathf.RoundToInt(2f * Mathf.PI * r / 12f));
+                    for (int k = 0; k < n; k++)
+                    {
+                        float a = k * 2f * Mathf.PI / n;
+                        var p = centre + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                        if (!Physics.Raycast(new Vector3(p.x, centre.y + 150f, p.z), Vector3.down, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        if (hit.normal.y < 0.94f || hit.point.y < World.WorldLayout.SeaLevel + 0.4f) continue;
+                        if (pass == 0 && !IsStreet(hit.collider.transform)) continue;
+                        var eye = hit.point + Vector3.up * 1.66f;
+                        if (Physics.CheckSphere(eye, 0.5f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        float best = 0f; Vector3 dir = Vector3.forward;
+                        for (int d = 0; d < 16; d++)
+                        {
+                            var v = Quaternion.Euler(0f, d * 22.5f, 0f) * Vector3.forward;
+                            float dist = Physics.Raycast(eye, v, out var h2, 70f, ~0, QueryTriggerInteraction.Ignore) ? h2.distance : 70f;
+                            if (dist > best) { best = dist; dir = v; }
+                        }
+                        if (best < 30f) continue;
+                        spot = new Spot { pos = eye, target = eye + dir * 30f - Vector3.up * 0.25f, fov = 68 };
+                        Debug.Log($"[GraphicsShots] street spot near {centre}: {eye} on {hit.collider.name}, view {best:0} m (pass {pass})");
+                        return true;
+                    }
+                }
+            return false;
+        }
+
+        /// <summary>
+        /// DayNightCycle blends the section atmosphere boxes at Camera.main (the player). For a photo, put that camera
+        /// at the shot's position and re-apply the clock, so each spot is lit by the section it is in. Restored after.
+        /// </summary>
+        static void AtmosphereAt(DayNightCycle dn, Vector3 p, float hour, float far = 0f)
+        {
+            var main = Camera.main;
+            if (!main)
+            {
+                var go = new GameObject("GraphicsShots_MainProxy") { tag = "MainCamera" };
+                main = go.AddComponent<Camera>();
+                main.enabled = false;
+                main.farClipPlane = 175f;
+            }
+            if (!proxyHome.HasValue) { proxyHome = (main, main.transform.position); proxyFar = main.farClipPlane; }
+            main.transform.position = p;
+            main.farClipPlane = far > 0f ? Mathf.Max(far, proxyFar) : proxyFar;
+            dn.SetHour(hour);
+        }
+
+        static (Camera cam, Vector3 pos)? proxyHome;
+        static float proxyFar = 175f;
+
+        static void RestoreMain()
+        {
+            if (proxyHome.HasValue && proxyHome.Value.cam) { proxyHome.Value.cam.transform.position = proxyHome.Value.pos; proxyHome.Value.cam.farClipPlane = proxyFar; }
+            proxyHome = null;
+            var proxy = GameObject.Find("GraphicsShots_MainProxy");
+            if (proxy) Object.DestroyImmediate(proxy);
+        }
+
+        /// <summary>The player camera's far plane (what the player really sees); aerial photos see further.</summary>
+        static float FarFor(Spot s)
+        {
+            bool aerial = s.pos.y - Ground(s.pos.x, s.pos.z).y > 30f;
+            if (aerial) return 1200f;
+            return proxyHome.HasValue ? Mathf.Max(proxyFar, 100f) : Camera.main ? Mathf.Max(Camera.main.farClipPlane, 100f) : 175f;
         }
 
         /// <summary>Runs the game's DayNightCycle in edit mode (its Awake/Start by reflection) and jumps the clock.</summary>
@@ -191,6 +307,7 @@ namespace ZS.EditorTools
                 if (spots.Count > 0) Render(spots[0], 64, 36, null);
                 foreach (var s in spots)
                 {
+                    AtmosphereAt(dn, s.pos, hour, FarFor(s) > 1000f ? FarFor(s) : 0f);
                     Render(s, 1600, 900, Path.Combine(Dir, $"{s.name}_{label}.png"));
                     // night at street level: also with the player's torch on
                     if (label == "night" && s.pos.y - Ground(s.pos.x, s.pos.z).y < 3f)
@@ -200,9 +317,12 @@ namespace ZS.EditorTools
                 }
                 Debug.Log($"[GraphicsShots] {label} done ({spots.Count} spots)");
             }
-            // the section atmosphere presets (art bible colour scripts) tried on the Morriston street, day and night
+            RestoreMain();
+            dn.SetHour(13f);
+            // the section atmosphere presets tried on the Morriston street (only with -shotPresets: the sections now
+            // have their own street and aerial photos above)
             var presetSpot = spots.Find(x => x.name == "b_street");
-            if (presetSpot.name != null)
+            if (presetSpot.name != null && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-shotPresets") >= 0)
             {
                 foreach (var section in new[] { "riverside", "funfair", "bog", "city" })
                 {
@@ -279,6 +399,8 @@ namespace ZS.EditorTools
                 }
             }
             File.WriteAllText(Path.Combine(Dir, "render_cost.txt"), cost.ToString());
+            // value structure of every photo (research P0-3: darks, lights, saturation), next to the photos
+            StyleAudit.Histograms(Dir);
             Debug.Log("[GraphicsShots] " + cost);
             Object.DestroyImmediate(dn.gameObject);
         }
@@ -291,9 +413,11 @@ namespace ZS.EditorTools
             go.transform.LookAt(s.target);
             cam.fieldOfView = s.fov;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 450f;
+            cam.farClipPlane = FarFor(s);
             var data = go.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
+            // the player camera's volume mask: Default and Ignore Raycast (the sections' grade volumes sit on it)
+            data.volumeLayerMask = (1 << 0) | (1 << 2);
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             cam.targetTexture = rt;
