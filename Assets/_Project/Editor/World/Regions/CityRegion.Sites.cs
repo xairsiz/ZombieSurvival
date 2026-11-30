@@ -673,6 +673,17 @@ namespace ZS.EditorTools.World
                     if (s == 2 && k < 2) b.Quad(soot, new Vector3(tx1 + 0.12f, y, -327f + k * 9f), Vector3.right, Vector3.up, 9f, 12f);
                     if (s == 3 && k < 2) b.Quad(soot, new Vector3(tx0 - 0.12f, y, -327f + k * 9f), Vector3.left, Vector3.up, 9f, 12f);
                 }
+            // fire light spilling over the cladding round the burning floors (additive glow cards, one per face)
+            {
+                var glowMat = CityKit.LightPool(new Color(1f, 0.42f, 0.1f), 0.75f);
+                float gy = ph + 16f * st, gh = 32f;
+                b.Quad(glowMat, new Vector3(0f, gy, tz1 + 0.2f), Vector3.forward, Vector3.up, 40f, gh);
+                b.Quad(glowMat, new Vector3(0f, gy, tz0 - 0.2f), Vector3.back, Vector3.up, 40f, gh);
+                b.Quad(glowMat, new Vector3(tx1 + 0.2f, gy, -322f), Vector3.right, Vector3.up, 30f, gh);
+                b.Quad(glowMat, new Vector3(tx0 - 0.2f, gy, -322f), Vector3.left, Vector3.up, 30f, gh);
+                // and the orange the fire throws on the square below
+                b.Quad(CityKit.LightPool(new Color(1f, 0.45f, 0.12f), 0.35f), new Vector3(0f, 0.2f, -275f), Vector3.up, Vector3.forward, 120f, 70f);
+            }
             var tower = b.Flush(ht, "Tower");
             // flames out of the burning floors, four big fire lights high on the tower (the section's key light), the plume
             for (int k = 0; k < 4; k++)
@@ -686,11 +697,11 @@ namespace ZS.EditorTools.World
                     case 2: pos = L(3f, y, tz0 - 0.6f); yaw = 0f; box = new Vector3(18f, 0f, 1f); break;
                     default: pos = L(tx0 - 0.6f, y, -322f); yaw = 90f; box = new Vector3(12f, 0f, 1f); break;
                 }
-                CityKit.Fire(fxRoot, pos, 3f, false, 0f, 100 + k, box, yaw);
+                CityKit.Fire(fxRoot, pos, 4.5f, false, 0f, 100 + k, box, yaw);
             }
             foreach (var (lx, ly, lz) in new[] { (0f, 0.55f, tz1 + 6f), (tx1 + 6f, 0.62f, -322f), (0f, 0.7f, tz0 - 6f), (tx0 - 6f, 0.5f, -322f) })
             {
-                var l = CityKit.Point(lightsRoot, L(lx, ph + floors * st * ly, lz), K1900, 160f, 1400f, lx == 0f && lz > tz1, "TowerFireLight");
+                var l = CityKit.Point(lightsRoot, L(lx, ph + floors * st * ly, lz), K1900, 200f, 2600f, lx == 0f && lz > tz1, "TowerFireLight");
                 CityKit.Flicker(l, 0.4f, 0.8f, (int)(lx * 7 + lz));
             }
             CityKit.SmokePlume(fxRoot, L(0f, top + 4f, -322f), 2.6f);
@@ -713,8 +724,8 @@ namespace ZS.EditorTools.World
             }
             // windows: 2 m bays with mullions
             // deep orange, not yellow-white: at 6x the 1900 K swatch went through the tonemapper as cream
-            var fire = CityKit.Glow(new Color(1f, 0.32f, 0.04f), 3.6f);
-            var fireDim = CityKit.Glow(new Color(0.9f, 0.2f, 0.03f), 1.8f);
+            var fire = CityKit.Glow(new Color(1f, 0.32f, 0.04f), 5.5f);
+            var fireDim = CityKit.Glow(new Color(0.9f, 0.2f, 0.03f), 2.8f);
             float yc = y + sill + wh * 0.5f;
             void Bay(Vector3 c, Vector3 n, float w)
             {
@@ -914,7 +925,7 @@ namespace ZS.EditorTools.World
             // abandoned and burnt cars along every street
             int cars = 0;
             foreach (var r in EW)
-                for (float x = r.x0 + 25f; x < r.x1 - 20f; x += R(60f, 100f))
+                for (float x = r.x0 + 25f; x < r.x1 - 20f; x += R(85f, 140f))
                 {
                     if (NearNS(x, 4f) || Mathf.Abs(x) < 120f && Mathf.Abs(r.z) < 1f) continue;
                     float lane = (Chance(0.5f) ? 1f : -1f) * (r.w * 0.5f - 1.6f);
@@ -924,7 +935,7 @@ namespace ZS.EditorTools.World
                     cars++;
                 }
             foreach (var r in NS)
-                for (float z = r.z0 + 25f; z < r.z1 - 20f; z += R(50f, 85f))
+                for (float z = r.z0 + 25f; z < r.z1 - 20f; z += R(80f, 130f))
                 {
                     if (NearEW(z, 4f) || Mathf.Abs(r.x) < 1f && z > 220f && z < 310f) continue;
                     float lane = (Chance(0.5f) ? 1f : -1f) * (r.w * 0.5f - 1.6f);
@@ -946,9 +957,13 @@ namespace ZS.EditorTools.World
             var puddle = CityKit.Decal("puddle", CityKit.FxTex("puddle"), Color.white, 0.97f);
             var trash = CityKit.Decal("paper", CityKit.FxTex("paper"), new Color(0.75f, 0.74f, 0.7f), 0.2f);
             int realLamps = 0;
+            Physics.SyncTransforms();   // the blocks' colliders exist now: lamp washes find the facade behind them
+            var washLed = CityKit.LightPool(K4000, 0.55f);
+            var washSodium = CityKit.LightPool(K2000, 0.65f);
             void Lamp(Vector3 foot, Vector3 toRoad, bool sodium)
             {
-                bool on = sodium ? Chance(0.45f) : Chance(0.3f);
+                bool main = Mathf.Abs(foot.x) < 20f || Mathf.Abs(foot.z) < 20f || Mathf.Abs(foot.z - 170f) < 15f;
+                bool on = sodium ? Chance(0.55f) : Chance(main ? 0.55f : 0.35f);
                 b.Cyl(poleMat, foot, foot + Vector3.up * 8f, 0.09f, 8);
                 var head = foot + Vector3.up * 8f + toRoad * 1.2f;
                 b.Cyl(poleMat, foot + Vector3.up * 7.9f, head, 0.06f, 6, false);
@@ -957,14 +972,20 @@ namespace ZS.EditorTools.World
                 b.Col(foot + Vector3.up * 4f, new Vector3(0.2f, 8f, 0.2f));
                 if (on)
                 {
-                    // the pool of light it throws: on the carriageway and the pavement under it
-                    var pool = CityKit.LightPool(sodium ? K2000 : K4000, sodium ? 0.75f : 0.6f);
-                    b.Quad(pool, new Vector3(head.x + toRoad.x * 1.5f, 0.05f, head.z + toRoad.z * 1.5f), Vector3.up, Vector3.forward, 11f, 11f);
-                    b.Quad(pool, new Vector3(foot.x, 0.17f, foot.z), Vector3.up, Vector3.forward, 6f, 6f);
+                    // the pool of light it throws on the wet carriageway and the pavement, and the wash on the facade behind
+                    var pool = CityKit.LightPool(sodium ? K2000 : K4000, sodium ? 1.05f : 0.95f);
+                    b.Quad(pool, new Vector3(head.x + toRoad.x * 1.5f, 0.05f, head.z + toRoad.z * 1.5f), Vector3.up, Vector3.forward, 15f, 15f);
+                    b.Quad(pool, new Vector3(foot.x, 0.17f, foot.z), Vector3.up, Vector3.forward, 8f, 8f);
+                    var from = L(foot.x, 3f, foot.z);
+                    if (Physics.Raycast(from, -toRoad, out var hit, 7f, 1 << 0, QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.normal.y) < 0.2f)
+                    {
+                        var wp = hit.point - O + hit.normal * 0.06f;
+                        b.Quad(sodium ? washSodium : washLed, new Vector3(wp.x, 3.2f - G + O.y, wp.z), hit.normal, Vector3.up, 11f, 7f);
+                    }
                 }
-                if (on && realLamps < 2 && Chance(0.25f))
+                if (on && realLamps < 4 && Chance(main ? 0.45f : 0.15f))
                 {
-                    CityKit.Spot(lightsRoot, L(head.x, head.y - 0.2f, head.z), L(head.x + toRoad.x * 3f, 0f, head.z + toRoad.z * 3f), sodium ? K2000 : K4000, 26f, 110f, 70f, false);
+                    CityKit.Spot(lightsRoot, L(head.x, head.y - 0.2f, head.z), L(head.x + toRoad.x * 3f, 0f, head.z + toRoad.z * 3f), sodium ? K2000 : K4000, 28f, 115f, 90f, false);
                     realLamps++;
                 }
             }
@@ -1031,6 +1052,7 @@ namespace ZS.EditorTools.World
                 b.Box(amber, foot + new Vector3(0f, 3.9f, 0.16f), new Vector3(0.2f, 0.2f, 0.02f));
                 b.Box(amber, foot + new Vector3(0f, 3.9f, -0.16f), new Vector3(0.2f, 0.2f, 0.02f));
             }
+            DressStreets(b);
             // street name plates at the junctions, Welsh first (the 2016 rule for new signs)
             var plate = CityKit.Paint(new Color(0.86f, 0.86f, 0.84f), 0.5f);
             var welsh = new Dictionary<string, string>
@@ -1062,6 +1084,127 @@ namespace ZS.EditorTools.World
             HordeEntry("fence", L(88f, 0.2f, -156f), L(88f, 0.2f, -150f));
             HordeEntry("ramp", L(199.5f, 0.2f, 44f), L(199.5f, 0.2f, 36f));
             HordeEntry("stairTower", L(137f, 0.2f, 47f), L(137f, 0.2f, 52f));
+        }
+
+        /// <summary>
+        /// The night's debris along every pavement, all in the street batch (no extra renderers): tipped wheelie bins and
+        /// bin bags, rubble and plank barricades, police tape between cones, bodies under sheets with drag trails,
+        /// evacuation leaflets, broken glass. Plus the crash at the top of High Street the Cambrian Way view looks down.
+        /// </summary>
+        void DressStreets(MeshBatch b)
+        {
+            b.ResetFrame();
+            var binGreen = CityKit.Paint(new Color(0.2f, 0.3f, 0.22f), 0.45f);
+            var binLid = CityKit.Paint(new Color(0.17f, 0.17f, 0.18f), 0.5f);
+            var bag = CityKit.Paint(new Color(0.17f, 0.17f, 0.18f), 0.8f);
+            var cone = CityKit.Paint(new Color(0.85f, 0.32f, 0.05f), 0.5f);
+            var white = CityKit.Paint(new Color(0.84f, 0.84f, 0.82f), 0.5f);
+            var tapeBlue = CityKit.Paint(new Color(0.16f, 0.26f, 0.62f), 0.55f);
+            var brick = CityKit.Mat("brick2");
+            var conc = CityKit.Mat("concrete");
+            var planks = CityKit.Mat("planks");
+            var leaflet = CityKit.Decal("leaflet", CityKit.FxTex("paper"), new Color(0.96f, 0.86f, 0.3f), 0.2f);
+            var paper = CityKit.Decal("paper", CityKit.FxTex("paper"), new Color(0.75f, 0.74f, 0.7f), 0.2f);
+            var blood = CityKit.Decal("blood", CityKit.FxTex("blood"), Color.white, 0.75f);
+            var trail = CityKit.Decal("trail", CityKit.FxTex("trail"), Color.white, 0.7f);
+            var shard = CityKit.Glass(new Color(0.7f, 0.8f, 0.82f), 0.45f);
+            Quaternion Yaw(float y) => Quaternion.Euler(0f, y, 0f);
+            void Tape(Vector3 a, Vector3 c)
+            {
+                // two cones and a sagging run of blue-and-white police tape between them
+                foreach (var p in new[] { a, c })
+                {
+                    b.Cyl(cone, p, p + Vector3.up * 0.7f, 0.17f, 10);
+                    b.Cyl(white, p + Vector3.up * 0.38f, p + Vector3.up * 0.5f, 0.12f, 10, false);
+                }
+                var d = c - a; float len = new Vector3(d.x, 0f, d.z).magnitude;
+                var rot = Quaternion.LookRotation(new Vector3(d.x, 0f, d.z));
+                int segs = Mathf.Max(2, Mathf.RoundToInt(len / 0.6f));
+                for (int i = 0; i < segs; i++)
+                {
+                    float t = (i + 0.5f) / segs, sag = Mathf.Sin(t * Mathf.PI) * 0.18f;
+                    b.Box(i % 2 == 0 ? tapeBlue : white, Vector3.Lerp(a, c, t) + Vector3.up * (0.66f - sag), new Vector3(0.01f, 0.06f, len / segs + 0.01f), rot);
+                }
+            }
+            void Cluster(Vector3 kerb, Vector3 toWall, int kind)
+            {
+                var pv = kerb + toWall * R(0.8f, 2.6f);
+                switch (kind)
+                {
+                    case 0:   // a wheelie bin on its side, its bags split across the pavement
+                    {
+                        float y = R(0f, 360f);
+                        b.Box(binGreen, pv + Vector3.up * 0.35f, new Vector3(0.6f, 0.7f, 1.05f), Yaw(y) * Quaternion.Euler(0f, 0f, 90f));
+                        b.Box(binLid, pv + Yaw(y) * new Vector3(0.45f, 0.05f, 0f) + Vector3.up * 0.06f, new Vector3(0.62f, 0.05f, 0.7f), Yaw(y + 25f));
+                        for (int i = 0; i < 4; i++) b.Box(bag, pv + new Vector3(R(-1.2f, 1.2f), 0.2f, R(-1.2f, 1.2f)), new Vector3(R(0.45f, 0.7f), R(0.3f, 0.45f), R(0.45f, 0.7f)), Yaw(R(0, 90)) * Quaternion.Euler(R(-12, 12), 0f, R(-12, 12)));
+                        for (int i = 0; i < 3; i++) b.Quad(paper, pv + new Vector3(R(-2f, 2f), 0.025f, R(-2f, 2f)), Vector3.up, Yaw(R(0, 360)) * Vector3.forward, 0.35f, 0.45f);
+                        break;
+                    }
+                    case 1:   // a heap of brick and block and a plank barricade somebody started
+                    {
+                        for (int i = 0; i < 7; i++)
+                            b.Box(Chance(0.5f) ? brick : conc, pv + new Vector3(R(-1f, 1f), R(0.08f, 0.35f), R(-1f, 1f)), new Vector3(R(0.25f, 0.6f), R(0.15f, 0.3f), R(0.2f, 0.45f)), Quaternion.Euler(R(-30, 30), R(0, 180), R(-30, 30)));
+                        for (int i = 0; i < 3; i++)
+                            b.Box(planks, pv + toWall * 1.1f + Vector3.up * (0.3f + i * 0.35f), new Vector3(0.04f, 0.18f, 2.4f), Quaternion.LookRotation(Vector3.Cross(Vector3.up, toWall)) * Quaternion.Euler(0f, 0f, R(-14f, 14f)));
+                        break;
+                    }
+                    case 2:   // police tape across the pavement
+                        Tape(kerb + toWall * 0.4f + Vector3.up * 0.0f, kerb + toWall * 4.0f);
+                        break;
+                    case 3:   // a body under a sheet and the trail that led to it
+                    {
+                        float y = R(0f, 360f);
+                        BodyUnderSheet(b, pv, y);
+                        b.Quad(trail, pv + Yaw(y) * new Vector3(0f, 0.022f, -4.5f), Vector3.up, Yaw(y) * Vector3.forward, 1f, 7f);
+                        break;
+                    }
+                    case 4:   // the evacuation leaflets the army dropped, all over the road
+                    {
+                        var along = Vector3.Cross(Vector3.up, toWall);
+                        for (int i = 0; i < 9; i++)
+                        {
+                            bool road = Chance(0.6f);
+                            var lp = kerb + along * R(-4f, 4f) + (road ? -toWall * R(0.5f, 3f) : toWall * R(0.2f, 3.5f));
+                            lp.y = road ? 0.045f : 0.165f;
+                            b.Quad(leaflet, lp, Vector3.up, Yaw(R(0, 360)) * Vector3.forward, 0.21f, 0.3f);
+                        }
+                        break;
+                    }
+                    default:  // glass from a smashed window, and blood
+                        for (int i = 0; i < 12; i++) b.Box(shard, pv + toWall * 1.2f + new Vector3(R(-1.5f, 1.5f), 0.02f, R(-1.5f, 1.5f)), new Vector3(R(0.05f, 0.3f), 0.01f, R(0.05f, 0.25f)), Yaw(R(0, 180)));
+                        b.Quad(blood, pv + Vector3.up * 0.022f, Vector3.up, Yaw(R(0, 360)) * Vector3.forward, R(1f, 2f), R(1f, 2f));
+                        break;
+                }
+            }
+            int clusters = 0;
+            foreach (var r in EW)
+                for (int s = -1; s <= 1; s += 2)
+                    for (float x = r.x0 + 20f; x < r.x1 - 20f; x += R(28f, 50f))
+                    {
+                        if (NearNS(x, 3f)) continue;
+                        Cluster(new Vector3(x, 0.15f, r.z + s * (r.w * 0.5f + 0.4f)), new Vector3(0f, 0f, s), Ri(0, 6));
+                        clusters++;
+                    }
+            foreach (var r in NS)
+                for (int s = -1; s <= 1; s += 2)
+                    for (float z = r.z0 + 20f; z < r.z1 - 20f; z += R(28f, 50f))
+                    {
+                        if (NearEW(z, 3f)) continue;
+                        Cluster(new Vector3(r.x + s * (r.w * 0.5f + 0.4f), 0.15f, z), new Vector3(s, 0f, 0f), Ri(0, 6));
+                        clusters++;
+                    }
+            // the crash at the top of High Street, under the Cambrian Way view: a cordon, a collision, a burnt-out car
+            Tape(new Vector3(-6.5f, 0.03f, -15.5f), new Vector3(6.5f, 0.03f, -16.5f));
+            for (int i = 0; i < 10; i++) b.Quad(leaflet, new Vector3(R(-6f, 6f), 0.045f, R(-40f, -14f)), Vector3.up, Yaw(R(0, 360)) * Vector3.forward, 0.21f, 0.3f);
+            BodyUnderSheet(b, new Vector3(1.5f, 0.03f, -23f), 80f);
+            b.Quad(blood, new Vector3(-1f, 0.045f, -30f), Vector3.up, Vector3.forward, 2.2f, 2.2f);
+            for (int i = 0; i < 16; i++) b.Box(shard, new Vector3(R(-3f, 3f), 0.045f, R(-34f, -27f)), new Vector3(R(0.05f, 0.3f), 0.01f, R(0.05f, 0.25f)), Yaw(R(0, 180)));
+            PlaceCar("Car_W124_3_Wreck", L(-2.6f, 0.03f, -29f), 28f);
+            PlaceCar("Car_W123_3_Wreck", L(2.2f, 0.03f, -33.5f), 214f);
+            PlaceCar("Car_Burnt_W212", L(3.6f, 0.03f, -64f), 172f);
+            CityKit.Fire(fxRoot, L(3.6f, 0.7f, -64f), 1.1f, false, 1f, 201);
+            Truck("police", L(-3.8f, 0.03f, -20.5f), 100f);
+            Debug.Log($"[City] {clusters} debris clusters on the pavements");
         }
 
         void HordeEntry(string kind, Vector3 pocket, Vector3 street)

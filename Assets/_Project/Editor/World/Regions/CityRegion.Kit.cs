@@ -637,13 +637,13 @@ namespace ZS.EditorTools.World
             sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(0.35f, 1f), new Keyframe(1f, 0.35f)));
             var fr = f.GetComponent<ParticleSystemRenderer>(); fr.renderMode = ParticleSystemRenderMode.VerticalBillboard; fr.sortingFudge = -10f;
 
-            var sparks = NewSystem(root.transform, "Sparks", pos, flameMat, 30);
+            var sparks = NewSystem(root.transform, "Embers", pos, flameMat, 60);
             var sm = sparks.main;
-            sm.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.5f);
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 3.5f);
             sm.startSpeed = new ParticleSystem.MinMaxCurve(2f * scale, 5f * scale);
-            sm.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-            sm.startColor = new Color(1f, 0.6f, 0.2f, 1f);
-            var se = sparks.emission; se.rateOverTime = 8f * scale;
+            sm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+            sm.startColor = new Color(1f, 0.55f, 0.15f, 1f);
+            var se = sparks.emission; se.rateOverTime = 16f * scale;
             var ss = sparks.shape; ss.shapeType = ParticleSystemShapeType.Cone; ss.angle = 25f; ss.radius = 0.3f * scale;
             var sn = sparks.noise; sn.enabled = true; sn.strength = 1.2f; sn.frequency = 0.6f;
 
@@ -659,7 +659,8 @@ namespace ZS.EditorTools.World
                 var e2 = s.emission; e2.rateOverTime = 6f * Mathf.Clamp(smokeHeight, 0.6f, 2f);
                 var s2 = s.shape; s2.shapeType = ParticleSystemShapeType.Cone; s2.angle = 12f; s2.radius = 0.6f * scale;
                 var c2 = s.colorOverLifetime; c2.enabled = true;
-                c2.color = Grad((0f, new Color(0.2f, 0.18f, 0.16f, 0f)), (0.08f, new Color(0.16f, 0.15f, 0.14f, 0.8f)), (0.6f, new Color(0.26f, 0.26f, 0.27f, 0.45f)), (1f, new Color(0.32f, 0.32f, 0.34f, 0f)));
+                // lit from below by the flames: orange-brown low down, grey as it climbs out of the firelight
+                c2.color = Grad((0f, new Color(0.62f, 0.3f, 0.12f, 0f)), (0.08f, new Color(0.42f, 0.22f, 0.12f, 0.85f)), (0.3f, new Color(0.2f, 0.17f, 0.15f, 0.7f)), (0.7f, new Color(0.26f, 0.26f, 0.27f, 0.4f)), (1f, new Color(0.32f, 0.32f, 0.34f, 0f)));
                 var z2 = s.sizeOverLifetime; z2.enabled = true;
                 z2.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.5f), new Keyframe(1f, 4f)));
                 var v2 = s.velocityOverLifetime; v2.enabled = true; v2.space = ParticleSystemSimulationSpace.World;
@@ -690,7 +691,7 @@ namespace ZS.EditorTools.World
             var e = s.emission; e.rateOverTime = 4.5f;
             var sh = s.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 8f; sh.radius = 2f * size;
             var c = s.colorOverLifetime; c.enabled = true;
-            c.color = Grad((0f, new Color(0.12f, 0.11f, 0.1f, 0f)), (0.06f, new Color(0.1f, 0.095f, 0.09f, 0.9f)), (0.5f, new Color(0.2f, 0.2f, 0.21f, 0.6f)), (1f, new Color(0.3f, 0.31f, 0.33f, 0f)));
+            c.color = Grad((0f, new Color(0.7f, 0.32f, 0.12f, 0f)), (0.06f, new Color(0.45f, 0.22f, 0.1f, 0.9f)), (0.22f, new Color(0.16f, 0.14f, 0.13f, 0.8f)), (0.6f, new Color(0.2f, 0.2f, 0.21f, 0.55f)), (1f, new Color(0.3f, 0.31f, 0.33f, 0f)));
             var z = s.sizeOverLifetime; z.enabled = true;
             z.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.4f), new Keyframe(1f, 3.2f)));
             var v = s.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.World;

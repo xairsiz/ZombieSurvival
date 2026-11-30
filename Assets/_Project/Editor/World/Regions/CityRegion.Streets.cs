@@ -270,8 +270,12 @@ namespace ZS.EditorTools.World
                         // the top two floors are alight: flames out of the windows, a plume over the roof
                         burningBuildings++;
                         float fy = top - 0.9f - 3.05f * 1.5f;
-                        CityKit.Fire(fxRoot, b.P(new Vector3(w * 0.5f, fy, -0.35f)), 1.8f, forced, 0f, burningBuildings, new Vector3(w * 0.8f, 0f, 0.4f), b.R.eulerAngles.y);
+                        CityKit.Fire(fxRoot, b.P(new Vector3(w * 0.5f, fy, -0.35f)), 2.4f, forced, 0f, burningBuildings, new Vector3(w * 0.8f, 0f, 0.4f), b.R.eulerAngles.y);
                         CityKit.SmokePlume(fxRoot, b.P(new Vector3(w * 0.5f, top, depth * 0.5f)), 1.2f);
+                        // fire light on the facade round the burning floors and on the street in front
+                        b.Quad(CityKit.LightPool(new Color(1f, 0.42f, 0.1f), 0.8f), new Vector3(w * 0.5f, fy + 1f, -0.06f), Vector3.back, Vector3.up, w + 8f, 14f);
+                        b.Quad(CityKit.LightPool(new Color(1f, 0.45f, 0.12f), 0.45f), new Vector3(w * 0.5f, 0.02f, -2.2f), Vector3.up, Vector3.back, w + 6f, 4.2f);     // the pavement
+                        b.Quad(CityKit.LightPool(new Color(1f, 0.45f, 0.12f), 0.55f), new Vector3(w * 0.5f, -0.1f, -11f), Vector3.up, Vector3.back, w + 14f, 13f);    // the carriageway
                     }
                 }
                 a += w;
@@ -392,6 +396,16 @@ namespace ZS.EditorTools.World
                 }
                 b.Box(wall, new Vector3((prev + w) * 0.5f, (yw0 + yw1) * 0.5f, 0.15f), new Vector3(w - prev, wh, 0.3f), null, false, false);
                 if (style == 0 || style == 2) b.Box(trim, new Vector3(w * 0.5f, y0 + 0.05f, 0.02f), new Vector3(w, 0.16f, 0.36f));        // string course
+                // windows in both side walls too: where a neighbour is lower, or at a block corner, the gable shows them
+                // (where a neighbour stands against the wall they sit inside its body and are never seen)
+                for (float z = 2.2f; z < d - 1.5f; z += 3.2f)
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        float sx = s < 0 ? -0.02f : w + 0.02f;
+                        var sk = PickWindow(burning && f >= floors - 2);
+                        b.Quad(WindowMat(sk), new Vector3(sx, (yw0 + yw1) * 0.5f, z), new Vector3(s, 0f, 0f), Vector3.up, 1.2f, wh);
+                        b.Box(trim, new Vector3(s < 0 ? -0.07f : w + 0.07f, yw0 - 0.04f, z), new Vector3(0.14f, 0.09f, 1.4f));
+                    }
             }
             // parapet, cornice, rain grime under the cornice
             b.Box(wall, new Vector3(w * 0.5f, H + 0.45f, 0.15f), new Vector3(w, 0.9f, 0.3f), null, false, false);
@@ -463,7 +477,11 @@ namespace ZS.EditorTools.World
             }
             if (state == 3 || state == 1)
             {
-                b.Quad(darkGlass, new Vector3(ocx, (0.6f + fy0 - 0.34f) * 0.5f, 0.14f), Vector3.back, Vector3.up, ow, fy0 - 0.94f);
+                // one shop in five still glows: a fridge, a light box, the emergency light on a battery; it spills onto the pavement
+                bool glowing = Chance(0.22f);
+                b.Quad(glowing ? CityKit.Glow(Chance(0.5f) ? new Color(1f, 0.8f, 0.58f) : new Color(0.7f, 0.82f, 0.95f), 0.32f) : darkGlass,
+                    new Vector3(ocx, (0.6f + fy0 - 0.34f) * 0.5f, 0.14f), Vector3.back, Vector3.up, ow, fy0 - 0.94f);
+                if (glowing) b.Quad(CityKit.LightPool(new Color(1f, 0.85f, 0.65f), 0.45f), new Vector3(ocx, 0.02f, -1.6f), Vector3.up, Vector3.forward, ow + 1f, 3.6f);
                 for (float x = ox0 + ow / 3f; x < ox1 - 0.5f; x += ow / 3f)
                     b.Box(metalDark, new Vector3(x, (0.6f + fy0) * 0.5f, 0.12f), new Vector3(0.07f, fy0 - 0.6f, 0.08f));
                 return;

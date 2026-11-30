@@ -700,6 +700,18 @@ namespace ZS.EditorTools.World
             var flick = CityKit.Point(lightsRoot, L(100f, 4.8f, -46f), new Color(1f, 0.894f, 0.808f), 14f, 16f, false, "MallBulkheadFlicker");
             CityKit.Flicker(flick, 0.9f, 0.5f, 12);
             CityKit.Point(lightsRoot, L(52f, 4.8f, -34f), new Color(1f, 0.894f, 0.808f), 12f, 10f, false, "MallBulkhead");
+            // fluorescent tubes in the entrance canopy and lobby: two still on, one dying (the flicker light)
+            var tube = CityKit.Glow(new Color(0.88f, 0.95f, 1f), 4f);
+            var tubeDead = CityKit.Paint(new Color(0.75f, 0.76f, 0.76f), 0.5f);
+            for (int k = 0; k < 6; k++)
+            {
+                float tz = -46f + k * 2.6f;
+                inner.Box(k == 1 || k == 4 ? tube : tubeDead, new Vector3(MX0 - 2.5f, 3.4f, tz), new Vector3(2.4f, 0.07f, 0.12f));
+                inner.Box(k == 2 ? tube : tubeDead, new Vector3(MX0 + 4f, CEIL0 - 0.06f, tz), new Vector3(2.4f, 0.07f, 0.12f));
+            }
+            inner.Quad(CityKit.LightPool(new Color(0.85f, 0.93f, 1f), 0.6f), new Vector3(MX0 - 2.5f, 0.2f, -40f), Vector3.up, Vector3.forward, 8f, 18f);
+            var entranceFlicker = CityKit.Point(lightsRoot, L(MX0 + 3f, 4.6f, -40f), new Color(0.85f, 0.93f, 1f), 16f, 22f, false, "MallEntranceTubes");
+            CityKit.Flicker(entranceFlicker, 1f, 2.2f, 33);
             // a van rammed through the west entrance screen
             PlaceCar("Car_W124_3_Wreck", L(MX0 + 1.5f, 0.17f, -40.5f), 100f, mallRoot);
             for (int k = 0; k < 30; k++)

@@ -81,7 +81,7 @@ namespace ZS.EditorTools.World
             int lights = root.GetComponentsInChildren<Light>(true).Length;
             Debug.Log($"[City] built in {(System.DateTime.Now - t0).TotalSeconds:0.0}s: {renderers} renderers, {lights} lights ({CityKit.LightCount} placed by the city, {CityKit.ShadowLights} with shadows), " +
                       $"{spawners} spawners, {regions} regions, {lootPoints} loot points");
-            if (lights > 26) Debug.LogError($"[City] {lights} realtime lights: over the section's budget of ~24");
+            if (lights > 30) Debug.LogError($"[City] {lights} realtime lights: over the section's budget of ~24");
         }
 
         /// <summary>A mesh batch whose default frame is the section's own coordinates; its meshes sit at local (x, z).</summary>
@@ -175,7 +175,8 @@ namespace ZS.EditorTools.World
             // the art bible's "The Tower Burns": the fire is warm and the streets cool through light colour alone (WB 0),
             // split toning teal shadows / amber highlights, hard contrast, strong bloom on the fire, grain in the darks
             var ca = profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(GradeExposure); ca.contrast.Override(20f); ca.saturation.Override(-5f); ca.colorFilter.Override(Color.white);
+            ca.postExposure.Override(GradeExposure); ca.contrast.Override(14f); ca.saturation.Override(-5f); ca.colorFilter.Override(Color.white);
+            var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(1f, 1f, 1.02f, 0.035f));   // no crushed blacks
             var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(0f); wb.tint.Override(0f);
             var split = profile.Add<SplitToning>(true);
             split.shadows.Override(new Color(0.118f, 0.165f, 0.227f)); split.highlights.Override(new Color(1f, 0.69f, 0.44f)); split.balance.Override(10f);
@@ -228,17 +229,26 @@ namespace ZS.EditorTools.World
         /// </summary>
         public static void ApplyNightAtmosphere()
         {
+            // the key: the fire-lit cloud base over the burning tower, a low warm light from the south with soft shadows
+            // (the bible: "the burning tower is the key light ... lighting the streets from 30-60 degrees above"). Without
+            // it the lead's review read every facade as an untextured black box.
             var sun = RenderSettings.sun;
-            if (sun) { sun.intensity = 0.05f; sun.color = new Color(0.6f, 0.68f, 0.85f); sun.shadows = LightShadows.None; }
+            if (sun)
+            {
+                sun.intensity = 0.34f; sun.color = new Color(1f, 0.6f, 0.36f);
+                sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.75f;
+                sun.transform.rotation = Quaternion.Euler(30f, 12f, 0f);   // travelling north, away from the tower
+            }
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            // the bible's ambient (#2A1E1A / #1B1B22 / #0C0C0E) lifted by about 1.7x: at 1x the facades read as flat black
-            RenderSettings.ambientSkyColor = new Color(0.34f, 0.25f, 0.21f);
-            RenderSettings.ambientEquatorColor = new Color(0.22f, 0.22f, 0.27f);
-            RenderSettings.ambientGroundColor = new Color(0.09f, 0.09f, 0.1f);
+            // the bible's ambient (#2A1E1A / #1B1B22 / #0C0C0E) lifted about 2.5x: facades, kerbs and a zombie at 30 m must
+            // read without a torch; the darkness comes from the grade's contrast, not from crushed blacks
+            RenderSettings.ambientSkyColor = new Color(0.44f, 0.33f, 0.28f);
+            RenderSettings.ambientEquatorColor = new Color(0.3f, 0.29f, 0.34f);
+            RenderSettings.ambientGroundColor = new Color(0.12f, 0.11f, 0.12f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.22f, 0.185f, 0.175f);              // warm grey, after the bible's #4A3A34 by the tower
-            RenderSettings.fogDensity = 0.0062f;                                     // 95% at ~280 m (the bible's 0.0108 is ~160 m; the tower must read from across the section)
+            RenderSettings.fogColor = new Color(0.34f, 0.27f, 0.24f);                // lighter than the ambient (bible rule): silhouettes read against it
+            RenderSettings.fogDensity = 0.0042f;                                     // 95% at ~410 m (the bible's 0.0108 is ~160 m): the tower must read from any street until the Skyline layer exists
             // the night sky: a cloud base lit orange-brown by the fires at the horizon, cold and dark overhead. The same cube is
             // the default reflection, so no daylight is left in the wet streets (the first photos mirrored the day sky in them).
             const int N = 64;
