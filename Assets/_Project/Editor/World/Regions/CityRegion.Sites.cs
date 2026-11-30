@@ -193,7 +193,7 @@ namespace ZS.EditorTools.World
             b.Solid(brick, new Vector3((x0 - 105f) * 0.5f, ch * 0.5f, cz1 - 0.2f), new Vector3(-105f - x0, ch, 0.4f));
             b.Solid(brick, new Vector3((-95f + x1) * 0.5f, ch * 0.5f, cz1 - 0.2f), new Vector3(x1 + 95f, ch, 0.4f));
             b.Solid(brick, new Vector3(-100f, (3.6f + ch) * 0.5f, cz1 - 0.2f), new Vector3(10f, ch - 3.6f, 0.4f));
-            CityKit.Text(signs, "TAWE INTERCHANGE  CYFNEWIDFA TAWE", L(-100f, 4.4f, cz1 + 0.05f), Vector3.forward, 0.38f, new Color(0.92f, 0.9f, 0.85f));
+            CityKit.Text(signs, "TAWE INTERCHANGE  CYFNEWIDFA TAWE", L(-140f, 4.4f, cz1 + 0.05f), Vector3.forward, 0.38f, new Color(0.92f, 0.9f, 0.85f));
             b.Box(panel, new Vector3((x0 + x1) * 0.5f, ch + 0.4f, (cz0 + cz1) * 0.5f), new Vector3(x1 - x0 + 0.6f, 0.8f, cz1 - cz0 + 0.6f));   // roof slab
             b.Box(CityKit.Mat("ceiling"), new Vector3((x0 + x1) * 0.5f, ch - 0.02f, (cz0 + cz1) * 0.5f), new Vector3(x1 - x0, 0.05f, cz1 - cz0), null, true, false);
             b.Solid(panel, new Vector3(x0 + 0.2f, ch * 0.5f, (cz0 + cz1) * 0.5f), new Vector3(0.4f, ch, cz1 - cz0));
@@ -293,22 +293,32 @@ namespace ZS.EditorTools.World
             Perimeter(new Vector3(x0, 0.18f, z0), new Vector3(x0, 0.18f, cz0), new[] { (24f, 40f) });       // west: the Mansel Road gate z -122..-106
             Perimeter(new Vector3(x0, 0.18f, z0), new Vector3(x1, 0.18f, z0), new[] { (76f, 92f) });         // south: the Picton Street gate x -110..-94
             Perimeter(new Vector3(x1, 0.18f, z0), new Vector3(x1, 0.18f, cz0), new[] { (66f, 72f) });        // east: the High Street pedestrian gate z -80..-74
-            var seal = Node(st, "Crescendo_BusStationSeal");
-            seal.position = L(-100f, 0.2f, -80f);
-            SealShutter(b, seal, "Seal_Gate_West", new Vector3(x0, 0.18f, -114f), Vector3.right, 16f, 4.6f);
-            SealShutter(b, seal, "Seal_Gate_South", new Vector3(-102f, 0.18f, z0), Vector3.forward, 16f, 4.6f);
-            SealShutter(b, seal, "Seal_Gate_East", new Vector3(x1, 0.18f, -77f), Vector3.left, 6f, 3.2f);
-            // the concourse's street doors onto Cambrian Way: an opening with its own shutter
-            SealShutter(b, seal, "Seal_Shutter_North", new Vector3(-100f, 0.18f, cz1), Vector3.back, 10f, 3.6f);
-            // the shutter control: a yellow box, a key switch and a red mushroom button, lit by its own amber lamp
+            // ---- the crescendo: CRESCENDO_BusStation, laid out for the integration pass's generic CrescendoEvent (hold E on
+            // "Switch", "Shutter" slides down SealDrop metres over N seconds, "ShutterBlock" and "Beacon" are toggled, noise)
+            var cres = Node(st, "CRESCENDO_BusStation");
+            cres.position = L(-100f, 0.2f, -80f);
+            var shutterRoot = Node(cres, "Shutter");        // all four gate panels, raised; lowering this one object seals the station
+            var blockRoot = Node(cres, "ShutterBlock");     // the closed gates' collision and navmesh carving (inactive while open)
+            var beaconRoot = Node(cres, "Beacon");          // amber beacons and their light (off until the seal is thrown)
+            SealGate(cres, shutterRoot, blockRoot, beaconRoot, "West", new Vector3(x0, 0.18f, -114f), Vector3.right, 16f);
+            SealGate(cres, shutterRoot, blockRoot, beaconRoot, "South", new Vector3(-102f, 0.18f, z0), Vector3.forward, 16f);
+            SealGate(cres, shutterRoot, blockRoot, beaconRoot, "East", new Vector3(x1, 0.18f, -77f), Vector3.left, 6f);
+            // the concourse's street doors onto Cambrian Way: a gate frame in front of the opening
+            SealGate(cres, shutterRoot, blockRoot, beaconRoot, "North", new Vector3(-100f, 0.18f, cz1 + 0.6f), Vector3.back, 10.4f);
+            var beaconLight = CityKit.Point(beaconRoot, L(-100f, 4.2f, -60f), new Color(1f, 0.55f, 0.1f), 60f, 120f, false, "BeaconLight");
+            CityKit.Flicker(beaconLight, 0.9f, 2.5f, 7);
+            blockRoot.gameObject.SetActive(false);
+            beaconRoot.gameObject.SetActive(false);
+            // the switch: a yellow control box, a key switch and a red mushroom button by the ticket hall doors
             var panelPos = new Vector3(-92f, 0.18f, -38f);
-            b.Solid(CityKit.Paint(new Color(0.85f, 0.68f, 0.1f), 0.5f), panelPos + new Vector3(0f, 1.2f, -0.3f), new Vector3(0.8f, 1.1f, 0.35f));
+            b.Box(CityKit.Paint(new Color(0.85f, 0.68f, 0.1f), 0.5f), panelPos + new Vector3(0f, 1.2f, -0.3f), new Vector3(0.8f, 1.1f, 0.35f));
             b.Box(CityKit.Glow(new Color(1f, 0.08f, 0.04f), 3f), panelPos + new Vector3(0f, 1.3f, -0.5f), new Vector3(0.14f, 0.14f, 0.08f));
             b.Box(CityKit.Glow(new Color(1f, 0.55f, 0.1f), 6f), panelPos + new Vector3(0f, 2.3f, -0.25f), new Vector3(0.18f, 0.18f, 0.18f));
-            var ctrl = Node(seal, "Seal_ControlPanel");
-            ctrl.position = L(panelPos.x, 1.3f, panelPos.z - 0.5f);
+            var sw = Node(cres, "Switch");
+            sw.position = L(panelPos.x, 1.38f, panelPos.z - 0.3f);
+            sw.gameObject.AddComponent<BoxCollider>().size = new Vector3(0.8f, 1.1f, 0.35f);
             CityKit.Text(signs, "SHUTTER CONTROL", L(panelPos.x, 1.9f, panelPos.z - 0.5f), Vector3.back, 0.08f, new Color(0.08f, 0.06f, 0.04f));
-            
+
             // the safe room after the seal: the holdouts' corner of the concourse
             var safe = Node(st, "SafeZone_BusStation");
             safe.position = L(-170f, 0.2f, -30f);
@@ -335,36 +345,47 @@ namespace ZS.EditorTools.World
             HordeEntry("wallTop", L(x1 + 1.5f, 0.2f, -120f), L(x1 - 3f, 0.2f, -120f));
         }
 
+        /// <summary>How far the gate panels drop when the seal is thrown (all four gates share it, so one "Shutter" move closes them).</summary>
+        public const float SealDrop = 4.2f;
+
         /// <summary>
-        /// A roller shutter across a gap, raised: the curtain is its own object ("Curtain", rolled up under the box), with
-        /// a "ClosedPose" child marking where it ends when it comes down. The seal crescendo lowers it (integration pass).
+        /// One vertical-lift security gate: a steel guide frame twice the opening's height (static), the corrugated panel
+        /// hanging raised in it with its own collider (under "Shutter"), the closed gate's blocker (under "ShutterBlock")
+        /// and an amber beacon on each post (under "Beacon").
         /// </summary>
-        void SealShutter(MeshBatch site, Transform seal, string name, Vector3 centre, Vector3 inward, float width, float height)
+        void SealGate(Transform cres, Transform shutterRoot, Transform blockRoot, Transform beaconRoot, string name, Vector3 centre, Vector3 inward, float width)
         {
-            var g = Node(seal, name);
-            g.position = L(centre.x, centre.y, centre.z);
-            g.rotation = Quaternion.LookRotation(inward);
-            var b = new MeshBatch(g.position, Matrix4x4.identity);
-            b.M = Matrix4x4.TRS(g.position, g.rotation, Vector3.one);
-            // posts and the roller box
-            foreach (int s in new[] { -1, 1 }) b.Solid(steel, new Vector3(s * (width * 0.5f + 0.2f), (height + 0.6f) * 0.5f, 0f), new Vector3(0.35f, height + 0.6f, 0.35f));
-            b.Box(CityKit.Paint(new Color(0.38f, 0.4f, 0.42f), 0.45f), new Vector3(0f, height + 0.35f, 0f), new Vector3(width + 0.8f, 0.7f, 0.7f));
-            b.Box(yellowPaint, new Vector3(0f, height + 0.35f, -0.36f), new Vector3(width + 0.8f, 0.12f, 0.02f));
-            // an amber warning beacon on each post (what starts turning when the seal is thrown) and its light on the ground
+            float h = SealDrop;
+            var pos = L(centre.x, centre.y, centre.z);
+            var rot = Quaternion.LookRotation(inward);
+            MeshBatch Local() { var mb = new MeshBatch(pos, Matrix4x4.identity); mb.M = Matrix4x4.TRS(pos, rot, Vector3.one); return mb; }
+            // the frame: guide posts, a head beam with hazard stripes, the light the beacons will throw
+            var f = Local();
+            foreach (int s in new[] { -1, 1 }) f.Solid(steel, new Vector3(s * (width * 0.5f + 0.22f), h + 0.3f, 0f), new Vector3(0.4f, h * 2f + 0.6f, 0.4f));
+            f.Box(CityKit.Paint(new Color(0.38f, 0.4f, 0.42f), 0.45f), new Vector3(0f, h * 2f + 0.45f, 0f), new Vector3(width + 0.9f, 0.5f, 0.5f));
+            for (int k = 0; k < Mathf.RoundToInt(width / 0.8f); k++)
+                f.Box(k % 2 == 0 ? yellowPaint : dark, new Vector3(-width * 0.5f + 0.4f + k * 0.8f, h * 2f + 0.45f, -0.26f), new Vector3(0.8f, 0.3f, 0.02f));
+            var frame = f.Flush(cres, "Frame_" + name);
+            CityKit.Text(signs, "KEEP CLEAR", pos + rot * new Vector3(0f, 1.6f, -0.24f), -inward, 0.16f, new Color(0.08f, 0.07f, 0.05f));
+            // the panel, hanging raised: bottom edge just above the opening
+            var p = Local();
+            p.Box(CityKit.Mat("shutter"), new Vector3(0f, h + 0.15f + h * 0.5f, 0f), new Vector3(width, h, 0.06f));
+            p.Box(steel, new Vector3(0f, h + 0.15f, 0f), new Vector3(width, 0.1f, 0.12f));
+            p.Col(new Vector3(0f, h + 0.15f + h * 0.5f, 0f), new Vector3(width, h, 0.2f));
+            p.Flush(shutterRoot, name);
+            // the closed gate's blocker: collision plus a carving obstacle so the horde paths round a sealed station
+            var blk = new GameObject(name);
+            blk.transform.SetParent(blockRoot, false);
+            blk.transform.SetPositionAndRotation(pos + Vector3.up * (h * 0.5f + 0.15f), rot);
+            blk.AddComponent<BoxCollider>().size = new Vector3(width, h, 0.3f);
+            var obs = blk.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+            obs.carving = true; obs.size = new Vector3(width, h, 0.4f);
+            // the beacons
+            var bb = Local();
             foreach (int s in new[] { -1, 1 })
-                b.Cyl(CityKit.Glow(new Color(1f, 0.55f, 0.08f), 6f), new Vector3(s * (width * 0.5f + 0.2f), height + 0.75f, 0f), new Vector3(s * (width * 0.5f + 0.2f), height + 1.0f, 0f), 0.12f, 10);
-            b.Quad(CityKit.LightPool(new Color(1f, 0.55f, 0.1f), 0.5f), new Vector3(0f, 0.05f, 2.5f), Vector3.up, Vector3.forward, width + 6f, 8f);
-            b.Flush(g, "Frame");
-            var cb = new MeshBatch(g.position, Matrix4x4.identity);
-            cb.M = Matrix4x4.TRS(g.position, g.rotation, Vector3.one);
-            cb.Box(CityKit.Mat("shutter"), new Vector3(0f, height - 0.15f, 0f), new Vector3(width, 0.3f, 0.06f));
-            cb.Box(steel, new Vector3(0f, height - 0.32f, 0f), new Vector3(width, 0.08f, 0.1f));
-            var curtain = cb.Flush(g, "Curtain");
-            var closed = new GameObject("ClosedPose").transform;
-            closed.SetParent(g, false);
-            closed.localPosition = new Vector3(0f, height * 0.5f, 0f);
-            closed.localScale = new Vector3(width, height, 0.06f);
-            CityKit.Text(signs, "KEEP CLEAR", L(centre.x, height + 0.35f, centre.z) - inward * 0.38f, -inward, 0.14f, new Color(0.08f, 0.07f, 0.05f));
+                bb.Cyl(CityKit.Glow(new Color(1f, 0.55f, 0.08f), 8f), new Vector3(s * (width * 0.5f + 0.22f), h * 2f + 0.6f, 0f), new Vector3(s * (width * 0.5f + 0.22f), h * 2f + 0.95f, 0f), 0.13f, 10);
+            bb.Quad(CityKit.LightPool(new Color(1f, 0.55f, 0.1f), 0.55f), new Vector3(0f, 0.05f, 2.5f), Vector3.up, Vector3.forward, width + 6f, 8f);
+            bb.Flush(beaconRoot, name);
         }
 
         void ChalkCross(MeshBatch b, Vector3 p, Vector3 normal)
@@ -434,6 +455,15 @@ namespace ZS.EditorTools.World
                     foreach (float z in new[] { 46f, 113f })
                         b.Box(linePaint, new Vector3(x, lv * lh + 0.17f + (lv == 0 ? 0.02f : 0f), z), new Vector3(0.1f, 0.02f, 5f));
             b.Solid(conc, new Vector3(x0 - 3f, 7f, z0 + 3f), new Vector3(6f, 14f, 6f));
+            // a few deck lights still on the car park's own supply: fittings under each slab and the pool they throw
+            var fitting = CityKit.Glow(new Color(0.85f, 0.95f, 1f), 3f);
+            for (int lv = 0; lv < 3; lv++)
+                foreach (var (fx, fz) in new[] { (152f, 62f), (176f, 94f), (186f, 54f) })
+                {
+                    if ((lv + (int)fx) % 3 == 0) continue;
+                    b.Box(fitting, new Vector3(fx, (lv + 1) * lh - 0.35f, fz), new Vector3(1.3f, 0.06f, 0.2f));
+                    b.Quad(CityKit.LightPool(new Color(0.8f, 0.9f, 1f), 0.45f), new Vector3(fx, lv * lh + (lv == 0 ? 0.2f : 0.02f), fz), Vector3.up, Vector3.forward, 9f, 9f);
+                }
             CityKit.Text(signs, "MARINERS CAR PARK", L(x0 - 0.3f, 11f, 80f), Vector3.left, 1.1f, new Color(0.92f, 0.9f, 0.85f));
             CityKit.Text(signs, "P", L(x0 - 0.3f, 8.5f, 80f), Vector3.left, 2f, new Color(0.2f, 0.4f, 0.9f));
             b.Flush(cp, "CarPark");
@@ -579,9 +609,10 @@ namespace ZS.EditorTools.World
             {
                 float y = ph + f * st;
                 b.Solid(clad, new Vector3(-3f, y - 0.0f, (tz0 + tz1) * 0.5f), new Vector3(24f, 0.3f, tz1 - tz0));    // floor slab (the stair core stays open)
-                b.Box(CityKit.Mat("carpet", new Color(0.55f, 0.25f, 0.22f)), new Vector3(-3f, y + 0.16f, -322f), new Vector3(24f, 0.02f, 2.2f));
-                b.Box(CityKit.Mat("carpet", new Color(0.62f, 0.6f, 0.55f)), new Vector3(-3f, y + 0.16f, -317f), new Vector3(24f, 0.02f, 7.6f));
-                b.Box(CityKit.Mat("carpet", new Color(0.62f, 0.6f, 0.55f)), new Vector3(-3f, y + 0.16f, -327f), new Vector3(24f, 0.02f, 7.6f));
+                // (the carpet set stayed black under the emergency lights in the third build's photos: worn boards instead)
+                b.Box(CityKit.Mat("wood", new Color(0.7f, 0.5f, 0.42f)), new Vector3(-3f, y + 0.16f, -322f), new Vector3(24f, 0.02f, 2.2f));
+                b.Box(CityKit.Mat("wood"), new Vector3(-3f, y + 0.16f, -317f), new Vector3(24f, 0.02f, 7.6f));
+                b.Box(CityKit.Mat("wood"), new Vector3(-3f, y + 0.16f, -327f), new Vector3(24f, 0.02f, 7.6f));
                 b.Box(CityKit.Mat("ceiling"), new Vector3(0f, y + st - 0.17f, (tz0 + tz1) * 0.5f), new Vector3(tx1 - tx0, 0.04f, tz1 - tz0), null, true, false);
                 var wp = CityKit.Mat("wallpaper", new Color(0.85f, 0.8f, 0.7f));
                 for (float x = tx0; x < 9f; x += 4.8f)
@@ -777,7 +808,8 @@ namespace ZS.EditorTools.World
                 CityKit.Prop(cp, "flood_lights", L(x, 6f, z), yaw, 1f, false);
                 b.Box(CityKit.Glow(K5000, 9f), new Vector3(x, 6.2f, z) + Quaternion.Euler(0, yaw, 0) * new Vector3(0f, 0f, 0.25f), new Vector3(0.9f, 0.5f, 0.05f));
             }
-            CityKit.Spot(lightsRoot, L(-14f, 6.3f, zc + 10f), L(0f, 0f, zc - 6f), K5000, 70f, 70f, 600f, true);
+            CityKit.Spot(lightsRoot, L(-14f, 6.3f, zc + 10f), L(0f, 0f, zc - 6f), K5000, 70f, 70f, 900f, true);
+            b.Quad(CityKit.LightPool(K5000, 0.5f), new Vector3(-4f, 0.06f, zc), Vector3.up, Vector3.forward, 22f, 26f);
             var tower = new Vector3(-16f, 0.15f, zc - 8f);
             for (int k = 0; k < 4; k++)
             {
@@ -882,7 +914,7 @@ namespace ZS.EditorTools.World
             // abandoned and burnt cars along every street
             int cars = 0;
             foreach (var r in EW)
-                for (float x = r.x0 + 25f; x < r.x1 - 20f; x += R(45f, 80f))
+                for (float x = r.x0 + 25f; x < r.x1 - 20f; x += R(60f, 100f))
                 {
                     if (NearNS(x, 4f) || Mathf.Abs(x) < 120f && Mathf.Abs(r.z) < 1f) continue;
                     float lane = (Chance(0.5f) ? 1f : -1f) * (r.w * 0.5f - 1.6f);

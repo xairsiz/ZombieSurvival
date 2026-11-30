@@ -483,7 +483,7 @@ namespace ZS.EditorTools.World
             b.Solid(body, new Vector3(0.1f, h * 0.5f, d * 0.5f), new Vector3(0.2f, h, d));
             b.Solid(body, new Vector3(w - 0.1f, h * 0.5f, d * 0.5f), new Vector3(0.2f, h, d));
             b.Box(body, new Vector3(w * 0.5f, h + 0.45f, 0f), new Vector3(w, 0.9f, 0.25f));
-            CityKit.Text(signs, name, b.P(new Vector3(w * 0.5f, h + 0.45f, -0.15f)), b.D(Vector3.back), 0.48f, new Color(0.98f, 0.92f, 0.75f));
+            CityKit.Text(signs, name, b.P(new Vector3(w * 0.5f, h + 0.45f, -0.15f)), b.D(Vector3.back), 0.48f, new Color(0.5f, 0.47f, 0.42f));
             // dead menu boards, one still lit on the emergency circuit
             b.Quad(i == 2 ? CityKit.Glow(new Color(0.9f, 0.75f, 0.5f), 1.2f) : darkGlass, new Vector3(w * 0.5f, 2.6f, d - 0.25f), Vector3.back, Vector3.up, w - 1.5f, 1.1f);
             b.Solid(CityKit.Paint(new Color(0.65f, 0.66f, 0.67f), 0.55f, 0.9f), new Vector3(w * 0.5f, 0.45f, d - 0.6f), new Vector3(w - 0.8f, 0.9f, 0.9f));
@@ -509,7 +509,8 @@ namespace ZS.EditorTools.World
             for (float x = MX0 + 6f; x < MX1; x += 8f)
                 inner.Box(Chance(0.3f) ? tubeOn : CityKit.Paint(new Color(0.7f, 0.7f, 0.7f), 0.5f), new Vector3(x, ch - 0.05f, zc), new Vector3(1.5f, 0.06f, 0.2f));
             // the corridor's south wall, with doors into each room
-            var rooms = new[] { (MX0, 26f, "GENTS"), (26f, 34f, "LADIES"), (34f, 52f, "SECURITY"), (52f, 90f, "PLANT ROOM"), (90f, 118f, "GOODS IN"), (118f, MX1, "STORES") };
+            // (the security office was 18 x 16 m in the fourth build's photo, a cavern: now 12 x 10 m with a store beside it)
+            var rooms = new[] { (MX0, 26f, "GENTS"), (26f, 34f, "LADIES"), (34f, 46f, "SECURITY"), (46f, 52f, "STORE"), (52f, 90f, "PLANT ROOM"), (90f, 118f, "GOODS IN"), (118f, MX1, "STORES") };
             foreach (var (x0, x1, label) in rooms)
             {
                 float door = x0 + 2.2f;
@@ -540,48 +541,51 @@ namespace ZS.EditorTools.World
             }
 
             // ---- the security office: the safehouse
-            float sx0 = 34f, sx1 = 52f, sz0 = -86f;
+            float sx0 = 34f, sx1 = 46f, sz0 = -80f;      // 12 x 10 m, door from the corridor at x 36.2
             inner.Solid(corridorWall, new Vector3((sx0 + sx1) * 0.5f, 2.1f, sz0), new Vector3(sx1 - sx0, 4.2f, 0.2f));
-            inner.Box(CityKit.Mat("carpet", new Color(0.55f, 0.58f, 0.62f)), new Vector3((sx0 + sx1) * 0.5f, 0.19f, (sz0 + SC0) * 0.5f), new Vector3(sx1 - sx0 - 0.3f, 0.02f, SC0 - sz0 - 0.3f));
+            inner.Box(CityKit.Mat("tilesFloor", new Color(0.62f, 0.64f, 0.66f)), new Vector3((sx0 + sx1) * 0.5f, 0.19f, (sz0 + SC0) * 0.5f), new Vector3(sx1 - sx0 - 0.3f, 0.02f, SC0 - sz0 - 0.3f));
+            inner.Box(CityKit.Mat("ceiling"), new Vector3((sx0 + sx1) * 0.5f, 2.9f, (sz0 + SC0) * 0.5f), new Vector3(sx1 - sx0 - 0.2f, 0.05f, SC0 - sz0 - 0.2f), null, true, false);   // a lower office ceiling
             var safe = Node(mallRoot, "Safehouse_SecurityOffice");
-            safe.position = L(43f, 0.2f, -78f);
+            safe.position = L(40f, 0.2f, -75f);
             var marker = new GameObject("SafehouseSpawn");
             marker.transform.SetParent(safe, false);
-            marker.transform.position = L(40f, 0.2f, -74f);
+            marker.transform.position = L(38f, 0.2f, -72f);
             marker.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             marker.AddComponent<SpawnMarker>();
             // CCTV wall: a desk, a bank of monitors (two still showing the empty mall), the office chair
-            CityKit.Prop(safe, "metal_office_desk", L(43f, 0.2f, -84.6f), 0f);
+            CityKit.Prop(safe, "metal_office_desk", L(40f, 0.2f, -78.6f), 0f);
             for (int i = 0; i < 6; i++)
             {
-                float x = 40.6f + (i % 3) * 1.6f, y = 1.35f + (i / 3) * 0.75f;
-                inner.Box(CityKit.Paint(new Color(0.08f, 0.08f, 0.08f), 0.4f), new Vector3(x, y, -85.55f), new Vector3(1.45f, 0.7f, 0.35f));
-                inner.Quad(i == 1 || i == 3 ? CityKit.Glow(new Color(0.55f, 0.75f, 0.9f), 1.6f) : darkGlass, new Vector3(x, y, -85.36f), Vector3.forward, Vector3.up, 1.3f, 0.56f);
+                float x = 38.4f + (i % 3) * 1.6f, y = 1.35f + (i / 3) * 0.75f;
+                inner.Box(CityKit.Paint(new Color(0.17f, 0.17f, 0.17f), 0.4f), new Vector3(x, y, sz0 + 0.45f), new Vector3(1.45f, 0.7f, 0.35f));
+                inner.Quad(i == 1 || i == 3 ? CityKit.Glow(new Color(0.55f, 0.75f, 0.9f), 1.6f) : darkGlass, new Vector3(x, y, sz0 + 0.64f), Vector3.forward, Vector3.up, 1.3f, 0.56f);
             }
-            CityKit.Prop(safe, "Television_01", L(47.5f, 1.0f, -84.8f), 180f, 1f, false);
-            // lockers (searchable), a camp bed, supplies someone stacked here
+            CityKit.Prop(safe, "Television_01", L(44.2f, 1.0f, -78.8f), 180f, 1f, false);
+            // lockers (searchable) along the east wall, a camp bed, supplies someone stacked here
             for (int i = 0; i < 4; i++)
             {
+                float lz = -78.6f + i * 0.9f;
                 var locker = new GameObject("Locker");
                 locker.transform.SetParent(safe, false);
-                locker.transform.position = L(50.9f, 0.2f, -80f + i * 0.9f);
+                locker.transform.position = L(sx1 - 1.1f, 0.2f, lz);
                 var lockerMat = CityKit.Paint(new Color(0.32f, 0.36f, 0.4f), 0.45f, 0.6f);
-                inner.Box(lockerMat, new Vector3(51.1f, 1.15f, -80f + i * 0.9f), new Vector3(0.55f, 1.9f, 0.85f));
-                inner.Box(metalDark, new Vector3(50.8f, 1.3f, -80f + i * 0.9f + 0.3f), new Vector3(0.03f, 0.2f, 0.04f));
+                inner.Box(lockerMat, new Vector3(sx1 - 0.9f, 1.15f, lz), new Vector3(0.55f, 1.9f, 0.85f));
+                inner.Box(metalDark, new Vector3(sx1 - 1.2f, 1.3f, lz + 0.3f), new Vector3(0.03f, 0.2f, 0.04f));
                 var lc = BuildKit.Container(bc, locker, i == 0 ? "lt_police" : i == 3 ? "lt_clinic" : "lt_store", "Staff Locker", 1, 2, null, 0.2f);
                 var box = locker.GetComponent<BoxCollider>(); box.center = new Vector3(0.2f, 0.95f, 0f); box.size = new Vector3(0.55f, 1.9f, 0.85f);
             }
-            inner.Solid(CityKit.Paint(new Color(0.25f, 0.3f, 0.22f), 0.2f), new Vector3(36.2f, 0.45f, -77f), new Vector3(0.8f, 0.3f, 2f));
-            inner.Box(CityKit.Paint(new Color(0.5f, 0.45f, 0.35f), 0.15f), new Vector3(36.2f, 0.65f, -77.7f), new Vector3(0.6f, 0.12f, 0.4f));
-            CityKit.Prop(safe, "medical_box", L(42f, 0.98f, -84.4f), 20f, 1f, false);
+            inner.Solid(CityKit.Paint(new Color(0.25f, 0.3f, 0.22f), 0.2f), new Vector3(35.2f, 0.45f, -75f), new Vector3(0.8f, 0.3f, 2f));
+            inner.Box(CityKit.Paint(new Color(0.5f, 0.45f, 0.35f), 0.15f), new Vector3(35.2f, 0.65f, -75.7f), new Vector3(0.6f, 0.12f, 0.4f));
+            CityKit.Prop(safe, "medical_box", L(39f, 0.98f, -78.4f), 20f, 1f, false);
             CityKit.Prop(safe, "korean_fire_extinguisher_01", L(34.6f, 0.2f, -71f), 0f);
-            for (int i = 0; i < 5; i++) CityKit.Prop(safe, "cardboard_box_01", L(37f + i * 0.7f, 0.2f + (i == 4 ? 0.5f : 0f), -84.9f + (i == 4 ? 0.1f : 0f)), R(-15f, 15f), 1f, true);
-            Loot(safe, L(44f, 1.0f, -84.6f), "lt_police", 0.9f);
-            Loot(safe, L(38f, 0.25f, -80f), "lt_kitchen", 0.9f);
-            Loot(safe, L(36.4f, 0.65f, -77f), "lt_clinic", 0.8f);
-            // the only steady warm light in the centre: a desk lamp and the monitors
-            var lamp = CityKit.Point(lightsRoot, L(43f, 2.6f, -80f), new Color(1f, 0.78f, 0.55f), 11f, 9f, true, "SafehouseLight");
-            inner.Box(CityKit.Glow(new Color(1f, 0.85f, 0.6f), 3f), new Vector3(43f, 3.45f, -80f), new Vector3(1.2f, 0.05f, 0.3f));
+            for (int i = 0; i < 5; i++) CityKit.Prop(safe, "cardboard_box_01", L(35f + i * 0.7f, 0.2f + (i == 4 ? 0.5f : 0f), -79.2f + (i == 4 ? 0.1f : 0f)), R(-15f, 15f), 1f, true);
+            Loot(safe, L(41f, 1.0f, -78.6f), "lt_police", 0.9f);
+            Loot(safe, L(36f, 0.25f, -78f), "lt_kitchen", 0.9f);
+            Loot(safe, L(35.4f, 0.65f, -75f), "lt_clinic", 0.8f);
+            // the only steady warm light in the centre (2700-3000 K practical, the bible's safe-room light) and the monitors
+            var lamp = CityKit.Point(lightsRoot, L(40f, 2.5f, -75f), new Color(1f, 0.72f, 0.45f), 10f, 8f, true, "SafehouseLight");
+            inner.Box(CityKit.Glow(new Color(1f, 0.8f, 0.55f), 3f), new Vector3(40f, 2.86f, -75f), new Vector3(1.2f, 0.05f, 0.3f));
+            ChalkCross(inner, new Vector3(37.6f, 1.7f, SC0 + 0.03f), Vector3.forward);
             // a steel door, propped open into the corridor; the fire exit to the yard is shut and barred
             inner.Box(CityKit.Paint(new Color(0.3f, 0.33f, 0.35f), 0.4f, 0.6f), new Vector3(35.5f, 1.25f, SC0 - 0.75f), new Vector3(0.06f, 2.1f, 1.1f), Quaternion.Euler(0f, 25f, 0f));
             inner.Solid(CityKit.Paint(new Color(0.3f, 0.33f, 0.35f), 0.4f, 0.6f), new Vector3(42f, 1.25f, MZ0 + 0.25f), new Vector3(1.1f, 2.1f, 0.08f));
@@ -691,7 +695,7 @@ namespace ZS.EditorTools.World
             var panelOff = CityKit.Paint(new Color(0.75f, 0.75f, 0.74f), 0.4f);
             for (float x = 22f; x < UX1; x += 6f)
                 foreach (float z in new[] { -34f, -46f })
-                    inner.Box(Chance(0.15f) ? panelOn : panelOff, new Vector3(x, CEIL0 - 0.04f, z), new Vector3(1.2f, 0.04f, 0.6f));
+                    inner.Box(Chance(0.3f) ? panelOn : panelOff, new Vector3(x, CEIL0 - 0.04f, z), new Vector3(1.2f, 0.04f, 0.6f));
             // the art bible's city interior: half-dead 5000 K emergency bulkheads, green exits, shop lights dead
             var flick = CityKit.Point(lightsRoot, L(100f, 4.8f, -46f), new Color(1f, 0.894f, 0.808f), 14f, 16f, false, "MallBulkheadFlicker");
             CityKit.Flicker(flick, 0.9f, 0.5f, 12);

@@ -135,7 +135,7 @@ namespace ZS.EditorTools.World
             Region("High Street", 0f, 110f, 90f, 1, "The shops were boarded up by Tuesday. It didn't help.");
             Region("Tawe Gate Shopping Centre", 83f, -58f, 75f, 3, "Everything must go.");
             Region("Food Court", 134f, -40f, 20f, 4, "Last orders were a long time ago.");
-            Region("Security Office", 43f, -78f, 9f, 5, "Steel door, CCTV, a kettle. Home, for now.");
+            Region("Security Office", 40f, -75f, 7f, 5, "Steel door, CCTV, a kettle. Home, for now.");
             Region("Tawe Interchange", -100f, -75f, 70f, 3, "Bring the shutters down and it's the safest place in the city. Bringing them down is loud.");
             Region("Holdouts' Corner", -172f, -28f, 10f, 5, "Somebody sealed this place once. The chalk cross says it worked.");
             Region("Mariners Car Park", 172f, 80f, 50f, 3, "Four floors of cars, and something sleeping on every one.");
@@ -329,7 +329,7 @@ namespace ZS.EditorTools.World
             yield return ("07_mall_atrium", L(24f, 1.7f, -38f), L(118f, 5f, -42f));
             yield return ("08_mall_gallery", L(110f, 7.85f, -34f), L(30f, 5f, -44f));
             yield return ("09_food_court", L(120f, 1.7f, -30f), L(145f, 2f, -55f));
-            yield return ("10_safehouse", L(40f, 1.9f, -72f), L(45f, 1.0f, -85f));
+            yield return ("10_safehouse", L(37.5f, 1.7f, -71.6f), L(41f, 1.0f, -79f));
             yield return ("11_bus_station", L(-20f, 1.7f, -30f), L(-120f, 2f, -95f));
             yield return ("11b_bus_station_seal", L(-150f, 1.7f, -95f), L(-186f, 3f, -114f));
             yield return ("12_owain_square_hotel", L(-30f, 1.7f, -205f), L(0f, 25f, -322f));
