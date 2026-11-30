@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -5,80 +6,91 @@ using UnityEngine;
 namespace ZS.EditorTools
 {
     /// <summary>
-    /// Turns the CC0 photo textures in SourceAssets/Textures (Poly Haven) into
-    ///  - a Texture2DArray of grey "detail" layers the toon shader multiplies over merged meshes
-    ///    (each vertex picks a layer: brick, render, slate, wood...), and
-    ///  - toned-down colour textures for the terrain layers.
-    /// Add a new surface: drop a tileable JPG in SourceAssets/Textures, add it to <see cref="Layers"/>,
-    /// and map part names to it in <see cref="DetailRules"/>.
+    /// The world's surfaces (graphics remaster 2026-11-30): CC0 Poly Haven PBR sets (2K photos with roughness, OpenGL
+    /// normal and ambient-occlusion maps) packed into two Texture2DArrays that ZS/Toon samples triplanar on every
+    /// merged building, road and prop mesh:
+    ///  - DetailArray: albedo RGB (sRGB) + roughness A, BC7
+    ///  - DetailNormalArray: tangent normal RG + AO B + height A (linear), BC7
+    /// Each vertex picks a layer (vertex alpha, see <see cref="DetailRules"/>); the vertex colour still tints it.
+    /// Sources: SourceAssets/Textures/PolyHaven (sets already in the project) and SourceAssets/Remaster/graphics
+    /// (sets and AO maps downloaded for the remaster; see Credits/graphics.md).
+    /// Add a surface: put the set's 2K maps in one of those folders, add its id to <see cref="Layers"/>, add its row
+    /// to the tables at the top of Shaders/Toon.shader (size, tint, wetness, grime, metal, normal) and map part names
+    /// to it in <see cref="DetailRules"/>.
     /// </summary>
     public static class DetailTextures
     {
-        public const string SourceDir = "SourceAssets/Textures";
-        public const string StylizedDir = "SourceAssets/Textures/FreeStylized";
-        // 1024 since the overhaul (ART005): the detail reads up close now that it also carries normals
-        public const int Size = 1024;
+        public const string PolyHavenDir = "SourceAssets/Textures/PolyHaven";
+        public const string RemasterDir = "SourceAssets/Remaster/graphics";
+        /// <summary>Terrain normal maps converted to PNG at build time (read by TerrainBuilder through StylizedPath).</summary>
+        public const string StylizedDir = "Library/ZSGraphicsCache";
+        public const int Size = 2048;
 
         /// <summary>
-        /// Layers that take a FreeStylized texture set (hand-painted PBR, custom CC0) instead of the Poly Haven photo:
-        /// its colour map gives the detail and its OpenGL normal map the relief. Asphalt, slate, the interior floor,
-        /// fabric, wallpaper and rubble keep their photos (the stylised asphalt has road lines baked in and the roof
-        /// tiles are fantasy fish-scales; see the References note on the asset sites).
+        /// Terrain layers that get a normal map (TerrainBuilder looks the id up here and copies StylizedPath(set,
+        /// "normal_gl")). Since the remaster these are the Poly Haven photo sets themselves, converted to PNG.
         /// </summary>
-        public static readonly System.Collections.Generic.Dictionary<string, string> Stylized = new System.Collections.Generic.Dictionary<string, string>
+        public static readonly Dictionary<string, string> Stylized = new Dictionary<string, string>
         {
-            { "red_brick_03", "bricks_wall_02" },
-            { "gravel_embedded_concrete", "plaster_wall_01" },
-            { "concrete_pavement_02", "concrete_slabs_01" },
-            { "weathered_planks", "wood_planks_18" },
-            { "rusty_metal_02", "rusted_metal_paint_01" },
-            { "castle_wall_slates", "bricks_wall_13" },
-            { "brown_mud_leaves_01", "ground_08" },
-            { "leafy_grass", "grass_04" },
+            { "leafy_grass", "leafy_grass" },
+            { "brown_mud_leaves_01", "brown_mud_leaves_01" },
+            { "concrete_pavement_02", "concrete_pavement_02" },
+            { "rubble", "rubble" },
         };
 
         public static string StylizedPath(string set, string map) => Path.Combine(StylizedDir, set, $"{set}_{map}.png");
 
-        static Texture2D LoadPng(string path, bool linear)
+        // order = layer index used by the shader (keep in sync with DetailRules and Toon.shader's tables)
+        public static readonly string[] Layers =
         {
-            if (!File.Exists(path)) return null;
+            "red_brick_03",                 //  0 Brick
+            "white_stucco_02",              //  1 Render (roughcast / pebbledash)
+            "roof_slates_03",               //  2 Slate roof
+            "asphalt_02",                   //  3 Asphalt
+            "concrete_pavement_02",         //  4 Paving slabs
+            "wood_floor_worn",              //  5 Wood (floors, furniture)
+            "weathered_planks",             //  6 Planks
+            "painted_metal_shutter",        //  7 Painted metal
+            "dirty_carpet",                 //  8 Fabric
+            "decrepit_wallpaper",           //  9 Wallpaper
+            "castle_wall_slates",           // 10 Stone wall
+            "rubble",                       // 11 Rubble
+            "brown_mud_leaves_01",          // 12 Mud
+            "leafy_grass",                  // 13 Grass
+            "painted_plaster_wall",         // 14 Plaster (interiors, ceilings)
+            "wood_peeling_paint_weathered", // 15 Painted wood (doors, frames, fences)
+            "rust_coarse_01",               // 16 Rust
+            "rough_concrete",               // 17 Kerb / raw concrete
+            "concrete_wall_008",            // 18 Concrete wall
+            "large_floor_tiles_02",         // 19 Floor tiles (shops, kitchens, lino)
+        };
+
+        /// <summary>A set's 2K map (map = diff, nor_gl, rough, ao), from the remaster folder or the older Poly Haven one.</summary>
+        public static string MapPath(string set, string map)
+        {
+            foreach (var dir in new[] { RemasterDir, PolyHavenDir })
+            {
+                string p = Path.Combine(dir, set, $"{set}_{map}_2k.jpg");
+                if (File.Exists(p)) return p;
+            }
+            return null;
+        }
+
+        public static bool Available => MapPath(Layers[0], "diff") != null;
+
+        static Texture2D LoadJpg(string path, bool linear)
+        {
+            if (path == null) return null;
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear);
             t.LoadImage(File.ReadAllBytes(path));
             return t;
         }
 
-        /// <summary>The colour source for a layer: the stylised set when there is one, else the photo.</summary>
-        public static Texture2D LoadLayerColour(string id)
-        {
-            if (Stylized.TryGetValue(id, out var set))
-            {
-                var t = LoadPng(StylizedPath(set, "color"), false);
-                if (t) return t;
-            }
-            return LoadSource(id);
-        }
+        /// <summary>The colour photo of a layer (2K), or null.</summary>
+        public static Texture2D LoadLayerColour(string id) => LoadJpg(MapPath(id, "diff"), false);
+        public static Texture2D LoadSource(string id) => LoadLayerColour(id);
 
-        // order = layer index used by the shader (keep in sync with DetailRules and Toon.shader's scale table)
-        public static readonly string[] Layers =
-        {
-            "red_brick_03", "gravel_embedded_concrete", "roof_slates_03", "asphalt_02", "concrete_pavement_02",
-            "wood_floor_worn", "weathered_planks", "rusty_metal_02", "poly_wool_herringbone", "decrepit_wallpaper",
-            "castle_wall_slates", "rubble", "brown_mud_leaves_01", "leafy_grass",
-        };
-
-        public static string SourcePath(string id) => Path.Combine(SourceDir, id + "_diff_1k.jpg");
-        public static bool Available => File.Exists(SourcePath(Layers[0]));
-
-        public static Texture2D LoadSource(string id)
-        {
-            string p = SourcePath(id);
-            if (!File.Exists(p)) return null;
-            var t = new Texture2D(2, 2, TextureFormat.RGB24, false, false);
-            t.LoadImage(File.ReadAllBytes(p));
-            return t;
-        }
-
-        /// <summary>Bilinear resize via the GPU. linear: keep the values as they are (normal maps).</summary>
+        /// <summary>Bilinear resize via the GPU. linear: keep the values as they are (normal maps, masks).</summary>
         public static Texture2D Resize(Texture2D src, int size, bool linear = false)
         {
             var rt = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
@@ -93,139 +105,257 @@ namespace ZS.EditorTools
             return t;
         }
 
-        /// <summary>Builds Generated/DetailArray.asset. Returns null when the source textures are missing.</summary>
-        public static Texture2DArray BuildDetailArray(string genDir)
+        /// <summary>The map's pixels at Size x Size (resized when the file is another size); null when missing.</summary>
+        static Color32[] Pixels(string set, string map, bool linear)
         {
-            if (!Available) { Debug.LogWarning("[Detail] SourceAssets/Textures missing: buildings stay untextured"); return null; }
-            var arr = new Texture2DArray(Size, Size, Layers.Length, TextureFormat.R8, true, true)
+            var t = LoadJpg(MapPath(set, map), linear);
+            if (!t) return null;
+            if (t.width != Size || t.height != Size)
             {
-                name = "DetailArray", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
+                var r = Resize(t, Size, linear);
+                Object.DestroyImmediate(t);
+                t = r;
+            }
+            var px = t.GetPixels32();
+            Object.DestroyImmediate(t);
+            return px;
+        }
+
+        /// <summary>Packs one layer per element into a BC7 Texture2DArray with mips and saves it in genDir.</summary>
+        static Texture2DArray PackArray(string genDir, string name, bool linear, System.Func<int, Color32[]> layer)
+        {
+            var arr = new Texture2DArray(Size, Size, Layers.Length, TextureFormat.BC7, true, linear)
+            {
+                name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8
             };
             for (int i = 0; i < Layers.Length; i++)
             {
-                var src = LoadLayerColour(Layers[i]);
-                var small = Resize(src, Size);
-                var px = small.GetPixels();
-                // luminance, then normalise to mean 0.5 with a fixed contrast so every layer has the same strength
-                double mean = 0, sq = 0;
-                var lum = new float[px.Length];
-                for (int k = 0; k < px.Length; k++)
-                {
-                    var c = px[k].linear;
-                    lum[k] = c.r * 0.2126f + c.g * 0.7152f + c.b * 0.0722f;
-                    mean += lum[k]; sq += lum[k] * lum[k];
-                }
-                mean /= px.Length;
-                double std = System.Math.Sqrt(System.Math.Max(1e-6, sq / px.Length - mean * mean));
-                var outPx = new Color[px.Length];
-                for (int k = 0; k < px.Length; k++)
-                {
-                    float d = Mathf.Clamp01(0.5f + (float)((lum[k] - mean) / std) * 0.17f);
-                    outPx[k] = new Color(d, d, d, 1f);
-                }
-                arr.SetPixels(outPx, i, 0);
-                Object.DestroyImmediate(src); Object.DestroyImmediate(small);
+                var px = layer(i);
+                var t = new Texture2D(Size, Size, TextureFormat.RGBA32, true, linear);
+                t.SetPixels32(px);
+                t.Apply(true);
+                EditorUtility.CompressTexture(t, TextureFormat.BC7, TextureCompressionQuality.Fast);
+                for (int mip = 0; mip < t.mipmapCount && mip < arr.mipmapCount; mip++)
+                    arr.SetPixelData(t.GetPixelData<byte>(mip), mip, i);
+                Object.DestroyImmediate(t);
             }
-            arr.Apply(true, false);
-            AssetDatabase.CreateAsset(arr, genDir + "/DetailArray.asset");
+            arr.Apply(false, false);
+            AssetDatabase.CreateAsset(arr, $"{genDir}/{name}.asset");
+            return arr;
+        }
+
+        /// <summary>Builds Generated/DetailArray.asset (albedo + roughness). Returns null when the sources are missing.</summary>
+        public static Texture2DArray BuildDetailArray(string genDir)
+        {
+            if (!Available) { Debug.LogError("[Detail] Poly Haven texture sets missing (SourceAssets/Textures/PolyHaven, SourceAssets/Remaster/graphics): the world stays untextured"); return null; }
+            var t0 = System.DateTime.Now;
+            int missing = 0;
+            var arr = PackArray(genDir, "DetailArray", false, i =>
+            {
+                string set = Layers[i];
+                var col = Pixels(set, "diff", false);
+                var rough = Pixels(set, "rough", true);
+                if (col == null) { missing++; Debug.LogError($"[Detail] {set}: no colour map"); col = Fill(new Color32(128, 128, 128, 255)); }
+                for (int k = 0; k < col.Length; k++) col[k].a = rough != null ? rough[k].r : (byte)200;
+                return col;
+            });
+            Debug.Log($"[Detail] albedo+roughness array: {Layers.Length} layers at {Size} (BC7) in {(System.DateTime.Now - t0).TotalSeconds:0.0}s, {missing} missing");
             return arr;
         }
 
         /// <summary>
-        /// Builds Generated/DetailNormalArray.asset (ART005): one tangent-space normal map per detail layer, stored as
-        /// RG (x, y; the shader rebuilds z). Stylised sets bring their own OpenGL normal map; photo layers get a normal
-        /// derived from their luminance, so every surface gets relief under the sun.
+        /// Builds Generated/DetailNormalArray.asset: normal RG (OpenGL maps), AO in B, height in A (the colour map's
+        /// luminance, normalised: puddles collect in the dark joints). Also writes the terrain's normal maps as PNG.
         /// </summary>
         public static Texture2DArray BuildNormalArray(string genDir)
         {
             if (!Available) return null;
-            var arr = new Texture2DArray(Size, Size, Layers.Length, TextureFormat.RG16, true, true)
+            var t0 = System.DateTime.Now;
+            int withAo = 0;
+            var arr = PackArray(genDir, "DetailNormalArray", true, i =>
             {
-                name = "DetailNormalArray", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
-            };
-            int fromSets = 0;
-            for (int i = 0; i < Layers.Length; i++)
+                string set = Layers[i];
+                var nrm = Pixels(set, "nor_gl", true) ?? Fill(new Color32(128, 128, 255, 255));
+                var ao = Pixels(set, "ao", true);
+                var col = Pixels(set, "diff", false);
+                if (ao != null) withAo++;
+                // height from luminance, normalised to mean 0.5
+                var h = new float[nrm.Length];
+                double mean = 0, sq = 0;
+                for (int k = 0; k < h.Length; k++)
+                {
+                    float l = col != null ? (col[k].r * 0.2126f + col[k].g * 0.7152f + col[k].b * 0.0722f) / 255f : 0.5f;
+                    h[k] = l; mean += l; sq += l * l;
+                }
+                mean /= h.Length;
+                double std = System.Math.Sqrt(System.Math.Max(1e-6, sq / h.Length - mean * mean));
+                for (int k = 0; k < nrm.Length; k++)
+                {
+                    nrm[k].b = ao != null ? ao[k].r : (byte)255;
+                    nrm[k].a = (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + (float)((h[k] - mean) / std) * 0.18f) * 255f);
+                }
+                return nrm;
+            });
+            // the terrain's normal maps (TerrainBuilder copies StylizedPath(set, "normal_gl"))
+            foreach (var set in Stylized.Values)
             {
-                Color[] outPx = null;
-                if (Stylized.TryGetValue(Layers[i], out var set))
-                {
-                    var nm = LoadPng(StylizedPath(set, "normal_gl"), true);
-                    if (nm)
-                    {
-                        var small = Resize(nm, Size, true);
-                        var px = small.GetPixels();
-                        outPx = new Color[px.Length];
-                        for (int k = 0; k < px.Length; k++) outPx[k] = new Color(px[k].r, px[k].g, 0f, 1f);
-                        Object.DestroyImmediate(nm); Object.DestroyImmediate(small);
-                        fromSets++;
-                    }
-                }
-                if (outPx == null)
-                {
-                    // derive: luminance as height, central differences with wrap-around (the textures tile)
-                    var src = LoadSource(Layers[i]);
-                    var small = Resize(src, Size);
-                    var px = small.GetPixels();
-                    var h = new float[px.Length];
-                    for (int k = 0; k < px.Length; k++) { var c = px[k].linear; h[k] = c.r * 0.2126f + c.g * 0.7152f + c.b * 0.0722f; }
-                    outPx = new Color[px.Length];
-                    const float strength = 3.2f;
-                    for (int y = 0; y < Size; y++)
-                    for (int x = 0; x < Size; x++)
-                    {
-                        float dx = h[y * Size + (x + 1) % Size] - h[y * Size + (x - 1 + Size) % Size];
-                        float dy = h[((y + 1) % Size) * Size + x] - h[((y - 1 + Size) % Size) * Size + x];
-                        var n = new Vector3(-dx * strength, -dy * strength, 1f).normalized;
-                        outPx[y * Size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, 0f, 1f);
-                    }
-                    Object.DestroyImmediate(src); Object.DestroyImmediate(small);
-                }
-                arr.SetPixels(outPx, i, 0);
+                string dst = StylizedPath(set, "normal_gl");
+                if (File.Exists(dst)) continue;
+                var t = LoadJpg(MapPath(set, "nor_gl"), true);
+                if (!t) continue;
+                var small = Resize(t, 1024, true);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                File.WriteAllBytes(dst, small.EncodeToPNG());
+                Object.DestroyImmediate(t); Object.DestroyImmediate(small);
             }
-            arr.Apply(true, false);
-            AssetDatabase.CreateAsset(arr, genDir + "/DetailNormalArray.asset");
-            Debug.Log($"[Detail] normal array: {Layers.Length} layers at {Size}, {fromSets} from FreeStylized sets, the rest derived from their photos");
+            Debug.Log($"[Detail] normal+AO+height array: {Layers.Length} layers at {Size} (BC7), {withAo} with AO maps, in {(System.DateTime.Now - t0).TotalSeconds:0.0}s");
             return arr;
         }
 
+        static Color32[] Fill(Color32 c)
+        {
+            var px = new Color32[Size * Size];
+            for (int k = 0; k < px.Length; k++) px[k] = c;
+            return px;
+        }
+
         /// <summary>
-        /// Stylised colour texture for a terrain layer: the photo, desaturated and pulled towards the palette
-        /// colour so it sits with the cartoon buildings. Returns null when the source is missing.
+        /// Colour texture for a terrain layer: the photo, kept close to its natural colour (the remaster's realism) and
+        /// only nudged towards the palette colour. Returns null when the source is missing.
         /// </summary>
         public static Texture2D TerrainTexture(string id, Color tint, float saturation, float tintAmount)
         {
-            var src = LoadLayerColour(id);       // the FreeStylized set when the layer has one (ART005)
+            var src = LoadLayerColour(id);
             if (!src) return null;
-            var small = Resize(src, 1024);
+            const int n = 2048;
+            var small = src.width == n ? src : Resize(src, n);
             var px = small.GetPixels();
             double mean = 0;
             for (int k = 0; k < px.Length; k++) mean += px[k].grayscale;
             mean /= px.Length;
+            float sat = Mathf.Lerp(saturation, 1f, 0.55f) * 0.92f;
+            float amount = tintAmount * 0.3f;
             for (int k = 0; k < px.Length; k++)
             {
                 var c = px[k];
                 float g = c.grayscale;
-                var desat = Color.Lerp(new Color(g, g, g), c, saturation);
-                // keep the texture's light/dark detail but move its average colour to the palette tint
+                var desat = Color.Lerp(new Color(g, g, g), c, sat);
                 var shifted = desat * (float)(1.0 / System.Math.Max(0.05, mean)) * 0.5f;
                 var tinted = new Color(tint.r * shifted.r * 2f, tint.g * shifted.g * 2f, tint.b * shifted.b * 2f);
-                var o = Color.Lerp(desat, tinted, tintAmount);
+                var o = Color.Lerp(desat, tinted, amount);
                 o.a = 1f;
                 px[k] = o;
             }
-            var t = new Texture2D(1024, 1024, TextureFormat.RGB24, true);
+            var t = new Texture2D(n, n, TextureFormat.RGB24, true);
             t.SetPixels(px);
             t.Apply();
-            Object.DestroyImmediate(src); Object.DestroyImmediate(small);
+            if (small != src) Object.DestroyImmediate(small);
+            Object.DestroyImmediate(src);
             return t;
+        }
+
+        // ------------------------------------------------------------------ grime map
+        public const string GrimeMapPath = "Assets/_Project/Art/Remaster/graphics/GrimeMap.png";
+
+        /// <summary>
+        /// The world shader's grime and weather mask (1024, tileable, linear): R and B leak streaks (from the ambientCG
+        /// Leaking 012A / 017A roughness maps: the streaks are the smoother lines), G a cloudy fBm noise for dirt and
+        /// puddles. Written only when its bytes change, imported once.
+        /// </summary>
+        public static Texture2D EnsureGrimeMap()
+        {
+            const int n = 1024;
+            float[] Streaks(string id)
+            {
+                var t = LoadJpg(Path.Combine(RemasterDir, id, "files", $"{id}_2K-JPG_Roughness.jpg"), true);
+                if (!t) return null;
+                var s = Resize(t, n, true);
+                var px = s.GetPixels32();
+                Object.DestroyImmediate(t); Object.DestroyImmediate(s);
+                var v = new float[px.Length];
+                double mean = 0, sq = 0;
+                for (int k = 0; k < px.Length; k++) { v[k] = px[k].r / 255f; mean += v[k]; sq += v[k] * v[k]; }
+                mean /= v.Length;
+                double std = System.Math.Sqrt(System.Math.Max(1e-6, sq / v.Length - mean * mean));
+                for (int k = 0; k < v.Length; k++) v[k] = Mathf.Clamp01((float)((mean - v[k]) / (2.2 * std)));
+                return v;
+            }
+            var a = Streaks("Leaking012A");
+            var b = Streaks("Leaking017A");
+            if (a == null) Debug.LogError("[Grime] SourceAssets/Remaster/graphics/Leaking012A missing: walls get no leak streaks");
+            var outPx = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int k = y * n + x;
+                    float cloud = Fbm(x / (float)n, y / (float)n);
+                    outPx[k] = new Color32((byte)((a != null ? a[k] : 0f) * 255f), (byte)(cloud * 255f), (byte)((b != null ? b[k] : 0f) * 255f), 255);
+                }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
+            tex.SetPixels32(outPx);
+            tex.Apply();
+            var bytes = tex.EncodeToPNG();
+            Object.DestroyImmediate(tex);
+            Directory.CreateDirectory(Path.GetDirectoryName(GrimeMapPath));
+            bool changed = !File.Exists(GrimeMapPath) || !System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(GrimeMapPath), bytes);
+            if (changed)
+            {
+                File.WriteAllBytes(GrimeMapPath, bytes);
+                AssetDatabase.ImportAsset(GrimeMapPath, ImportAssetOptions.ForceSynchronousImport);
+            }
+            var ti = (TextureImporter)AssetImporter.GetAtPath(GrimeMapPath);
+            if (ti && (ti.sRGBTexture || ti.wrapMode != TextureWrapMode.Repeat || ti.textureCompression != TextureImporterCompression.CompressedHQ))
+            {
+                ti.sRGBTexture = false;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.mipmapEnabled = true;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.maxTextureSize = 1024;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(GrimeMapPath);
+        }
+
+        // tileable value-noise fBm on the unit square (each octave's lattice wraps)
+        static float Fbm(float u, float v) => TileableFbm(u, v, 6, 0);
+
+        /// <summary>Tileable value-noise fBm on the unit square, 5 octaves from basePeriod cells (each lattice wraps).</summary>
+        public static float TileableFbm(float u, float v, int basePeriod, int seed)
+        {
+            float sum = 0f, amp = 0.5f, norm = 0f;
+            int period = basePeriod;
+            for (int o = 0; o < 5; o++)
+            {
+                sum += amp * ValueNoise(u * period, v * period, period, o + seed * 17);
+                norm += amp; amp *= 0.5f; period *= 2;
+            }
+            return Mathf.Clamp01(sum / norm);
+        }
+
+        static float ValueNoise(float x, float y, int period, int seed)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            float H(int ix, int iy)
+            {
+                ix = ((ix % period) + period) % period; iy = ((iy % period) + period) % period;
+                uint h = (uint)(ix * 374761393 + iy * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return ((h ^ (h >> 16)) & 0xffff) / 65535f;
+            }
+            float a = Mathf.Lerp(H(x0, y0), H(x0 + 1, y0), fx);
+            float b = Mathf.Lerp(H(x0, y0 + 1), H(x0 + 1, y0 + 1), fx);
+            return Mathf.Lerp(a, b, fy);
         }
     }
 
-    /// <summary>Which detail layer a merged part gets, from its name, colour and what kind of prefab it's in.</summary>
+    /// <summary>Which surface layer a merged part gets, from its name, colour and what kind of prefab it's in.</summary>
     public static class DetailRules
     {
         public const int None = -1, Brick = 0, Render = 1, Slate = 2, Asphalt = 3, Concrete = 4, Wood = 5, Planks = 6,
-            Metal = 7, Fabric = 8, Wallpaper = 9, Stone = 10, Rubble = 11, Mud = 12, Grass = 13;
+            Metal = 7, Fabric = 8, Wallpaper = 9, Stone = 10, Rubble = 11, Mud = 12, Grass = 13,
+            Plaster = 14, PaintedWood = 15, Rust = 16, Kerb = 17, ConcreteWall = 18, FloorTiles = 19;
 
         static bool Has(string n, params string[] keys) { foreach (var k in keys) if (n.Contains(k)) return true; return false; }
 
@@ -242,11 +372,11 @@ namespace ZS.EditorTools
 
             // appliances and anything named clean keep a plain painted surface
             if (Has(n, "fridge", "freezer", "cooker", "washer", "microwave", "till", "locker", "clean", "smoke", "puff")) return None;
-            if (Has(n, "rusty")) return Metal;
+            if (Has(n, "rusty")) return Rust;
 
             if (context == "Roads")
             {
-                if (lum < 0.42f) return Asphalt;     // the overhaul's road grey has luminance 0.356; kerbs (0.55) stay concrete
+                if (lum < 0.42f) return Asphalt;     // the road grey has luminance 0.356; kerbs and pavements (0.55) are slabs
                 return grey && lum < 0.75f ? Concrete : None;
             }
 
@@ -257,6 +387,8 @@ namespace ZS.EditorTools
                 if (Has(n, "tent", "canvas", "groundsheet", "sandbag", "bag", "cushion", "seat", "mattress", "cot")) return Fabric;
                 if (Has(n, "rubble", "debris", "chunk", "pile", "rock")) return Rubble;
                 if (Has(n, "plank", "board", "slat", "crate", "pallet", "log", "pegboard", "barricade")) return Planks;
+                if (Has(n, "fence", "gate", "picket")) return PaintedWood;
+                if (Has(n, "block", "barrier", "bollard", "kerb", "slab", "concrete")) return grey ? Kerb : Metal;
                 if (brownish) return Wood;
                 return Metal; // car bodies, bins, lamp posts, barriers, containers
             }
@@ -264,26 +396,32 @@ namespace ZS.EditorTools
             // buildings, landmarks and their furniture
             if (Has(n, "wallpaper")) return Wallpaper;
             if (Has(n, "carpet", "sleepingbag", "blanket")) return Fabric;
-            if (Has(n, "lino", "tile", "mirror", "poster", "map", "paper", "candle", "screen")) return None;
+            if (Has(n, "lino", "tile")) return FloorTiles;   // shop floors were large flat-white slabs
+            if (Has(n, "mirror", "poster", "map", "paper", "candle", "screen")) return None;
             if (Has(n, "pallet", "cardboard")) return Planks;
-            if (Has(n, "rollerdoor", "cladding", "racking", "pump", "canopy")) return Has(n, "canopy") ? None : Metal;
-            if (Has(n, "roofslab", "ridge", "spire", "steeple", "dome") || n == "roof") return Slate;
-            if (Has(n, "board", "plank", "pew", "brokendoor", "door", "shutter")) return Planks;
+            if (Has(n, "rollerdoor", "cladding", "racking", "pump", "canopy")) return Metal;   // the petrol canopy was a big flat white slab
+            if (Has(n, "sandbag", "sack")) return Fabric;
+            if (Has(n, "roofslab", "ridge", "spire", "steeple", "dome") || n == "roof" || n.StartsWith("roof|")) return Slate;
+            if (Has(n, "door", "shutter", "frame", "fence", "gate")) return PaintedWood;
+            if (Has(n, "board", "plank", "pew", "brokendoor")) return Planks;
             if (Has(n, "couch", "sofa", "cushion", "bed", "cot", "curtain", "rug", "mattress", "armchair")) return Fabric;
             if (Has(n, "rail", "pipe", "acunit", "radiator", "gutter")) return Metal;
+            if (Has(n, "ceiling")) return Plaster;
             if (Has(n, "floor") && !Has(n, "upperfloor")) return Wood;
             if (Has(n, "table", "shelf", "cabinet", "counter", "drawer", "stair", "bench", "pegboard", "desk", "wardrobe", "bookcase")) return Wood;
             if (Has(n, "chimney", "stack", "brick")) return Brick;
             if (Has(n, "debris", "rubble")) return Rubble;
             if (Has(n, "foundation", "step", "sill", "lintel", "kerb", "parapet", "column", "pillar", "pilaster", "gravestone", "cornice", "quoin", "portico", "arch"))
-                return grey ? Concrete : Stone;
+                return grey ? Kerb : Stone;
             if (Has(n, "gardenwall")) return reddish ? Brick : Stone;
+            // interior partitions (parts under a "Walls" node) are plastered, outside walls are brick, stone or render
+            if (n.EndsWith("|walls")) return reddish ? Brick : Plaster;
             if (Has(n, "wall", "shell", "upperfloor", "gable", "facade", "nave", "tower", "belfry", "body", "block"))
                 return reddish ? Brick : (grey && lum < 0.6f ? Stone : Render);
             return None;
         }
 
-        /// <summary>Vertex-colour alpha that tells the shader which layer to use (1 = no detail).</summary>
-        public static float Alpha(int index) => index < 0 ? 1f : (index + 0.5f) / 16f;
+        /// <summary>Vertex-colour alpha that tells the shader which layer to use (1 = no detail); 32 levels.</summary>
+        public static float Alpha(int index) => index < 0 ? 1f : (index + 0.5f) / 32f;
     }
 }

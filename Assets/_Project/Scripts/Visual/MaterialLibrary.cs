@@ -4,8 +4,12 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Hands out shared toon/unlit materials by color so the whole game uses a small set of materials.
+    /// Hands out shared lit/unlit materials by color so the whole game uses a small set of materials.
     /// Base materials live in Resources so the shaders are always included in builds.
+    /// Graphics remaster (2026-11-30): "Toon" keeps its name and signature but the ZS/Toon shader behind it is now
+    /// physically based (URP's GGX lighting, shadows, SSAO, reflections, decals). spec maps to smoothness (0 = matte
+    /// 0.2, 1 = glossy 0.92), emission is an HDR glow (values above ~1 bloom), outline is ignored. Merged meshes take
+    /// their surface (brick, render, slate, asphalt...) from the texture arrays in Editor/DetailTextures.cs.
     /// </summary>
     public static class MaterialLibrary
     {
@@ -55,7 +59,7 @@ namespace ZS
 
         public static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
 
-        /// <summary>Cel-shaded material. outline = thickness multiplier (0 disables the outline pass).</summary>
+        /// <summary>Lit (PBR) material of one colour. spec = glossiness 0-1, emission = glow; outline is kept for old callers and ignored.</summary>
         public static Material Toon(Color color, float outline = 1f, float spec = 0f, float emission = 0f)
         {
             string key = $"Toon_{Hex(color)}_o{Mathf.RoundToInt(outline * 10)}_s{Mathf.RoundToInt(spec * 10)}_e{Mathf.RoundToInt(emission * 10)}";
@@ -72,7 +76,7 @@ namespace ZS
             return m;
         }
 
-        /// <summary>Toon material that multiplies by mesh vertex colors (terrain, combined meshes).</summary>
+        /// <summary>Lit material that multiplies by mesh vertex colors (terrain, combined meshes; alpha picks a surface layer).</summary>
         public static Material VertexColorToon(float outline = 0f)
         {
             string key = $"ToonVC_o{Mathf.RoundToInt(outline * 10)}";
