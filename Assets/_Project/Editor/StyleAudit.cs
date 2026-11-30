@@ -15,7 +15,7 @@ namespace ZS.EditorTools
     /// Rework 2 style validator (ART008, owner: "everything has a different graphic style, follow ONE style").
     /// Scans the built scene (every renderer, its materials and meshes) and every material asset in the project,
     /// and checks them against one style contract (research: "One coherent art style from mixed-source assets",
-    /// spec S2; "Left 4 Dead 2 art direction", P0-1):
+    /// spec S2; the art-direction note, P0-1; master plan ART2):
     ///   FLAT     a big surface with no albedo and no normal texture (a flat colour)
     ///   ALBEDO   base colour x texture outside the calibrated range (linear 0.010-0.90 error, sRGB 40-235 warning),
     ///            metals darker than linear 0.50
@@ -56,13 +56,19 @@ namespace ZS.EditorTools
         public static readonly string[] SmallOnlyShaders = { "Universal Render Pipeline/Unlit", "Universal Render Pipeline/Simple Lit" };
         public static readonly string[] BannedSources = { "quaternius", "kenney", "psx", "creativetrio", "lowpoly", "low_poly", "polygon_" };
         static readonly string[] PrimitiveNames = { "Cube", "Cylinder", "Sphere", "Capsule", "Plane", "Quad" };
-        /// <summary>Names that may be flat: glass, light sources, decals, effects, eyes, UI, water, collision helpers.</summary>
-        static readonly string[] FlatExempt =
+        /// <summary>
+        /// Name words that may be flat: glass, light sources, decals, effects, eyes, UI, water, collision helpers.
+        /// Matched against whole words of the object, material and asset names (camel case and separators split), so
+        /// "pane" never exempts a car door "Panel" and "ui" never exempts a "Building". The map skirt and border are
+        /// not exempt: the player sees them at the edges.
+        /// </summary>
+        static readonly HashSet<string> FlatExempt = new HashSet<string>
         {
-            "glass", "window", "pane", "windscreen", "windshield", "lamp", "light", "bulb", "glow", "emiss", "neon", "sign",
-            "decal", "blood", "water", "sea", "river", "sky", "eye", "teeth", "tooth", "beam", "flash", "muzzle", "smoke",
-            "fire", "flame", "spark", "particle", "tracer", "ui", "hud", "crosshair", "mirror", "screen", "shadow", "collider",
-            "trigger", "proxy", "occluder", "letter", "text", "puddle", "graffiti", "poster", "skirt", "border",
+            "glass", "window", "windows", "pane", "panes", "windscreen", "windshield", "lamp", "lamps", "light", "lights", "bulb",
+            "glow", "emissive", "emission", "neon", "sign", "signs", "decal", "decals", "blood", "water", "sea", "river", "sky",
+            "eye", "eyes", "teeth", "tooth", "beam", "flash", "muzzle", "smoke", "fire", "flame", "flames", "spark", "sparks",
+            "particle", "particles", "tracer", "ui", "hud", "crosshair", "mirror", "screen", "shadow", "collider", "trigger",
+            "proxy", "occluder", "letter", "letters", "text", "puddle", "graffiti", "poster", "posters", "pool", "lens", "cookie",
         };
 
         public enum Sev { Error, Warn, Info }
@@ -164,8 +170,13 @@ namespace ZS.EditorTools
                 if (list.Count == 0) continue;
                 sb.AppendLine();
                 sb.AppendLine($"== {rule}: {RuleText(rule)} ({list.Count})");
-                // the same finding on many instances (900 trees) is one line with a count
-                foreach (var g in list.GroupBy(f => (f.sev, Key(f.path), f.detail)).Take(400))
+                // which families of objects the findings come from (who has to fix what), largest first
+                sb.AppendLine("  by family (errors / warnings, family = the object name without numbers):");
+                foreach (var fam in list.GroupBy(f => Family(f.path)).OrderByDescending(g => g.Count(f => f.sev == Sev.Error)).ThenByDescending(g => g.Count()).Take(25))
+                    sb.AppendLine($"  {fam.Count(f => f.sev == Sev.Error),7} / {fam.Count(f => f.sev == Sev.Warn),-7} {fam.Key}");
+                // the same finding on many instances (900 trees) is one line with a count; numbers in the detail
+                // (areas, densities) do not split a group
+                foreach (var g in list.GroupBy(f => (f.sev, Key(f.path), System.Text.RegularExpressions.Regex.Replace(f.detail, @"[0-9]+([.,][0-9]+)?", "#"))).Take(400))
                 {
                     var f = g.First();
                     sb.AppendLine(g.Count() > 1 ? $"{f} (x{g.Count()}, e.g. {f.path})".Replace(f.path + " ::", Key(f.path) + " ::") : f.ToString());
@@ -235,9 +246,20 @@ namespace ZS.EditorTools
 
         static bool Exempt(string s)
         {
-            s = s.ToLowerInvariant();
-            foreach (var k in FlatExempt) if (s.Contains(k)) return true;
+            // whole words: split camel case ("CarPanel" -> car, panel), separators and digits
+            foreach (var w in System.Text.RegularExpressions.Regex.Split(s ?? "", @"(?<=[a-z])(?=[A-Z])|[^A-Za-z]+"))
+                if (w.Length > 1 && FlatExempt.Contains(w.ToLowerInvariant())) return true;
             return false;
+        }
+
+        /// <summary>The object family a finding belongs to: the top-level group and the object's name without numbers.</summary>
+        static string Family(string path)
+        {
+            var parts = (path ?? "").Split(new[] { " [" }, StringSplitOptions.None)[0].Split('/');
+            string Strip(string n) => System.Text.RegularExpressions.Regex.Replace(n.Replace("(Clone)", ""), @"[ _]?\(?[0-9]+\)?", "").Trim('_', ' ');
+            string top = parts.Length > 2 ? parts[1] : parts[0];
+            string obj = parts.Length > 1 ? parts[parts.Length - 2] : parts[0];
+            return Strip(top) + " / " + Strip(obj);
         }
 
         // ------------------------------------------------------------------ meshes
@@ -247,7 +269,8 @@ namespace ZS.EditorTools
             if (mp == "Library/unity default resources" && PrimitiveNames.Contains(mesh.name))
             {
                 var b = r.bounds.size;
-                bool tiny = b.x * b.y * b.z < 0.0005f;
+                // a primitive under 30 cm (a gear-lever knob, a dial face) is a warning; a primitive prop is an error
+                bool tiny = Mathf.Max(b.x, Mathf.Max(b.y, b.z)) < 0.3f;
                 if (!Exempt(path)) Add(tiny ? Sev.Warn : Sev.Error, "PRIM", path, $"Unity {mesh.name} as a visible prop, {b.x:0.00} x {b.y:0.00} x {b.z:0.00} m", b.magnitude);
             }
             string src = (mp + "|" + path).ToLowerInvariant();
@@ -284,7 +307,8 @@ namespace ZS.EditorTools
             string sh = m.shader ? m.shader.name : "<none>";
             string mpath = AssetDatabase.GetAssetPath(m);
             string where = $"{path} [{m.name}]";
-            string lower = (m.name + "|" + path + "|" + mpath).ToLowerInvariant();
+            string names = m.name + "|" + path + "|" + mpath;   // original case: Exempt splits camel case into words
+            string lower = names.ToLowerInvariant();
 
             foreach (var k in BannedSources)
                 if (lower.Contains(k)) { Add(Sev.Error, "SOURCE", where, $"material from a stylised pack ({mpath})"); break; }
@@ -297,7 +321,7 @@ namespace ZS.EditorTools
             {
                 if (SmallOnlyShaders.Contains(sh))
                 {
-                    if (extent > 1.0f && !Exempt(lower) && !IsEmissive(m))
+                    if (extent > 1.0f && !Exempt(names) && !IsEmissive(m))
                         Add(Sev.Warn, "SHADER", where, $"'{sh}' on a {extent:0.0} m {cat} object (one look: ZS/Toon or URP Lit)", extent);
                 }
                 else Add(sh.StartsWith("Standard") || sh.StartsWith("Legacy") || sh.StartsWith("Autodesk") ? Sev.Error : Sev.Warn,
@@ -311,7 +335,7 @@ namespace ZS.EditorTools
             bool normal = HasNormal(m);
             bool layer = m.HasProperty("_DetailLayer") && m.GetFloat("_DetailLayer") >= 0f && m.HasProperty("_HasDetail") && m.GetFloat("_HasDetail") > 0.5f;
             bool emissive = IsEmissive(m);
-            bool exempt = Exempt(lower) || emissive;
+            bool exempt = Exempt(names) || emissive;
 
             if (merged && mesh.isReadable)
             {
@@ -504,7 +528,7 @@ namespace ZS.EditorTools
                 if (lower.Contains(k)) { Add(Sev.Warn, "SOURCE", ap, "material asset from a stylised pack (unused in the scene)"); break; }
             if (sh == "Hidden/InternalErrorShader") { Add(Sev.Warn, "SHADER", ap, "broken shader (unused in the scene)"); return; }
             if (!Allowed(sh) && !SmallOnlyShaders.Contains(sh)) Add(Sev.Warn, "SHADER", ap, $"'{sh}' not in the whitelist (unused in the scene)");
-            bool exempt = Exempt(lower) || IsEmissive(m);
+            bool exempt = Exempt(ap + "|" + m.name) || IsEmissive(m);
             bool layer = m.HasProperty("_DetailLayer") && m.GetFloat("_DetailLayer") >= 0f;
             int before = findings.Count;
             CheckValues(m, ap + " (asset)", MainTex(m), exempt, layer);

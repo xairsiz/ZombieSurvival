@@ -1,15 +1,18 @@
-// Stylized terrain grass: blade clumps placed by the Unity Terrain detail system (GPU instanced).
+// Terrain grass: blade clumps placed by the Unity Terrain detail system (GPU instanced).
+// Rework 2 (ART008, one style): lit like the world shader and the trees (full sun shadows, the sky's ambient,
+// light through the blades when looking towards the sun), colours calibrated to the photo grass of the terrain
+// (Unity's Green Grass preset: luminance 0.16-0.26 linear) instead of the old toon look.
 // - Sways in the wind (stronger towards the tips, gusts travel across the map)
 // - Each clump gets its own shade between lush and dry, so lawns look unkempt
-// - Toon-ish lighting that matches ZS/Toon, receives sun shadows, fades into the fog
+// - Lighting that matches ZS/Toon and DV/Foliage, receives sun shadows, fades into the fog
 // - Two-sided, no shadow casting (cheap)
 Shader "ZS/Grass"
 {
     Properties
     {
-        _RootColor ("Root Color", Color) = (0.16, 0.22, 0.09, 1)
-        _TipColor ("Tip Color", Color) = (0.48, 0.56, 0.24, 1)
-        _DryColor ("Dry Tip Color", Color) = (0.62, 0.55, 0.3, 1)
+        _RootColor ("Root Color", Color) = (0.20, 0.24, 0.12, 1)
+        _TipColor ("Tip Color", Color) = (0.42, 0.47, 0.25, 1)
+        _DryColor ("Dry Tip Color", Color) = (0.55, 0.50, 0.32, 1)
         _DryAmount ("Dry Amount", Range(0,1)) = 0.45
         _WindStrength ("Wind Strength", Range(0,1)) = 0.22
         _WindSpeed ("Wind Speed", Range(0,5)) = 1.6
@@ -112,12 +115,16 @@ Shader "ZS/Grass"
             {
                 float4 shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 Light mainLight = GetMainLight(shadowCoord);
-                // grass is lit like the ground it grows from (up normal), with a little light shining through
-                half ndl = saturate(mainLight.direction.y * 0.5 + 0.5);
-                half shadow = lerp(0.45, 1.0, mainLight.shadowAttenuation);
-                half3 ambient = SampleSH(half3(0, 1, 0));
-                half3 lit = mainLight.color * (ndl * shadow) * 0.8 + ambient * 0.75;
-                lit += mainLight.color * _Translucency * i.h * shadow * 0.25;
+                // grass is lit like the ground it grows from (an up normal, Lambert, the same sun shadows as the
+                // houses), darker at the root where the blades shade each other, with light through the tips when
+                // the camera looks towards the sun
+                half ndl = saturate(mainLight.direction.y);
+                half shadow = mainLight.shadowAttenuation;
+                half3 ambient = SampleSH(half3(0, 1, 0)) * lerp(0.55h, 1.0h, i.h);
+                half3 lit = mainLight.color * (ndl * shadow) + ambient;
+                half3 viewDir = normalize(GetCameraPositionWS() - i.positionWS);
+                half through = pow(saturate(dot(viewDir, -mainLight.direction)), 4.0h);
+                lit += mainLight.color * _Translucency * i.h * shadow * (0.15h + through * 0.6h);
                 half3 c = i.color * lit;
                 c = MixFog(c, i.fogFactor);
                 return half4(c, 1);

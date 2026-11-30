@@ -2026,6 +2026,89 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Trees_ArePhotoTexturedAndMoveInTheWind()
+        {
+            // rework 2, eighth playtest (ART008): "the models around still look like silly Unity polys ... follow ONE
+            // style". The trees were faceted vertex-coloured blobs next to photo-textured houses. Every tree and shrub
+            // must now be drawn by the vegetation shader with photo bark and alpha-cut photo leaf cards, cross-fade
+            // between its levels, carry the wind channel, and visibly move.
+            yield return null;
+            int groups = 0, foliage = 0, textured = 0, crossFade = 0, windy = 0;
+            string firstBad = null;
+            LODGroup sample = null;
+            foreach (var g in Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
+            {
+                if (!g.name.StartsWith("Tree_") && !g.name.StartsWith("Shrub_")) continue;
+                groups++;
+                if (g.fadeMode == LODFadeMode.CrossFade) crossFade++;
+                bool allFoliage = true, allTextured = true;
+                foreach (var lod in g.GetLODs())
+                    foreach (var r in lod.renderers)
+                    {
+                        if (!r) continue;
+                        foreach (var m in r.sharedMaterials)
+                        {
+                            if (!m || m.shader.name != "DV/Foliage") { allFoliage = false; continue; }
+                            if (!m.GetTexture("_BaseMap") || !m.GetTexture("_BumpMap")) allTextured = false;
+                        }
+                    }
+                if (allFoliage) foliage++; else if (firstBad == null) firstBad = g.name;
+                if (allTextured && allFoliage) textured++;
+                var mf = g.GetLODs()[0].renderers[0].GetComponent<MeshFilter>();
+                var uv2 = new List<Vector2>();
+                if (mf && mf.sharedMesh) mf.sharedMesh.GetUVs(1, uv2);
+                if (uv2.Count > 0 && uv2.Exists(w => w.x > 0.5f) && mf.sharedMesh.subMeshCount == 2) windy++;
+                if (!sample && g.name.StartsWith("Tree_Oak") && g.transform.position.magnitude < 600f) sample = g;
+            }
+            Debug.Log($"[Test] vegetation {groups}: DV/Foliage {foliage}, photo-textured {textured}, cross-fade {crossFade}, wind channel {windy}{(firstBad != null ? ", first other: " + firstBad : "")}");
+            Assert.Greater(groups, 300, "the map should have its trees and shrubs");
+            Assert.AreEqual(groups, foliage, "every tree and shrub uses the vegetation shader (no vertex-colour blobs)");
+            Assert.AreEqual(groups, textured, "bark and leaves carry photo albedo and normal maps");
+            Assert.AreEqual(groups, crossFade, "levels cross-fade instead of popping");
+            Assert.AreEqual(groups, windy, "every model has bark and leaf submeshes and the wind channel");
+
+            // the crown moves: two renders of the same oak 0.6 s apart must differ (wind sway and leaf flutter)
+            if (sample)
+            {
+                var b = sample.GetLODs()[0].renderers[0].bounds;
+                var go = new GameObject("WindCam");
+                var cam = go.AddComponent<Camera>();
+                // a plain camera (no post-processing, so no film grain) under the crown, looking up at it against the
+                // sky; the drifting cloud cookie is switched off so only the tree can change between the two frames
+                cam.enabled = false;
+                cam.fieldOfView = 60f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 200f;
+                var foot = sample.transform.position;
+                go.transform.position = foot + new Vector3(4f, 1.7f, -4f);
+                go.transform.LookAt(new Vector3(b.center.x, b.center.y + b.extents.y * 0.2f, b.center.z));
+                var sun = RenderSettings.sun;
+                var cookie = sun ? sun.cookie : null;
+                if (sun) sun.cookie = null;
+                var rt = new RenderTexture(256, 256, 24);
+                cam.targetTexture = rt;
+                Color[] Grab()
+                {
+                    cam.Render();
+                    var prev = RenderTexture.active; RenderTexture.active = rt;
+                    var t = new Texture2D(256, 256, TextureFormat.RGB24, false);
+                    t.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); t.Apply();
+                    RenderTexture.active = prev;
+                    var px = t.GetPixels(); Object.Destroy(t); return px;
+                }
+                var a = Grab();
+                float t0 = Time.time;
+                while (Time.time - t0 < 0.6f) yield return null;
+                var c = Grab();
+                double diff = 0, lum = 0;
+                for (int i = 0; i < a.Length; i++) { diff += Mathf.Abs(a[i].g - c[i].g); lum += a[i].g; }
+                diff /= a.Length; lum /= a.Length;
+                Debug.Log($"[Test] wind: mean change {diff:0.0000} over 0.6 s (frame mean {lum:0.000})");
+                cam.targetTexture = null; Object.Destroy(rt); Object.Destroy(go);
+                if (sun) sun.cookie = cookie;
+                if (lum > 0.01) Assert.Greater(diff, 0.0015, "the crown should sway and its leaves flutter");
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Melee_EachWeaponSwingsItsOwnWay()
         {
             // third playtest: proper swing animations for melee tools. Photographs wind-up, strike and follow-through.

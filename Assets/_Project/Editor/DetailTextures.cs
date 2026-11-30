@@ -160,6 +160,7 @@ namespace ZS.EditorTools
                 return col;
             });
             Debug.Log($"[Detail] albedo+roughness array: {Layers.Length} layers at {Size} (BC7) in {(System.DateTime.Now - t0).TotalSeconds:0.0}s, {missing} missing");
+            MaterialLibrary.SurfaceAlbedo = arr;   // the rework-2 material library (MaterialLibrary.Surface)
             return arr;
         }
 
@@ -314,6 +315,108 @@ namespace ZS.EditorTools
                 ti.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(GrimeMapPath);
+        }
+
+        // ------------------------------------------------------------------ rework 2: grime decals (ART008)
+        public const string GrimeDecalPath = "Assets/_Project/Art/Rework2/art/Decals/DV_GrimeDecals.png";
+
+        /// <summary>
+        /// The grime decal atlas for URP decal projectors (research: the environment-art note's P1-7, families 1-2; plan ART10), 2048,
+        /// 2 x 2 cells: 0 leak streaks (from the ambientCG leak scans the walls already use), 1 soot plume, 2 moss and
+        /// damp, 3 oil stain. Alpha carries the shape; colour is the dirt itself. MaterialLibrary.GrimeDecal places
+        /// them. Written only when its bytes change.
+        /// </summary>
+        public static Texture2D EnsureGrimeDecals()
+        {
+            const int n = 2048, c = 1024;
+            var px = new Color32[n * n];
+            var grime = EnsureGrimeMap();
+            Color32[] g = null; int gw = 0;
+            if (grime)
+            {
+                var rt = RenderTexture.GetTemporary(1024, 1024, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                Graphics.Blit(grime, rt);
+                var prev = RenderTexture.active; RenderTexture.active = rt;
+                var t = new Texture2D(1024, 1024, TextureFormat.RGBA32, false, true);
+                t.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0); t.Apply();
+                RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+                g = t.GetPixels32(); gw = 1024;
+                Object.DestroyImmediate(t);
+            }
+            float Noise(float u, float v, int seed) => TileableFbm(u, v, 5, seed);
+            for (int cell = 0; cell < 4; cell++)
+            {
+                int ox = (cell % 2) * c, oy = (cell / 2) * c;
+                for (int y = 0; y < c; y++)
+                    for (int x = 0; x < c; x++)
+                    {
+                        float u = x / (float)c, v = y / (float)c;           // v = 0 at the bottom of the cell
+                        float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(u, 1 - u), Mathf.Min(v, 1 - v)) * 12f);
+                        float a = 0f; Color col = Color.black;
+                        float nz = Noise(u, v, 11 + cell);
+                        switch (cell)
+                        {
+                            case 0:   // leaks: the wall scans' streaks, strongest at the top, fading down
+                                float s = g != null ? g[(y % gw) * gw + (x % gw)].r / 255f : nz;
+                                a = Mathf.Clamp01(s * 1.4f) * Mathf.SmoothStep(0f, 1f, v * 1.2f) * (0.6f + 0.4f * nz);
+                                col = new Color(0.16f, 0.14f, 0.11f);
+                                break;
+                            case 1:   // soot: a plume rising from the bottom middle (above a burnt window or door)
+                                float dx = (u - 0.5f) / (0.18f + 0.32f * v), dy = v;
+                                a = Mathf.Clamp01(1f - dx * dx) * Mathf.Clamp01(1.15f - dy) * (0.55f + 0.6f * nz);
+                                a = Mathf.Clamp01(a * 1.3f);
+                                col = new Color(0.035f, 0.032f, 0.03f);
+                                break;
+                            case 2:   // moss and damp: blotches, thicker low (north faces, under downpipes)
+                                float m = Mathf.SmoothStep(0.48f, 0.68f, nz + (0.35f - v) * 0.35f);
+                                a = m * 0.9f;
+                                col = Color.Lerp(new Color(0.10f, 0.13f, 0.05f), new Color(0.20f, 0.24f, 0.10f), Noise(u * 3f % 1f, v * 3f % 1f, 77));
+                                break;
+                            default:  // oil: a dark pool with a darker rim and a few drips
+                                float r = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) / (0.30f + 0.12f * (nz - 0.5f));
+                                a = Mathf.Clamp01((1f - r) * 6f) * 0.85f + Mathf.Clamp01(1f - Mathf.Abs(r - 0.95f) * 12f) * 0.1f;
+                                col = new Color(0.025f, 0.024f, 0.026f);
+                                break;
+                        }
+                        a *= edge;
+                        px[(oy + y) * n + ox + x] = new Color32((byte)(col.r * 255), (byte)(col.g * 255), (byte)(col.b * 255), (byte)(Mathf.Clamp01(a) * 255));
+                    }
+            }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false, false);
+            tex.SetPixels32(px); tex.Apply();
+            var bytes = tex.EncodeToPNG();
+            Object.DestroyImmediate(tex);
+            Directory.CreateDirectory(Path.GetDirectoryName(GrimeDecalPath));
+            if (!File.Exists(GrimeDecalPath) || !System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(GrimeDecalPath), bytes))
+            {
+                File.WriteAllBytes(GrimeDecalPath, bytes);
+                AssetDatabase.ImportAsset(GrimeDecalPath, ImportAssetOptions.ForceSynchronousImport);
+            }
+            var ti = (TextureImporter)AssetImporter.GetAtPath(GrimeDecalPath);
+            if (ti && (!ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp))
+            {
+                ti.sRGBTexture = true;
+                ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                ti.alphaIsTransparency = true;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.maxTextureSize = 2048;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.SaveAndReimport();
+            }
+            var atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(GrimeDecalPath);
+            MaterialLibrary.GrimeDecalAtlas = atlas;
+            // the shared decal material, saved next to the atlas (a projector keeps a reference to an asset only)
+            var sh = Shader.Find("Shader Graphs/Decal");
+            if (!sh) { Debug.LogError("[Grime] URP decal shader (Shader Graphs/Decal) not found: no grime decals"); return atlas; }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialLibrary.GrimeDecalMaterialPath);
+            if (!mat) { mat = new Material(sh) { name = "DV_GrimeDecals" }; AssetDatabase.CreateAsset(mat, MaterialLibrary.GrimeDecalMaterialPath); }
+            mat.shader = sh;
+            mat.enableInstancing = true;
+            if (mat.HasProperty("Base_Map")) mat.SetTexture("Base_Map", atlas);
+            if (mat.HasProperty("_AffectNormal")) mat.SetFloat("_AffectNormal", 0f);
+            EditorUtility.SetDirty(mat);
+            return atlas;
         }
 
         // tileable value-noise fBm on the unit square (each octave's lattice wraps)

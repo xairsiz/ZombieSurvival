@@ -52,7 +52,7 @@ namespace ZS
         [Tooltip("Exponential fog: how much thicker it gets at night (scenes without a SkyRig)")] public float nightFogDensityScale = 1.3f;
         public Color duskSunColor = new Color(1f, 0.5f, 0.26f);
         [Tooltip("Post-exposure added at deep night: the eye adapting (the bible's -0.3 assumes its DVExposure auto-exposure, which is not built yet)")]
-        public float nightExposure = 0.3f;
+        public float nightExposure = 0.1f;   // rework 2: was 0.3 (a milky night); the look lowers the night ambient instead
         public Color nightColorFilter = new Color(0.86f, 0.92f, 1.04f);
 
         public float Hour { get; private set; }
@@ -91,6 +91,7 @@ namespace ZS
         static readonly int ExpAId = Shader.PropertyToID("_ExposureA"), ExpBId = Shader.PropertyToID("_ExposureB");
         static readonly int RotAId = Shader.PropertyToID("_RotationA"), RotBId = Shader.PropertyToID("_RotationB");
         static readonly int WetId = Shader.PropertyToID("_DV_Wetness"), PuddleId = Shader.PropertyToID("_DV_Puddles");
+        static readonly int WindGustId = Shader.PropertyToID("_DV_WindGust");
         static readonly int HFColorId = Shader.PropertyToID("_DV_HeightFogColor"), HFParamsId = Shader.PropertyToID("_DV_HeightFogParams"), HFStartId = Shader.PropertyToID("_DV_HeightFogStart");
 
         void Awake()
@@ -402,6 +403,8 @@ namespace ZS
 
             Shader.SetGlobalFloat(WetId, wet);
             Shader.SetGlobalFloat(PuddleId, puddles);
+            // trees and shrubs (DV/Foliage) bend harder in a shower's gusts
+            Shader.SetGlobalFloat(WindGustId, rain * 0.8f);
             // valley mist: the fog colour, a touch lighter; in-scatter towards the sun strongest at dusk
             Color hf = fog * 1.05f;
             hf.a = 0.3f + 0.9f * wDusk;

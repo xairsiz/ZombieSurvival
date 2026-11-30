@@ -27,6 +27,7 @@ Shader "ZS/Toon"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _Smoothness ("Smoothness (-1 = from Spec Strength)", Range(-1,1)) = -1
         _Metallic ("Metallic", Range(0,1)) = 0
+        _PaletteMode ("Palette Mode (1 = Base Color tints the surface layer like a vertex colour; MaterialLibrary.Surface)", Float) = 0
         _Grime ("Grime (leaks, wall-base dirt)", Range(0,2)) = 1
         [NoScaleOffset] _GrimeMap ("Grime Map (R, B leak streaks; G cloudy dirt)", 2D) = "black" {}
         _ShadowTint ("Shadow Tint (legacy, unused)", Color) = (0.55, 0.58, 0.68, 1)
@@ -81,6 +82,7 @@ Shader "ZS/Toon"
             half _Smoothness;
             half _Metallic;
             half _Grime;
+            half _PaletteMode;
         CBUFFER_END
 
         // GPU Resident Drawer (BatchRendererGroup) support, as URP's LitInput.hlsl does it. Nothing is set per instance:
@@ -287,10 +289,13 @@ Shader "ZS/Toon"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 half4 baseTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
-                half4 albedo = baseTex * _BaseColor;
+                // rework 2 material library (MaterialLibrary.Surface): the base colour is the palette that tints the
+                // photo layer, as the builders' vertex colours do; older materials keep multiplying by it
+                bool paletteMode = _PaletteMode > 0.5;
+                half4 albedo = baseTex * (paletteMode ? half4(1, 1, 1, _BaseColor.a) : _BaseColor);
                 if (_AlphaClip > 0.5) clip(albedo.a - _Cutoff);
                 bool useVC = _UseVertexColor > 0.5;
-                half3 tint = useVC ? i.color.rgb : half3(1, 1, 1);
+                half3 tint = useVC ? i.color.rgb : (paletteMode ? _BaseColor.rgb : half3(1, 1, 1));
 
                 float3 nGeo = normalize(i.normalWS);
                 float3 n = nGeo;
@@ -343,6 +348,10 @@ Shader "ZS/Toon"
                     // roughness from the set; glossy materials (paint, glass) keep their gloss
                     smooth = max(1.0h - a.a, smoothFromSpec * saturate(_SpecStrength * 2.5h - 0.1h));
                     occlusion = lerp(1.0h, aoh.x, 0.85h);
+                    // rework 2: URP applies occlusion to ambient light only, so mortar joints and slate edges went flat
+                    // in the sun and the torch. A share of the layer's AO darkens the albedo itself, standing in for
+                    // micro-shadowing (research P0-4, SRP Core ComputeMicroShadowing) at no extra cost.
+                    col *= lerp(1.0h, aoh.x, 0.4h);
                     height = aoh.y;
                     n = nd;
                     metallic = max(metallic, kMetal[L]);
@@ -420,10 +429,17 @@ Shader "ZS/Toon"
                 // a faint sky-lit rim on characters and props (not on merged buildings): helps zombies read against walls
                 if (!layered && _RimStrength > 0.001)
                 {
+                    // rework 2 (research: the art-direction note's finding 12, decision X72): Fresnel^4 edges pick up
+                    // the ambient light from behind the viewer (+V) on upward-facing edges, and the sun when it is
+                    // behind the target, so a zombie's outline reads against fog and walls. Never from the flashlight.
                     half nv = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
-                    // TF2-style: Fresnel x facing up x the ambient light (upward-facing edges catch the sky)
-                    half upRim = saturate(inputData.normalWS.y * 0.7h + 0.3h);
-                    color.rgb += _RimColor.rgb * pow(1.0h - nv, _RimPower) * _RimStrength * 0.9h * upRim * inputData.bakedGI * s.occlusion;
+                    half fres = pow(1.0h - nv, max(_RimPower, 3.0h));
+                    half upRim = saturate(inputData.normalWS.y * 0.6h + 0.4h);
+                    half3 amb = SampleSH(inputData.viewDirectionWS) * upRim;
+                    Light key = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+                    half back = saturate(dot(-key.direction, inputData.viewDirectionWS)) * saturate(dot(inputData.normalWS, key.direction) * 0.5h + 0.6h);
+                    half3 keyRim = key.color * (key.shadowAttenuation * back * 0.8h);
+                    color.rgb += _RimColor.rgb * fres * _RimStrength * 2.2h * (amb + keyRim) * s.occlusion;
                 }
 
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
