@@ -30,6 +30,8 @@ namespace ZS
         public bool IsGrounded { get; private set; }
         public bool IsMoving { get; private set; }
         public float MoveAmount { get; private set; }   // 0..1 of sprint speed
+        /// <summary>The speed the player would move at this frame with a key held (after load, wounds, aiming): tests read it.</summary>
+        public float SpeedLimit { get; private set; }
         public Vector2 LookDelta { get; private set; }  // degrees this frame (for weapon sway)
         public float Pitch => pitch;
 
@@ -147,15 +149,17 @@ namespace ZS
 
             float speed = IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : walkSpeed;
             speed *= moveMultiplier;
-            if (stats != null && stats.health < 25f) speed *= 0.85f; // badly hurt
+            // load, broken legs, pain and bad health (rework 2 survival rules; the badly-hurt slowdown lives there now)
+            if (stats != null) speed *= stats.MoveSpeedMultiplier * (IsSprinting ? stats.SprintSpeedMultiplier : 1f);
             if (slowTimer > 0f) { slowTimer -= dt; speed *= slowFactor; if (slowTimer <= 0f) slowFactor = 1f; }
+            SpeedLimit = speed;
             Vector3 desired = (transform.right * move.x + transform.forward * move.y) * speed;
             IsGrounded = cc.isGrounded;
             float accel = IsGrounded ? groundAccel : 7f;
             planarVel = Vector3.MoveTowards(planarVel, desired, accel * dt);
 
             if (IsGrounded && verticalVel < 0f) verticalVel = -2f;
-            if (wantJump && IsGrounded && !IsCrouching && stats != null && stats.TrySpendStamina(8f))
+            if (wantJump && IsGrounded && !IsCrouching && stats != null && stats.CanJump && stats.TrySpendStamina(8f))
             {
                 verticalVel = Mathf.Sqrt(2f * jumpHeight * -gravity);
             }
@@ -211,6 +215,7 @@ namespace ZS
                 {
                     noiseTimer = 0.5f;
                     float radius = IsCrouching ? 1.5f : IsSprinting ? 14f : 5f;
+                    if (stats != null) radius += stats.LoadNoise;   // a heavy pack clanks: +1 to +4 m (rework 2, SUR6)
                     NoiseSystem.Emit(transform.position, radius);
                 }
             }

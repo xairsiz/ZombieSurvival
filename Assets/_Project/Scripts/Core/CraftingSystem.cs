@@ -16,7 +16,10 @@ namespace ZS
         [Tooltip("Crafting speed multiplier (1 = recipe time)")] public float speed = 1f;
 
         public RecipeDefinition Active { get; private set; }
-        public float Progress => Active ? Mathf.Clamp01(timer / Active.craftSeconds) : 0f;
+        public float Progress => Active ? Mathf.Clamp01(timer / Duration(Active)) : 0f;
+
+        /// <summary>Seconds a recipe takes for you now (the Crafting skill speeds it up).</summary>
+        public static float Duration(RecipeDefinition r) => r ? r.craftSeconds * (PlayerSkills.Local ? PlayerSkills.Local.CraftTimeMultiplier(r) : 1f) : 0f;
         public IReadOnlyList<RecipeDefinition> Recipes => book ? book.recipes : (IReadOnlyList<RecipeDefinition>)System.Array.Empty<RecipeDefinition>();
 
         float timer;
@@ -50,7 +53,11 @@ namespace ZS
             return best;
         }
 
-        public bool Knows(RecipeDefinition r) => r.requiredMastery <= 0 || HighestMastery() >= r.requiredMastery;
+        /// <summary>Mastery, a found blueprint and the level of its trade (rework 2) all have to allow it.</summary>
+        public bool Knows(RecipeDefinition r) => (r.requiredMastery <= 0 || HighestMastery() >= r.requiredMastery) && HasBlueprint(r) && HasSkill(r);
+
+        public static bool HasBlueprint(RecipeDefinition r) => !r.needsBlueprint || (PlayerSkills.Local && PlayerSkills.Local.KnowsBlueprintFor(r));
+        public static bool HasSkill(RecipeDefinition r) => r.requiredSkill <= 0 || (PlayerSkills.Local ? PlayerSkills.Local.PracticeLevel(PlayerSkills.TradeOf(r)) : 0) >= r.requiredSkill;
 
         public bool HasIngredients(RecipeDefinition r)
         {
@@ -64,6 +71,8 @@ namespace ZS
         {
             if (!r || !r.output) return "Broken recipe";
             if (Active) return "Already crafting";
+            if (!HasBlueprint(r)) return "Needs its blueprint: look near workbenches";
+            if (!HasSkill(r)) return $"Needs {PlayerSkills.PracticeName(PlayerSkills.TradeOf(r))} {r.requiredSkill}";
             if (!Knows(r)) return $"Needs mastery {r.requiredMastery} with any weapon";
             if (AvailableTier(out _) < r.station) return $"Needs a {RecipeDefinition.TierName(r.station)}";
             if (!HasIngredients(r)) return "Missing materials";
@@ -103,20 +112,27 @@ namespace ZS
             if (!Active || !GM || !GM.player) return;
             if (GM.Stats && GM.Stats.IsDead) { Cancel(); return; }
             // station recipes need you to stay at the station
-            if (activeStation && Vector3.Distance(activeStation.transform.position, GM.player.transform.position) > activeStation.useRange + 1f)
+            if (activeStation && Vector3.Distance(activeStation.transform.position, GM.player.transform.position) > activeStation.Reach + 1f)
             {
                 Cancel($"Crafting cancelled: you left the {activeStation.stationName}");
                 return;
             }
             timer += Time.deltaTime * speed;
-            if (timer < Active.craftSeconds) return;
+            if (timer < Duration(Active)) return;
             var done = Active;
             Active = null;
             timer = 0f;
-            Give(done.output, done.outputAmount);
+            var skills = PlayerSkills.Local;
+            // Gunsmithing 2 and 4: a round or two more from every batch (SUR13)
+            int bonus = skills && done.category == RecipeCategory.Ammo ? skills.AmmoBonus : 0;
+            Give(done.output, done.outputAmount + bonus);
             AudioFX.Play2D("craft_done", 0.8f);
             GameManager.Notify($"Crafted {done.DisplayName}", UIStyles.Green);
-            PlayerSkills.Local?.AddXp(Progression.CraftXp);
+            if (skills)
+            {
+                skills.AddXp(Progression.CraftXp);
+                skills.Practice(PlayerSkills.TradeOf(done), done.PracticeXp);
+            }
         }
 
         /// <summary>Adds items to the inventory; whatever doesn't fit is dropped at your feet.</summary>

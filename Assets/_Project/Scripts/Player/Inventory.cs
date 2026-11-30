@@ -34,6 +34,26 @@ namespace ZS
 
         public ItemStack Get(int i) => i >= 0 && i < slots.Length ? slots[i] : null;
 
+        /// <summary>First slot that is inside the worn backpack (rework 2 encumbrance); the ones before are pockets and hands.</summary>
+        public int BagSlotsStart => Mathf.Min(MaxCapacity, baseSlots + bonusSlots);
+        public bool InBackpack(int i) => backpack && i >= BagSlotsStart && i < Capacity;
+
+        /// <summary>Felt weight in kg: items packed in the worn backpack count less by its weight reduction, plus the
+        /// bag itself (rework 2; Project Zomboid's `contents x (1 - WR) + bag`).</summary>
+        public float CarriedWeight()
+        {
+            float total = 0f;
+            float wr = backpack ? Mathf.Clamp01(backpack.weightReduction) : 0f;
+            for (int i = 0; i < Capacity; i++)
+            {
+                var s = slots[i];
+                if (s == null || s.def == null) continue;
+                total += s.Weight * (InBackpack(i) ? 1f - wr : 1f);
+            }
+            if (backpack) total += backpack.Weight;
+            return total;
+        }
+
         public void NotifyChanged() => Changed?.Invoke();
 
         /// <summary>Adds as much of the stack as fits. Returns how many items did NOT fit.</summary>

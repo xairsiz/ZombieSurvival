@@ -108,7 +108,11 @@ namespace ZS
             }
         }
 
-        public const int SearchXp = 3, CraftXp = 6, RepairXp = 4, CarRepairXp = 20;
+        /// <summary>Search XP is 1, first search only (rework 2, master plan RC15: it was 3 on every search, which paid
+        /// for farming refills).</summary>
+        public const int SearchXp = 1, CraftXp = 6, RepairXp = 4, CarRepairXp = 20;
+        /// <summary>Mechanics trade XP for fixing a car (rework 2; Vehicle.cs calls PlayerSkills.Local.Practice with it at integration).</summary>
+        public const int CarRepairPracticeXp = 60;
         public static int HordeSurvivedXp(int n) => 150 * Mathf.Max(1, n);
     }
 }

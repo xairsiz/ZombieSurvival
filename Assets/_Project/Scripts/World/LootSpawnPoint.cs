@@ -26,23 +26,29 @@ namespace ZS
         {
             if (current || Time.time < nextCheck) return;
             nextCheck = Time.time + 4f;
+            // rework 2 (master plan SUR7): a home's shelf never refills; others after 7 in-game days, thinly
+            if (rolled && table && !LootRules.Restocks(table.tier)) return;
             if (Time.time < respawnAt) return;
             var gm = GameManager.I;
             if (gm && gm.Player && Vector3.Distance(gm.Player.transform.position, transform.position) < minPlayerDistanceToRespawn) return;
             TrySpawn();
         }
 
+        bool rolled;
+
         public void OnTaken()
         {
             current = null;
-            respawnAt = Time.time + respawnSeconds;
+            respawnAt = Time.time + LootRules.RestockSeconds;
         }
 
         void TrySpawn()
         {
-            if (!table || Random.value > spawnChance)
+            float chance = rolled ? spawnChance * LootRules.RestockShare : spawnChance;
+            rolled = true;
+            if (!table || Random.value > chance)
             {
-                respawnAt = Time.time + respawnSeconds;
+                respawnAt = Time.time + LootRules.RestockSeconds;
                 return;
             }
             var s = table.Roll();

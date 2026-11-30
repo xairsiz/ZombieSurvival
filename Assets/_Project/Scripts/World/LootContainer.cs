@@ -30,6 +30,7 @@ namespace ZS
         public bool Searched { get; private set; }
         public event Action Changed;
         float searchedAt;
+        int restocks;
 
         public float HoldTime => Searched ? 0f : searchTime * (PlayerSkills.Local ? PlayerSkills.Local.SearchTimeMultiplier : 1f);
         public virtual bool CanInteract => true;
@@ -53,16 +54,21 @@ namespace ZS
             searchedAt = Time.time;
             items.Clear();
             NoiseSystem.Emit(transform.position, 3f);
-            foreach (var def in alwaysContains) if (def) Add(new ItemStack(def, 1));
+            if (restocks == 0) foreach (var def in alwaysContains) if (def) Add(new ItemStack(def, 1));
             int count = !table || UnityEngine.Random.value < emptyChance ? 0 : UnityEngine.Random.Range(minItems, maxItems + 1);
             var skills = PlayerSkills.Local;
             if (table && skills && UnityEngine.Random.value < skills.ExtraFindChance) count++;    // Keen Eye
-            if (skills) skills.AddXp(Progression.SearchXp);
+            // a restock is a thin one (rework 2: 30% of a first search)
+            if (restocks > 0 && count > 0) count = Mathf.Max(1, Mathf.RoundToInt(count * LootRules.RestockShare));
+            // search XP only for the first search (rework 2: 1, not 3, and no farming restocks)
+            if (skills && restocks == 0) skills.AddXp(Progression.SearchXp);
             for (int i = 0; i < count; i++)
             {
                 var s = table.Roll();
                 if (s != null) Add(s);
             }
+            // the part of the map has its own finds (rework 2: the funfair's holiday-camp keepsakes)
+            if (!(this is CorpseLoot) && RegionLoot.RollExtra(transform.position) is ItemStack local) Add(local);
             var gm = GameManager.I;
             if (gm && gm.database && UnityEngine.Random.value < weaponPartsChance)
             {
@@ -119,11 +125,14 @@ namespace ZS
 
         protected virtual void Update()
         {
-            if (!respawns || !Searched || Time.time < searchedAt + respawnSeconds) return;
+            // rework 2 (master plan SUR7): homes never restock; shops, stations and bases do after 7 in-game days if
+            // you are not near (it was 10 real minutes for everything)
+            if (!respawns || !Searched || (table && !LootRules.Restocks(table.tier)) || Time.time < searchedAt + LootRules.RestockSeconds) return;
             var gm = GameManager.I;
             if (gm && gm.Player && Vector3.Distance(gm.Player.transform.position, transform.position) < 50f) return;
             if (gm && gm.OpenedContainer == this) return;
             Searched = false;
+            restocks++;
             items.Clear();
         }
 

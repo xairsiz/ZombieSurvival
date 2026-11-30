@@ -15,6 +15,11 @@ namespace ZS
         public string stationName = "Workbench";
         [Tooltip("How close you have to be to use it")] public float useRange = 3.5f;
 
+        /// <summary>A station's tools count within 8 m (rework 2, master plan RC17: Unturned's tested radius; it was
+        /// 3.5 m). Stations placed with a longer range keep it.</summary>
+        public const float MinReach = 8f;
+        public float Reach => Mathf.Max(useRange, MinReach);
+
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
@@ -36,7 +41,7 @@ namespace ZS
             foreach (var s in All)
             {
                 if (!s) continue;
-                if ((s.transform.position - pos).sqrMagnitude > s.useRange * s.useRange) continue;
+                if ((s.transform.position - pos).sqrMagnitude > s.Reach * s.Reach) continue;
                 if (s.tier >= tier) { tier = s.tier; best = s; }
             }
             return tier;

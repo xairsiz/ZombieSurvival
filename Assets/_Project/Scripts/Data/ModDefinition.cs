@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace ZS
 {
-    public enum ModSlot { Sight, Muzzle, Magazine, MeleeHead, MeleeGrip, Light }
+    // new values go at the end: assets store the index. Upgrade = a workbench upgrade tier (rework 2, not an item you fit by hand)
+    public enum ModSlot { Sight, Muzzle, Magazine, MeleeHead, MeleeGrip, Light, Upgrade }
 
     /// <summary>A weapon attachment. Installing one needs the "Gunsmith/Craftsman" mastery unlock for that weapon.</summary>
     [CreateAssetMenu(menuName = "Zombie Survival/Weapon Mod", fileName = "Mod")]
@@ -25,6 +26,8 @@ namespace ZS
         public float extraAdsZoom = 0f;
         [Tooltip("Melee head mods rename the weapon, e.g. 'Spiked' Baseball Bat")]
         public string namePrefix = "";
+        [Tooltip("Upgrade slot only: the tier (1-3) this upgrade stands for")]
+        [Range(0, 3)] public int upgradeTier;
 
         public bool IsCompatible(WeaponDefinition w) => w != null && compatibleWeapons.Contains(w);
 

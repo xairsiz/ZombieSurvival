@@ -210,7 +210,7 @@ namespace ZS
             // walking away (or the container vanishing) closes its tab
             if ((object)OpenedContainer != null && (OpenedContainer == null || Vector3.Distance(OpenedContainer.transform.position, player.transform.position) > 4f))
                 InventoryOpen = false;
-            if ((object)OpenedStation != null && (OpenedStation == null || Vector3.Distance(OpenedStation.transform.position, player.transform.position) > OpenedStation.useRange + 1f))
+            if ((object)OpenedStation != null && (OpenedStation == null || Vector3.Distance(OpenedStation.transform.position, player.transform.position) > OpenedStation.Reach + 1f))
                 InventoryOpen = false;
 
             bool cursorFree = InventoryOpen || Paused || InMenu || (Stats && Stats.IsDead);
@@ -253,6 +253,9 @@ namespace ZS
             if (Skills) Skills.AddXp(Progression.KillXp(z));
         }
 
+        /// <summary>The bag left where the player last died (rework 2), or null.</summary>
+        public DeathStash LastStash { get; private set; }
+
         void OnPlayerDied()
         {
             Deaths++;
@@ -262,25 +265,45 @@ namespace ZS
             InventoryOpen = false;
             if (Vehicle.Driven) Vehicle.Driven.Exit();
             Weapons.Equip(-1);
-            Vector3 p = player.transform.position;
-            foreach (var s in Inventory.TakeAll())
-            {
-                Vector2 c = Random.insideUnitCircle * 0.8f;
-                WorldItem.Spawn(s, p + new Vector3(c.x, 0.8f, c.y), Quaternion.Euler(0, Random.Range(0, 360f), 0), true);
-            }
-            Mastery.ApplyDeathPenalty();
+            // rework 2 corpse run: everything goes into one bag where you fell, instead of rolling over the street
+            LastStash = DeathStash.Create(player.transform.position, Inventory.TakeAll(), Stats.CauseOfDeath, Stats.Turned);
+            // rework 2 (master plan SUR8): a death never costs weapon mastery (it lost 10% before); one life starts over
+            if (SurvivalRules.Death == DeathRule.OneLife) { Mastery.ResetAll(); Stats.ClearRestPoint(); }
             AudioFX.Play2D("zombie_die", 0.5f, 0.6f);
         }
 
         public void Respawn()
         {
-            Stats.ResetStats();
+            Stats.ResetForRespawn();
             AliveTime = 0f;
             lifeKills = 0;
-            // always back at the safehouse (the other spawn points are kept for co-op later)
+            // rework 2: you wake where you last slept (a sleeping bag, or beside the car you slept in); the safehouse
+            // otherwise (the other spawn points are kept for co-op later)
+            var rest = Stats.LastRest;
+            if (rest.set && RespawnAt(rest, out Vector3 at, out float yaw))
+            {
+                player.Teleport(at, yaw);
+                Notify(rest.car ? "You come round by the car. Your things are where you fell." : "You come round where you last slept. Your things are where you fell.", UIStyles.Muted);
+                return;
+            }
             Transform sp = firstSpawn ? firstSpawn : spawnPoints != null && spawnPoints.Length > 0 ? spawnPoints[0] : null;
             if (sp) player.Teleport(sp.position, sp.eulerAngles.y);
-            Notify("You come round in the safehouse. Your things are where you fell.", UIStyles.Muted);
+            Notify(SurvivalRules.Death == DeathRule.OneLife ? "One life: someone new walks out of the safehouse. The last one's things are where they fell."
+                                                             : "You come round in the safehouse. Your things are where you fell.", UIStyles.Muted);
+        }
+
+        /// <summary>A free spot to wake at for a rest point: beside its car if it was one, on the navmesh.</summary>
+        static bool RespawnAt(RestPoint rest, out Vector3 at, out float yaw)
+        {
+            at = rest.position; yaw = rest.yaw;
+            if (rest.car)
+            {
+                var t = rest.car.transform;
+                at = t.position - t.right * 2.2f;
+                yaw = t.eulerAngles.y;
+            }
+            if (NavMesh.SamplePosition(at, out var hit, 4f, NavMesh.AllAreas)) { at = hit.position + Vector3.up * 0.05f; return true; }
+            return !rest.car;
         }
 
         // ------------------------------------------------------------------ debug
@@ -365,7 +388,8 @@ namespace ZS
                 var a = database.Get(id);
                 if (a) Inventory.TryAdd(new ItemStack(a, a.maxStack));
             }
-            foreach (var id in new[] { "mod_reddot", "mod_suppressor", "mod_compensator", "mod_extmag", "mod_nails", "mod_grip", "mod_light", "weapon_parts", "duct_tape", "medkit", "bandage", "fuel_can", "engine_parts" })
+            foreach (var id in new[] { "mod_reddot", "mod_suppressor", "mod_compensator", "mod_extmag", "mod_nails", "mod_grip", "mod_light", "weapon_parts", "duct_tape", "medkit", "bandage", "fuel_can", "engine_parts",
+                                       "antiseptic", "splint", "antibiotics", "sleeping_bag" })
             {
                 var d = database.Get(id);
                 if (d) Inventory.TryAdd(new ItemStack(d, Mathf.Min(3, d.maxStack)));

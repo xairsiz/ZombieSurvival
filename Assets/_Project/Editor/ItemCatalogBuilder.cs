@@ -16,7 +16,7 @@ namespace ZS.EditorTools
         public T I<T>(string id) where T : ItemDefinition => items.TryGetValue(id, out var d) ? d as T : null;
     }
 
-    public static class ItemCatalogBuilder
+    public static partial class ItemCatalogBuilder
     {
         const string Root = "Assets/_Project/Data";
 
@@ -246,17 +246,23 @@ namespace ZS.EditorTools
             Pack("backpack_hiking", "Hiking Rucksack", 12, new Color(0.85f, 0.45f, 0.15f), new Color(0.3f, 0.4f, 0.3f), "Plenty of room. Made for a weekend in the Beacons.");
             Pack("rucksack_military", "Army Bergen", 18, new Color(0.36f, 0.4f, 0.26f), new Color(0.26f, 0.29f, 0.19f), "The biggest bag you will find. Army issue, and it shows.");
 
+            BuildSurvivalItems(c, fresh, Food, Mod, new[] { bat, wrench, crowbar, machete }, new[] { fists, bat, wrench, crowbar, machete, flashlight, glock, revolver, deagle, uzi, ak, shotgun });
+
             // ---------------------------------------------------------------- database
             c.db = Asset<ItemDatabase>(Root, "ItemDatabase", true);
             c.db.items = new List<ItemDefinition>(c.items.Values);
             c.db.fists = fists;
 
             // ---------------------------------------------------------------- loot tables
-            LootTable T(string id, params (string item, float w, int min, int max)[] entries)
+            // Rework 2 (survival): every table has a tier (the condition of what is found in it), medicine and guns are
+            // concentrated where they belong (clinic, police, army), fuel is scarcer, and blueprints sit in sheds,
+            // workshops, police and army stores. The rule changes are listed in the vault note "Rework 2 - Survival rules".
+            LootTable T(string id, LootTier tier, params (string item, float w, int min, int max)[] entries)
             {
                 var t = Asset<LootTable>($"{Root}/Loot", id, true);
                 if (fresh || t.entries.Count == 0)
                 {
+                    t.tier = tier;
                     t.entries = new List<LootTable.Entry>();
                     foreach (var e in entries)
                     {
@@ -267,28 +273,47 @@ namespace ZS.EditorTools
                 c.loot[id] = t;
                 return t;
             }
-            T("lt_house", ("canned_beans", 6, 1, 2), ("canned_soup", 4, 1, 2), ("chips", 5, 1, 2), ("chocolate", 4, 1, 2), ("apple", 3, 1, 3), ("water_bottle", 6, 1, 2),
-                ("soda", 4, 1, 2), ("bandage", 4, 1, 2), ("painkillers", 2, 1, 1), ("baseball_bat", 1.5f, 1, 1), ("wrench", 1, 1, 1), ("crowbar", 0.6f, 1, 1),
-                ("revolver", 0.5f, 1, 1), ("ammo_357", 1f, 4, 10), ("flashlight", 1.8f, 1, 1), ("glock", 0.4f, 1, 1), ("ammo_9mm", 1.5f, 6, 15), ("duct_tape", 1.5f, 1, 1), ("scrap_metal", 1.5f, 1, 2), ("backpack_daypack", 0.8f, 1, 1), ("energy_drink", 1, 1, 1), ("wood_planks", 2.5f, 1, 2), ("nails", 1.5f, 3, 8), ("cloth", 1.5f, 1, 2));
-            T("lt_kitchen", ("canned_beans", 6, 1, 2), ("canned_soup", 5, 1, 2), ("chips", 4, 1, 2), ("apple", 4, 1, 3), ("water_bottle", 6, 1, 2), ("soda", 5, 1, 2), ("chocolate", 3, 1, 2), ("energy_drink", 1, 1, 1));
-            T("lt_store", ("flashlight", 0.8f, 1, 1), ("canned_beans", 5, 1, 3), ("canned_soup", 4, 1, 3), ("chips", 6, 1, 3), ("chocolate", 5, 1, 3), ("water_bottle", 7, 1, 3), ("soda", 6, 1, 3), ("energy_drink", 3, 1, 2), ("apple", 3, 1, 3), ("painkillers", 1, 1, 1), ("bandage", 1, 1, 2), ("backpack_daypack", 0.5f, 1, 1));
-            T("lt_hardware", ("flashlight", 2.5f, 1, 1), ("fuel_can", 1.5f, 1, 1), ("engine_parts", 3f, 1, 2), ("wrench", 3, 1, 1), ("crowbar", 3, 1, 1), ("machete", 1.5f, 1, 1), ("baseball_bat", 2, 1, 1), ("duct_tape", 5, 1, 2), ("scrap_metal", 5, 1, 3), ("weapon_parts", 1, 1, 1), ("mod_grip", 1, 1, 1), ("mod_nails", 1.5f, 1, 1), ("water_bottle", 1, 1, 1), ("wood_planks", 5, 2, 4), ("nails", 6, 6, 16), ("gunpowder", 1, 1, 2), ("kit_workbench", 0.25f, 1, 1));
-            T("lt_police", ("flashlight", 2f, 1, 1), ("glock", 3, 1, 1), ("revolver", 2, 1, 1), ("deagle", 0.8f, 1, 1), ("ammo_9mm", 5, 8, 20), ("ammo_357", 2.5f, 4, 12), ("ammo_50ae", 1.5f, 4, 10), ("bandage", 2, 1, 2), ("medkit", 0.7f, 1, 1),
-                ("pump_shotgun", 0.6f, 1, 1), ("ammo_12g", 1.5f, 3, 8), ("weapon_parts", 1, 1, 1), ("mod_reddot", 0.3f, 1, 1), ("mod_extmag", 0.3f, 1, 1), ("gunpowder", 1.5f, 1, 2));
-            T("lt_clinic", ("bandage", 7, 1, 4), ("medkit", 4, 1, 1), ("painkillers", 6, 1, 3), ("water_bottle", 1.5f, 1, 1), ("energy_drink", 1, 1, 1));
+            // homes: food, a bit of first aid, tools from the shed; a gun is a rare find
+            T("lt_house", LootTier.Residential, ("canned_beans", 6, 1, 2), ("canned_soup", 4, 1, 2), ("chips", 5, 1, 2), ("chocolate", 4, 1, 2), ("apple", 3, 1, 3), ("water_bottle", 6, 1, 2),
+                ("soda", 4, 1, 2), ("coffee", 1.5f, 1, 1), ("bandage", 4, 1, 2), ("painkillers", 2, 1, 1), ("antiseptic", 1.5f, 1, 1), ("antibiotics", 0.15f, 1, 1), ("baseball_bat", 1.5f, 1, 1), ("wrench", 1, 1, 1), ("crowbar", 0.6f, 1, 1),
+                ("revolver", 0.12f, 1, 1), ("ammo_357", 0.8f, 4, 10), ("flashlight", 1.8f, 1, 1), ("glock", 0.08f, 1, 1), ("ammo_9mm", 1.0f, 6, 15), ("duct_tape", 1.5f, 1, 1), ("scrap_metal", 1.5f, 1, 2), ("backpack_daypack", 0.8f, 1, 1),
+                ("energy_drink", 1, 1, 1), ("wood_planks", 2.5f, 1, 2), ("nails", 1.5f, 3, 8), ("cloth", 1.5f, 1, 2), ("sleeping_bag", 0.6f, 1, 1), ("fuel_can", 0.3f, 1, 1), ("bp_spiked", 0.25f, 1, 1));
+            T("lt_kitchen", LootTier.Residential, ("canned_beans", 6, 1, 2), ("canned_soup", 5, 1, 2), ("chips", 4, 1, 2), ("apple", 4, 1, 3), ("water_bottle", 6, 1, 2), ("soda", 5, 1, 2), ("chocolate", 3, 1, 2), ("energy_drink", 1, 1, 1), ("coffee", 2, 1, 1));
+            T("lt_store", LootTier.Commercial, ("flashlight", 0.8f, 1, 1), ("canned_beans", 5, 1, 3), ("canned_soup", 4, 1, 3), ("chips", 6, 1, 3), ("chocolate", 5, 1, 3), ("water_bottle", 7, 1, 3), ("soda", 6, 1, 3), ("energy_drink", 3, 1, 2),
+                ("coffee", 2, 1, 2), ("apple", 3, 1, 3), ("painkillers", 1, 1, 1), ("bandage", 1, 1, 2), ("antiseptic", 0.8f, 1, 1), ("backpack_daypack", 0.5f, 1, 1));
+            // sheds, DIY and trade counters: melee weapons, materials and the melee blueprints
+            T("lt_hardware", LootTier.Industrial, ("flashlight", 2.5f, 1, 1), ("fuel_can", 1.0f, 1, 1), ("engine_parts", 3f, 1, 2), ("wrench", 3, 1, 1), ("crowbar", 3, 1, 1), ("machete", 1.5f, 1, 1), ("baseball_bat", 2, 1, 1), ("duct_tape", 5, 1, 2), ("scrap_metal", 5, 1, 3),
+                ("weapon_parts", 1, 1, 1), ("mod_grip", 1, 1, 1), ("mod_nails", 1.5f, 1, 1), ("water_bottle", 1, 1, 1), ("wood_planks", 5, 2, 4), ("nails", 6, 6, 16), ("gunpowder", 1, 1, 2), ("kit_workbench", 0.25f, 1, 1),
+                ("sleeping_bag", 0.8f, 1, 1), ("bp_spiked", 0.5f, 1, 1), ("bp_weighted", 0.5f, 1, 1));
+            // police stations and patrol cars: handguns, ammunition, gun blueprints
+            T("lt_police", LootTier.Emergency, ("flashlight", 2f, 1, 1), ("glock", 3, 1, 1), ("revolver", 2, 1, 1), ("deagle", 0.8f, 1, 1), ("ammo_9mm", 5, 8, 20), ("ammo_357", 2.5f, 4, 12), ("ammo_50ae", 1.5f, 4, 10), ("bandage", 2, 1, 2), ("medkit", 0.7f, 1, 1),
+                ("antiseptic", 1, 1, 1), ("antibiotics", 0.4f, 1, 1), ("pump_shotgun", 0.6f, 1, 1), ("ammo_12g", 1.5f, 3, 8), ("weapon_parts", 1, 1, 1), ("mod_reddot", 0.3f, 1, 1), ("mod_extmag", 0.3f, 1, 1), ("gunpowder", 1.5f, 1, 2),
+                ("bp_gunmods", 0.4f, 1, 1), ("bp_reloading", 0.3f, 1, 1), ("bp_optics", 0.2f, 1, 1));
+            // clinics, the hospital and chemists: the only steady source of real medicine (the trip worth making)
+            T("lt_clinic", LootTier.Emergency, ("bandage", 7, 1, 4), ("medkit", 3, 1, 1), ("painkillers", 6, 1, 3), ("antiseptic", 4, 1, 2), ("splint", 2.5f, 1, 1), ("antibiotics", 1.5f, 1, 1), ("antiviral", 0.35f, 1, 1),
+                ("water_bottle", 1.5f, 1, 1), ("energy_drink", 1, 1, 1), ("coffee", 1, 1, 1));
             // garages and workshops: what keeps a car going
-            T("lt_garage", ("engine_parts", 7f, 1, 2), ("fuel_can", 3.5f, 1, 1), ("wrench", 2.5f, 1, 1), ("duct_tape", 3, 1, 2), ("scrap_metal", 4, 1, 3), ("crowbar", 1.2f, 1, 1),
-                ("flashlight", 1, 1, 1), ("weapon_parts", 0.8f, 1, 1), ("nails", 1.5f, 3, 8), ("water_bottle", 0.6f, 1, 1));
-            T("lt_gas", ("fuel_can", 6f, 1, 1), ("engine_parts", 2f, 1, 1), ("flashlight", 1f, 1, 1), ("chips", 4, 1, 2), ("chocolate", 4, 1, 2), ("soda", 5, 1, 2), ("water_bottle", 4, 1, 2), ("energy_drink", 3, 1, 1), ("scrap_metal", 1, 1, 2), ("duct_tape", 1, 1, 1), ("wrench", 1, 1, 1));
-            T("lt_farm", ("fuel_can", 1.5f, 1, 1), ("engine_parts", 1f, 1, 1), ("apple", 6, 1, 4), ("canned_beans", 3, 1, 2), ("water_bottle", 3, 1, 2), ("pump_shotgun", 1.2f, 1, 1), ("ammo_12g", 3, 4, 10), ("revolver", 0.4f, 1, 1), ("ammo_357", 1f, 3, 8), ("machete", 1.5f, 1, 1), ("crowbar", 1, 1, 1),
-                ("scrap_metal", 3, 1, 3), ("duct_tape", 2, 1, 1), ("backpack_hiking", 0.6f, 1, 1), ("wood_planks", 4, 1, 3), ("nails", 2, 4, 10), ("gunpowder", 1, 1, 1));
-            T("lt_military", ("fuel_can", 1.5f, 1, 1), ("flashlight", 1f, 1, 1), ("ak47", 1.5f, 1, 1), ("uzi", 1.5f, 1, 1), ("glock", 1, 1, 1), ("ammo_762", 4, 10, 30), ("ammo_9mm", 3, 10, 25), ("mre", 3, 1, 2), ("water_bottle", 2, 1, 2), ("medkit", 2, 1, 1),
-                ("bandage", 2, 1, 2), ("weapon_parts", 3, 1, 2), ("mod_reddot", 1, 1, 1), ("mod_compensator", 1, 1, 1), ("mod_suppressor", 0.8f, 1, 1), ("mod_extmag", 1, 1, 1), ("rucksack_military", 0.7f, 1, 1), ("gunpowder", 3, 1, 3), ("kit_workshop", 0.2f, 1, 1));
-            T("lt_camp", ("canned_beans", 3, 1, 2), ("water_bottle", 3, 1, 2), ("chocolate", 2, 1, 2), ("baseball_bat", 1, 1, 1), ("machete", 1, 1, 1), ("backpack_hiking", 0.8f, 1, 1), ("bandage", 2, 1, 2),
-                ("ammo_12g", 1, 2, 6), ("pump_shotgun", 0.4f, 1, 1), ("duct_tape", 1, 1, 1), ("wood_planks", 2, 1, 2), ("nails", 1.5f, 3, 8));
-            T("lt_car", ("engine_parts", 2.5f, 1, 1), ("fuel_can", 1.2f, 1, 1), ("flashlight", 0.8f, 1, 1), ("chips", 2, 1, 1), ("chocolate", 2, 1, 1), ("water_bottle", 2, 1, 1), ("soda", 2, 1, 1), ("bandage", 1.5f, 1, 1), ("painkillers", 1, 1, 1), ("ammo_9mm", 1, 3, 10), ("wrench", 1, 1, 1),
-                ("duct_tape", 1.5f, 1, 1), ("scrap_metal", 1.5f, 1, 2), ("glock", 0.3f, 1, 1), ("nails", 0.8f, 2, 6));
-            T("lt_zombie", ("bandage", 3, 1, 1), ("chocolate", 2, 1, 1), ("water_bottle", 1.5f, 1, 1), ("ammo_9mm", 2, 3, 8), ("painkillers", 1, 1, 1), ("duct_tape", 1, 1, 1), ("scrap_metal", 1, 1, 1), ("weapon_parts", 0.6f, 1, 1), ("ammo_762", 0.6f, 4, 10), ("gunpowder", 0.4f, 1, 1));
+            T("lt_garage", LootTier.Industrial, ("engine_parts", 7f, 1, 2), ("fuel_can", 2.5f, 1, 1), ("wrench", 2.5f, 1, 1), ("duct_tape", 3, 1, 2), ("scrap_metal", 4, 1, 3), ("crowbar", 1.2f, 1, 1),
+                ("flashlight", 1, 1, 1), ("weapon_parts", 0.8f, 1, 1), ("nails", 1.5f, 3, 8), ("water_bottle", 0.6f, 1, 1), ("bp_weighted", 0.3f, 1, 1));
+            T("lt_gas", LootTier.Commercial, ("fuel_can", 4f, 1, 1), ("engine_parts", 2f, 1, 1), ("flashlight", 1f, 1, 1), ("chips", 4, 1, 2), ("chocolate", 4, 1, 2), ("soda", 5, 1, 2), ("water_bottle", 4, 1, 2), ("energy_drink", 3, 1, 1),
+                ("coffee", 2, 1, 1), ("scrap_metal", 1, 1, 2), ("duct_tape", 1, 1, 1), ("wrench", 1, 1, 1));
+            T("lt_farm", LootTier.Residential, ("fuel_can", 1.0f, 1, 1), ("engine_parts", 1f, 1, 1), ("apple", 6, 1, 4), ("canned_beans", 3, 1, 2), ("water_bottle", 3, 1, 2), ("pump_shotgun", 1.2f, 1, 1), ("ammo_12g", 3, 4, 10), ("revolver", 0.4f, 1, 1), ("ammo_357", 1f, 3, 8), ("machete", 1.5f, 1, 1), ("crowbar", 1, 1, 1),
+                ("scrap_metal", 3, 1, 3), ("duct_tape", 2, 1, 1), ("backpack_hiking", 0.6f, 1, 1), ("wood_planks", 4, 1, 3), ("nails", 2, 4, 10), ("gunpowder", 1, 1, 1), ("sleeping_bag", 0.5f, 1, 1), ("antiseptic", 0.5f, 1, 1));
+            // the army: rifles, real medicine, the best bags and the rarest blueprints
+            T("lt_military", LootTier.Military, ("fuel_can", 1.0f, 1, 1), ("flashlight", 1f, 1, 1), ("ak47", 1.5f, 1, 1), ("uzi", 1.5f, 1, 1), ("glock", 1, 1, 1), ("ammo_762", 4, 10, 30), ("ammo_9mm", 3, 10, 25), ("mre", 3, 1, 2), ("water_bottle", 2, 1, 2), ("medkit", 2, 1, 1),
+                ("bandage", 2, 1, 2), ("antibiotics", 1, 1, 1), ("antiviral", 0.25f, 1, 1), ("splint", 1, 1, 1), ("weapon_parts", 3, 1, 2), ("mod_reddot", 1, 1, 1), ("mod_compensator", 1, 1, 1), ("mod_suppressor", 0.8f, 1, 1), ("mod_extmag", 1, 1, 1),
+                ("rucksack_military", 0.7f, 1, 1), ("gunpowder", 3, 1, 3), ("kit_workshop", 0.2f, 1, 1), ("sleeping_bag", 1, 1, 1), ("bp_suppressor", 0.4f, 1, 1), ("bp_reloading", 0.5f, 1, 1), ("bp_optics", 0.4f, 1, 1));
+            T("lt_camp", LootTier.Residential, ("canned_beans", 3, 1, 2), ("water_bottle", 3, 1, 2), ("chocolate", 2, 1, 2), ("baseball_bat", 1, 1, 1), ("machete", 1, 1, 1), ("backpack_hiking", 0.8f, 1, 1), ("bandage", 2, 1, 2),
+                ("ammo_12g", 1, 2, 6), ("pump_shotgun", 0.4f, 1, 1), ("duct_tape", 1, 1, 1), ("wood_planks", 2, 1, 2), ("nails", 1.5f, 3, 8), ("sleeping_bag", 2, 1, 1), ("coffee", 1, 1, 1), ("antiseptic", 0.5f, 1, 1));
+            T("lt_car", LootTier.Commercial, ("engine_parts", 2.5f, 1, 1), ("fuel_can", 0.8f, 1, 1), ("flashlight", 0.8f, 1, 1), ("chips", 2, 1, 1), ("chocolate", 2, 1, 1), ("water_bottle", 2, 1, 1), ("soda", 2, 1, 1), ("bandage", 1.5f, 1, 1), ("painkillers", 1, 1, 1), ("ammo_9mm", 1, 3, 10), ("wrench", 1, 1, 1),
+                ("duct_tape", 1.5f, 1, 1), ("scrap_metal", 1.5f, 1, 2), ("glock", 0.3f, 1, 1), ("nails", 0.8f, 2, 6), ("antiseptic", 0.5f, 1, 1), ("coffee", 0.5f, 1, 1));
+            T("lt_zombie", LootTier.Residential, ("bandage", 3, 1, 1), ("chocolate", 2, 1, 1), ("water_bottle", 1.5f, 1, 1), ("ammo_9mm", 2, 3, 8), ("painkillers", 1, 1, 1), ("duct_tape", 1, 1, 1), ("scrap_metal", 1, 1, 1), ("weapon_parts", 0.6f, 1, 1), ("ammo_762", 0.6f, 4, 10), ("gunpowder", 0.4f, 1, 1),
+                ("antiseptic", 0.3f, 1, 1));
+            // Heulwen (the funfair section) adds these through Resources/RegionLoot: seaside food and the holiday-camp collectibles
+            T("lt_resort", LootTier.Commercial, ("stick_of_rock", 4, 1, 2), ("cold_chips", 3, 1, 1), ("soda", 3, 1, 1), ("water_bottle", 2, 1, 1), ("painkillers", 1, 1, 1), ("antiseptic", 0.5f, 1, 1), ("sleeping_bag", 0.5f, 1, 1),
+                ("radio_heulwen_1", 1, 1, 1), ("radio_heulwen_2", 1, 1, 1), ("radio_heulwen_3", 1, 1, 1), ("radio_heulwen_4", 1, 1, 1), ("radio_heulwen_5", 1, 1, 1), ("radio_heulwen_6", 1, 1, 1), ("radio_heulwen_7", 1, 1, 1), ("radio_heulwen_8", 1, 1, 1),
+                ("badge_dilys", 0.8f, 1, 1), ("badge_emlyn", 0.8f, 1, 1), ("badge_glenys", 0.8f, 1, 1), ("badge_huw", 0.8f, 1, 1), ("badge_megan", 0.8f, 1, 1), ("badge_ieuan", 0.8f, 1, 1));
+            BuildRegionLoot(c, fresh);
 
             // ---------------------------------------------------------------- crafting recipes
             // Progression: hands -> Workbench (tier 1) -> Gunsmith Workshop (tier 2). Edit the assets in
@@ -320,6 +345,8 @@ namespace ZS.EditorTools
             R("r_grip", "mod_grip", 1, StationTier.Hands, RecipeCategory.Melee, 4f, ("cloth", 2), ("duct_tape", 1));
             R("r_mod_light", "mod_light", 1, StationTier.Hands, RecipeCategory.Mods, 4f, ("flashlight", 1), ("duct_tape", 1));
             R("r_kit_workbench", "kit_workbench", 1, StationTier.Hands, RecipeCategory.Stations, 8f, ("wood_planks", 4), ("nails", 8));
+            R("r_splint", "splint", 1, StationTier.Hands, RecipeCategory.Medical, 6f, ("wood_planks", 1), ("cloth", 2));
+            R("r_sleeping_bag", "sleeping_bag", 1, StationTier.Hands, RecipeCategory.Survival, 10f, ("cloth", 6), ("duct_tape", 1));
             // tier 1: workbench
             R("r_medkit", "medkit", 1, StationTier.Workbench, RecipeCategory.Medical, 6f, ("bandage", 2), ("painkillers", 1), ("duct_tape", 1));
             R("r_nails_mod", "mod_nails", 1, StationTier.Workbench, RecipeCategory.Melee, 4f, ("nails", 12));
@@ -327,6 +354,8 @@ namespace ZS.EditorTools
             R("r_engine_parts", "engine_parts", 1, StationTier.Workbench, RecipeCategory.Mods, 8f, ("scrap_metal", 3), ("duct_tape", 1));
             R("r_weapon_parts", "weapon_parts", 1, StationTier.Workbench, RecipeCategory.Mods, 6f, ("scrap_metal", 3), ("duct_tape", 1));
             R("r_kit_workshop", "kit_workshop", 1, StationTier.Workbench, RecipeCategory.Stations, 14f, ("scrap_metal", 6), ("wood_planks", 4), ("duct_tape", 2), ("weapon_parts", 2));
+            R("r_serrated", "mod_serrated", 1, StationTier.Workbench, RecipeCategory.Melee, 8f, ("scrap_metal", 3), ("duct_tape", 1));
+            R("r_weighted", "mod_weighted", 1, StationTier.Workbench, RecipeCategory.Melee, 8f, ("scrap_metal", 4), ("duct_tape", 1), ("nails", 4));
             // tier 2: gunsmith workshop
             R("r_ammo_9mm", "ammo_9mm", 15, StationTier.Workshop, RecipeCategory.Ammo, 5f, ("gunpowder", 1), ("scrap_metal", 1));
             R("r_ammo_762", "ammo_762", 10, StationTier.Workshop, RecipeCategory.Ammo, 6f, ("gunpowder", 2), ("scrap_metal", 2));
@@ -337,6 +366,8 @@ namespace ZS.EditorTools
             R("r_extmag", "mod_extmag", 1, StationTier.Workshop, RecipeCategory.Mods, 10f, ("scrap_metal", 4), ("weapon_parts", 2));
             R("r_suppressor", "mod_suppressor", 1, StationTier.Workshop, RecipeCategory.Mods, 12f, ("scrap_metal", 4), ("weapon_parts", 3), ("duct_tape", 1));
             R("r_reddot", "mod_reddot", 1, StationTier.Workshop, RecipeCategory.Mods, 12f, ("weapon_parts", 3), ("scrap_metal", 2));
+            GateRecipes(recipes, fresh);
+            FillBlueprints(c, recipes, fresh);
             book.recipes = recipes;
             EditorUtility.SetDirty(book);
 

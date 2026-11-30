@@ -165,6 +165,20 @@ namespace ZS
                     ModelBuilder.Box(t, "Strap", new Vector3(0.12f, 0.09f, 0), new Vector3(0.03f, 0.185f, 0.305f), b, default, 0.004f);
                     ModelBuilder.Box(t, "Saw", new Vector3(-0.05f, 0.186f, 0), new Vector3(0.22f, 0.006f, 0.07f), new Color(0.7f, 0.7f, 0.72f), new Vector3(0, 20, 0), 0.002f, 0.6f);
                     break;
+                // rework 2 survival items: blueprints and notes, camp badges, the sleeping bag
+                case ItemShape.Paper:
+                    ModelBuilder.Box(t, "Sheet", new Vector3(0, 0.003f, 0), new Vector3(0.21f, 0.004f, 0.28f), a, new Vector3(0, 8, 0), 0.001f, 0f);
+                    ModelBuilder.Box(t, "Fold", new Vector3(0.02f, 0.008f, -0.06f), new Vector3(0.19f, 0.004f, 0.12f), b, new Vector3(4, -6, 0), 0.001f, 0f);
+                    break;
+                case ItemShape.Badge:
+                    ModelBuilder.Cyl(t, "Enamel", new Vector3(0, 0.004f, 0), 0.022f, 0.006f, a, default, 1f, 0.7f);
+                    ModelBuilder.Cyl(t, "Rim", new Vector3(0, 0.002f, 0), 0.025f, 0.004f, b, default, 1f, 0.8f);
+                    break;
+                case ItemShape.Roll:
+                    ModelBuilder.Cyl(t, "Bag", new Vector3(0, 0.11f, 0), 0.11f, 0.42f, a, new Vector3(0, 0, 90));
+                    ModelBuilder.Cyl(t, "Strap", new Vector3(0.1f, 0.11f, 0), 0.114f, 0.03f, b, new Vector3(0, 0, 90));
+                    ModelBuilder.Cyl(t, "Strap", new Vector3(-0.1f, 0.11f, 0), 0.114f, 0.03f, b, new Vector3(0, 0, 90));
+                    break;
                 default:
                     ModelBuilder.Box(t, "Box", new Vector3(0, 0.06f, 0), new Vector3(0.14f, 0.12f, 0.1f), a);
                     ModelBuilder.Box(t, "Label", new Vector3(0, 0.07f, 0.051f), new Vector3(0.09f, 0.06f, 0.004f), b);
