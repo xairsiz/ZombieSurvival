@@ -187,6 +187,16 @@ namespace ZS.EditorTools
                     if (drv.reshape) drv.Reshape();
                     if (drv.zombiePosture) drv.ApplyPosture(1f, 1.3f + i);
                 }
+                else if (z.GetComponent<ZombieMecanim>() is ZombieMecanim mec && mec.animator && mec.animator.runtimeAnimatorController)
+                {
+                    // Mixamo zombies (ZOM003): a frame of their crawl, run or slowest walk from their own controller
+                    var clipsInCtrl = mec.animator.runtimeAnimatorController.animationClips;
+                    string want = mec.crawling ? "Crawl" : picks[i].name.Contains("Runner") ? "RunZombie" : null;
+                    AnimationClip pose = null;
+                    foreach (var c in clipsInCtrl)
+                        if (c && (want != null ? c.name == want : c.name.StartsWith("Walk"))) { pose = c; break; }
+                    if (pose) pose.SampleAnimation(mec.animator.gameObject, pose.length * (0.2f + 0.07f * i));
+                }
                 else if (z.GetComponentInChildren<CharacterRig>() is CharacterRig rig)
                 {
                     rig.armL.localRotation = Quaternion.Euler(-80, 0, -8);

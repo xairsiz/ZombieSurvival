@@ -12,6 +12,9 @@ namespace ZS
         [Header("Weapon")]
         public WeaponClass weaponClass = WeaponClass.Pistol;
         public WeaponModelKind model = WeaponModelKind.Glock;
+        [Tooltip("First-person arms and gun, animated (ViewmodelImporter). When set it replaces modelPrefab in the hands; " +
+                 "modelPrefab still shows the gun on the ground and in icons")]
+        public GameObject viewModelPrefab;
         public float damage = 25f;
         public float headshotMultiplier = 2.2f;
         public float range = 120f;

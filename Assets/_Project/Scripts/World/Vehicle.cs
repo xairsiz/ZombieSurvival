@@ -42,6 +42,25 @@ namespace ZS
         [System.NonSerialized] public float devThrottle;
         public bool EngineDead => condition <= 0.001f || partsNeeded > 0;
 
+        /// <summary>First person in the driver's seat (cars with a modelled cabin, VEH005) rather than the chase
+        /// camera. V switches; the choice is kept for the next car.</summary>
+        public static bool PreferCockpit = true;
+        public bool InCockpit => cockpit && cockpitView;
+        public Cockpit Cockpit => cockpit;
+        /// <summary>Seconds since the driver got in while the getting-in and key sequence runs; -1 when it is over.</summary>
+        public float StartSequence { get; private set; } = -1f;
+        /// <summary>The pedals as the driver's feet hold them this frame (0..1), for the cockpit and the HUD.</summary>
+        public float GasPedal { get; private set; }
+        public float BrakePedal { get; private set; }
+        public bool HandbrakeOn { get; private set; }
+
+        [Tooltip("A diesel (the W123): its own recorded idle, driving and starting sounds")]
+        public bool diesel;
+
+        Cockpit cockpit;
+        AudioSource engineDrive;   // the second engine layer: on throttle and at revs (AUD002)
+        bool cockpitView, doorShut, cranked, keyed;
+        Vector3 camStartPos; Quaternion camStartRot;
         PlayerController driver;
         Rigidbody body;
         NavMeshObstacle obstacle;
@@ -70,6 +89,8 @@ namespace ZS
             obstacle = GetComponent<NavMeshObstacle>();
             own = GetComponentsInChildren<Collider>(true);
             yaw = transform.eulerAngles.y;
+            cockpit = GetComponent<Cockpit>();
+            InitVisuals();
         }
 
         void OnDestroy() { if (Driven == this) Driven = null; }
@@ -191,16 +212,32 @@ namespace ZS
             driver.SetDriving(true);
             var cam = driver.cam.transform;
             camParent = cam.parent; camLocalPos = cam.localPosition; camLocalRot = cam.localRotation;
+            camStartPos = cam.position; camStartRot = cam.rotation;
             cam.SetParent(null, true);
             yaw = transform.eulerAngles.y;
             lookYaw = lookPitch = 0f;
             ResetDrivetrain();
             if (obstacle) obstacle.enabled = false;
-            AudioFX.Play("car_door", transform.position, 0.8f);
-            AudioFX.Play("car_start", transform.position, 0.9f, 1f, 0f, 70f);
-            EnsureEngineAudio();
+            AudioFX.Play(AudioFX.Ensure() && AudioFX.I.Resolve("car_door_open", out _) ? "car_door_open" : "car_door", transform.position, 0.8f);
+            if (cockpit)
+            {
+                // getting in (VEH005): into the seat, the door shuts, a hand turns the key, the starter turns, the
+                // engine catches (Update runs the timing; Cockpit and DriverArms show it)
+                cockpitView = PreferCockpit;
+                StartSequence = 0f;
+                doorShut = cranked = keyed = false;
+                Rpm = 0f;
+                cockpit.Begin(this);
+                cockpit.ShowArms(false);
+            }
+            else
+            {
+                AudioFX.Play(StartClip, transform.position, 0.9f, 1f, 0f, 70f);
+                EnsureEngineAudio();
+            }
             NoiseSystem.Emit(transform.position, driveNoise);
-            GameManager.Notify(automatic ? "W gas  ·  S brake/reverse  ·  A/D steer  ·  Space handbrake  ·  E get out" : "Neutral. Hold C (clutch), Shift for first, ease off C with W.  ·  Ctrl gear down  ·  Space handbrake  ·  R restart  ·  E out", UIStyles.Muted);
+            string view = cockpit ? "  ·  V cockpit / chase view" : "";
+            GameManager.Notify(automatic ? "W gas  ·  S brake/reverse  ·  A/D steer  ·  Space handbrake  ·  E get out" + view : "Neutral. Hold C (clutch), Shift for first, ease off C with W.  ·  Ctrl gear down  ·  Space handbrake  ·  R restart  ·  E out" + view, UIStyles.Muted);
         }
 
         public void Exit()
@@ -227,23 +264,59 @@ namespace ZS
             if (gm && gm.Weapons) gm.Weapons.SetViewVisible(true);
             Driven = null;
             driver = null;
+            StartSequence = -1f;
+            GasPedal = BrakePedal = 0f;
+            if (cockpit) cockpit.End();
             ResetDrivetrain();
-            if (engine) engine.Stop();
+            ResetVisuals();
+            StopEngineAudio();
             if (obstacle) obstacle.enabled = true;
             AudioFX.Play("car_off", transform.position, 0.7f);
             AudioFX.Play("car_door", transform.position, 0.8f, 0.9f);
         }
 
+        /// <summary>Cockpit (true) or chase camera, as V does; ignored for a car with no cockpit.</summary>
+        public void SetCockpitView(bool on) { if (cockpit) cockpitView = PreferCockpit = on; }
+
+        /// <summary>Dev captures and tests: look this way from the seat (degrees; pitch + is down) and hold it.</summary>
+        public void DevLook(float yawDeg, float pitchDeg) { lookYaw = yawDeg; lookPitch = pitchDeg; lookIdle = -1000f; }
+
+        /// <summary>The engine runs now (the key sequence was skipped).</summary>
+        void CatchEngine()
+        {
+            cranked = doorShut = true;
+            if (!EngineDead && fuel > 0f) Rpm = idleRpm;
+            EnsureEngineAudio();
+        }
+
+        /// <summary>The starter for this engine: a petrol car's key and starter, or a diesel cranking to the catch.</summary>
+        string StartClip => diesel ? "car_start_diesel" : "car_start";
+
+        /// <summary>
+        /// The engine is two real recordings (sixth playtest; AUD002): its idle, and the same engine working harder,
+        /// each a seamless loop. The idle carries the sound near idle revs, the working loop takes over with revs and
+        /// throttle; each is pitched by how far the revs are from where it was recorded.
+        /// </summary>
         void EnsureEngineAudio()
         {
-            if (!engine)
+            AudioSource Make(string group)
             {
-                engine = gameObject.AddComponent<AudioSource>();
-                engine.loop = true; engine.playOnAwake = false; engine.spatialBlend = 0.4f;
-                engine.minDistance = 4f; engine.maxDistance = 90f; engine.rolloffMode = AudioRolloffMode.Linear; engine.dopplerLevel = 0f;
-                engine.clip = AudioFX.Ensure() ? AudioFX.I.Resolve("car_engine", out _) : null;
+                var s = gameObject.AddComponent<AudioSource>();
+                s.loop = true; s.playOnAwake = false; s.spatialBlend = 0.4f;
+                s.minDistance = 4f; s.maxDistance = 90f; s.rolloffMode = AudioRolloffMode.Linear; s.dopplerLevel = 0f;
+                s.clip = AudioFX.Ensure() ? AudioFX.I.Resolve(group, out _) : null;
+                return s;
             }
-            if (engine.clip) engine.Play();
+            if (!engine) engine = Make(diesel ? "car_engine_diesel" : "car_engine");
+            if (!engineDrive) engineDrive = Make(diesel ? "car_engine_diesel_drive" : "car_engine_drive");
+            if (engine.clip && !engine.isPlaying) engine.Play();
+            if (engineDrive.clip && !engineDrive.isPlaying) { engineDrive.volume = 0f; engineDrive.Play(); }
+        }
+
+        void StopEngineAudio()
+        {
+            if (engine) engine.Stop();
+            if (engineDrive) engineDrive.Stop();
         }
 
         /// <summary>Zombies beating on the car while you sit in it.</summary>
@@ -262,7 +335,7 @@ namespace ZS
             vel *= 0.3f;
             GameManager.Notify($"The {displayName} is finished. Get out!", UIStyles.Red);
             AudioFX.Play("car_off", transform.position, 0.9f, 0.7f);
-            if (engine) engine.Stop();
+            StopEngineAudio();
         }
 
         // ------------------------------------------------------------------ driving
@@ -290,12 +363,29 @@ namespace ZS
                 if (kb.leftCtrlKey.wasPressedThisFrame) ShiftDown();
                 if (kb.rKey.wasPressedThisFrame) Restart();
                 if (kb.hKey.wasPressedThisFrame) { AudioFX.Play("car_horn", transform.position, 1f, 1f, 0f, 120f); NoiseSystem.Emit(transform.position, 110f); }
+                if (kb.vKey.wasPressedThisFrame && cockpit) { cockpitView = !cockpitView; PreferCockpit = cockpitView; }
                 if (kb.eKey.wasPressedThisFrame && TryExitByKey()) return;
             }
             bool wasAutomatic = automatic;
             if (devThrottle != 0f) { automatic = true; throttle = devThrottle; }
             if (devManual) { throttle = devGas; brake = devBrake; steerIn = devSteer; handbrake = devHandbrake; clutch = devClutch; }
-            bool power = !EngineDead && fuel > 0f;
+            // getting in and turning the key (cars with a cockpit): nothing drives until the engine has caught. Tests and
+            // dev captures (the dev pedals) don't wait for it.
+            if (StartSequence >= 0f)
+            {
+                if (devThrottle != 0f || devManual) { StartSequence = -1f; if (!cranked) CatchEngine(); }
+                else
+                {
+                    StartSequence += dt;
+                    if (!doorShut && StartSequence >= Cockpit.SeatedAt - 0.2f) { doorShut = true; AudioFX.Play("car_door", transform.position, 0.8f, 0.95f); }
+                    if (!keyed && StartSequence >= Cockpit.KeyAt) { keyed = true; AudioFX.Play("car_key", transform.position, 0.6f, 1f, 0f, 12f); }
+                    if (!cranked && StartSequence >= Cockpit.CrankAt) { cranked = true; AudioFX.Play(StartClip, transform.position, 0.9f, 1f, 0f, 70f); }
+                    if (StartSequence >= Cockpit.EngineAt && (!engine || !engine.isPlaying)) EnsureEngineAudio();
+                    if (StartSequence < Cockpit.EngineAt) { throttle = brake = steerIn = 0f; handbrake = true; }
+                    if (StartSequence >= Cockpit.DoneAt) StartSequence = -1f;
+                }
+            }
+            bool power = !EngineDead && fuel > 0f && !(StartSequence >= 0f && StartSequence < Cockpit.EngineAt);
             if (!power && throttle != 0f && Time.time > warnTimer)
             {
                 warnTimer = Time.time + 4f;
@@ -305,18 +395,40 @@ namespace ZS
             steer = Mathf.MoveTowards(steer, steerIn, dt * (Mathf.Abs(steerIn) < Mathf.Abs(steer) ? 6f : 3.5f));
 
             Drive(dt, Mathf.Abs(throttle) > 0f && automatic ? throttle : Mathf.Max(0f, throttle), brake, steer, handbrake, clutch, power);
+            // the feet as the cockpit shows them (the automatic box brakes on S while still rolling forward)
+            bool autoBraking = automatic && throttle < 0f && Speed > 1f;
+            GasPedal = autoBraking ? 0f : Mathf.Clamp01(Mathf.Abs(throttle));
+            BrakePedal = Mathf.Max(brake, autoBraking ? -throttle : 0f);
+            HandbrakeOn = handbrake;
             automatic = wasAutomatic;
             if (power && !Stalled && throttle != 0f) fuel = Mathf.Max(0f, fuel - fuelPerSecond * Mathf.Abs(throttle) * (0.4f + 0.6f * Rpm / redline) * (PlayerSkills.Local ? PlayerSkills.Local.FuelMultiplier : 1f) * dt);
 
             Move(dt);
+            UpdateVisuals(dt);
+            if (cockpit)
+            {
+                cockpit.Tick(this, dt, StartSequence, GasPedal, BrakePedal);
+                cockpit.ShowArms(cockpitView && (StartSequence < 0f || StartSequence > 0.6f));
+            }
             RunDown();
             UpdateSkid();
 
-            // sound and noise: the engine note follows the revs
+            // sound and noise: two real engine loops (EnsureEngineAudio). The idle loop was recorded at idle; the
+            // working loop at about 1.25x idle (petrol: its fast idle after starting) or 1.5x (diesel: driving slowly).
+            // Each is pitched by revs over its own recorded revs, and the working loop takes over with revs and throttle.
             if (engine && engine.isPlaying)
             {
-                engine.pitch = 0.55f + 1.25f * Mathf.Clamp01(Rpm / redline) + (throttle > 0f ? 0.05f : 0f);
-                engine.volume = (0.4f + 0.22f * Mathf.Clamp01(throttle)) * (AudioFX.I ? AudioFX.I.masterVolume : 1f);
+                float master = AudioFX.I ? AudioFX.I.masterVolume : 1f;
+                float gas = Mathf.Clamp01(Mathf.Abs(throttle));
+                float work = Mathf.Clamp01(Mathf.Max((Rpm - idleRpm * 1.15f) / (idleRpm * 1.6f), gas * 0.65f));
+                engine.pitch = Mathf.Clamp(Rpm / idleRpm, 0.6f, 2.4f);
+                engine.volume = (1f - work) * 0.6f * master;
+                if (engineDrive && engineDrive.clip)
+                {
+                    engineDrive.pitch = Mathf.Clamp(Rpm / (idleRpm * (diesel ? 1.5f : 1.25f)), 0.6f, 2.9f);
+                    engineDrive.volume = work * (0.5f + 0.25f * gas) * master;
+                }
+                else engine.volume = Mathf.Max(engine.volume, 0.45f * master);           // no working loop: the idle carries it
             }
             noiseTimer -= dt;
             if (noiseTimer <= 0f && power && !Stalled)
@@ -440,19 +552,22 @@ namespace ZS
             float dt = Time.deltaTime;
             var gm = GameManager.I;
             var mouse = Mouse.current;
+            bool fp = InCockpit && cockpit.eye;
             if (mouse != null && gm && !gm.Paused && !gm.InMenu && !gm.InventoryOpen)
             {
                 Vector2 d = mouse.delta.ReadValue() * driver.mouseSensitivity;
-                if (d.sqrMagnitude > 0.0001f) { lookYaw += d.x; lookPitch = Mathf.Clamp(lookPitch - d.y, -18f, 40f); lookIdle = 0f; }
+                if (d.sqrMagnitude > 0.0001f) { lookYaw += d.x; lookPitch = Mathf.Clamp(lookPitch - d.y, fp ? -35f : -18f, fp ? 55f : 40f); lookIdle = 0f; }
             }
             lookIdle += dt;
-            if (lookIdle > 1.5f)
+            if (lookIdle > (fp ? 2.5f : 1.5f))
             {
                 float k = 1f - Mathf.Exp(-2.5f * dt);
                 lookYaw = Mathf.LerpAngle(lookYaw, 0f, k);
                 lookPitch = Mathf.Lerp(lookPitch, 0f, k);
             }
             lookYaw = Mathf.Repeat(lookYaw + 180f, 360f) - 180f;
+            if (fp) { CockpitCamera(cam); return; }
+            lookPitch = Mathf.Clamp(lookPitch, -18f, 40f);
             Vector3 focus = transform.position + Vector3.up * (halfExtents.y * 2f + 0.5f);
             Quaternion orbit = Quaternion.Euler(12f + lookPitch, yaw + lookYaw, 0f);
             Vector3 want = focus + orbit * Vector3.back * (halfExtents.z + 4.8f);
@@ -463,6 +578,29 @@ namespace ZS
             cam.position = Vector3.SmoothDamp(cam.position, want, ref camVel, looking ? 0.03f : 0.12f);
             Vector3 target = focus + Quaternion.Euler(0f, yaw + lookYaw, 0f) * Vector3.forward * 4f;
             cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(target - cam.position), 1f - Mathf.Exp((looking ? -30f : -12f) * dt));
+        }
+
+        /// <summary>First person in the driver's seat (VEH005): the head rides the body's lean, the mouse looks round
+        /// the cabin (140 degrees each way, 35 up, 55 down to the pedals and the lever). Getting in, the camera comes
+        /// from where the player stood, past the driver's door, into the seat.</summary>
+        void CockpitCamera(Transform cam)
+        {
+            var eye = cockpit.eye;
+            lookYaw = Mathf.Clamp(lookYaw, -140f, 140f);
+            Quaternion look = eye.rotation * Quaternion.Euler(lookPitch, lookYaw, 0f);
+            camVel = Vector3.zero;
+            if (StartSequence >= 0f && StartSequence < Cockpit.SeatedAt)
+            {
+                float s = StartSequence / Cockpit.SeatedAt;
+                s = s * s * (3f - 2f * s);
+                Vector3 door = eye.position + transform.right * (cockpit.rightHandDrive ? 0.95f : -0.95f) + Vector3.up * 0.02f;
+                Vector3 a = Vector3.Lerp(camStartPos, door, s), b = Vector3.Lerp(door, eye.position, s);
+                cam.position = Vector3.Lerp(a, b, s);
+                cam.rotation = Quaternion.Slerp(camStartRot, look, s);
+                return;
+            }
+            cam.position = eye.position;
+            cam.rotation = look;
         }
     }
 }

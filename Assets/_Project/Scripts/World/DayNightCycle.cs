@@ -29,8 +29,10 @@ namespace ZS
         public Color nightSky = new Color(0.09f, 0.11f, 0.18f);
         public Color nightEquator = new Color(0.07f, 0.08f, 0.12f);
         public Color nightGround = new Color(0.03f, 0.03f, 0.04f);
-        public Color nightFog = new Color(0.05f, 0.06f, 0.09f);
+        [Tooltip("Lighter than the night ground and equator, so zombies stand out as silhouettes against it (research M8)")]
+        public Color nightFog = new Color(0.11f, 0.13f, 0.19f);
         public float nightFogEnd = 95f;
+        [Tooltip("Exponential fog: how much thicker it gets at night")] public float nightFogDensityScale = 1.35f;
         public Color duskSunColor = new Color(1f, 0.55f, 0.32f);
         [Tooltip("Post-exposure added at deep night")] public float nightExposure = -0.3f;
         public Color nightColorFilter = new Color(0.74f, 0.84f, 1.08f);
@@ -50,7 +52,7 @@ namespace ZS
         Light sun;
         Color daySunColor; float daySunIntensity;
         Color daySky, dayEquator, dayGround, dayFog;
-        float dayFogStart, dayFogEnd;
+        float dayFogStart, dayFogEnd, dayFogDensity;
         Material sky; float daySkyExposure;
         ColorAdjustments grade; float dayExposure; Color dayFilter;
         Vignette vignette; float dayVignette;
@@ -71,6 +73,7 @@ namespace ZS
             if (sun) { daySunColor = sun.color; daySunIntensity = sun.intensity; }
             daySky = RenderSettings.ambientSkyColor; dayEquator = RenderSettings.ambientEquatorColor; dayGround = RenderSettings.ambientGroundColor;
             dayFog = RenderSettings.fogColor; dayFogStart = RenderSettings.fogStartDistance; dayFogEnd = RenderSettings.fogEndDistance;
+            dayFogDensity = RenderSettings.fogDensity;
             if (RenderSettings.skybox)
             {
                 sky = new Material(RenderSettings.skybox); // runtime copy so the asset is never modified
@@ -149,6 +152,8 @@ namespace ZS
             float view = GameSettings.ViewScale; // player option: short / normal / far
             RenderSettings.fogStartDistance = Mathf.Lerp(dayFogStart, dayFogStart * 0.5f, n) * view;
             RenderSettings.fogEndDistance = Mathf.Lerp(dayFogEnd, nightFogEnd, n) * view;
+            // exponential fog (the overhaul's default): thicker at night, thinner on the Far view-distance option
+            RenderSettings.fogDensity = Mathf.Lerp(dayFogDensity, dayFogDensity * nightFogDensityScale, n) / Mathf.Max(0.3f, view);
             if (sky && sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", Mathf.Lerp(daySkyExposure, 0.12f, n));
             if (grade)
             {

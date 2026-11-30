@@ -1,0 +1,1081 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ZS.EditorTools
+{
+    /// <summary>
+    /// First-person arms and guns from Cransh's animated FPS packages (ART001, WPN003; fifth playtest: "realistic
+    /// hands, realistic gun models"). Sources in SourceAssets/Sketchfab (CC BY 4.0, credits in CREDITS.md): the
+    /// authors' original FBX (Sketchfab's converted GLB is broken) and their textures, packed for URP Lit by
+    /// Tools/Blender/pbr_pack.py into each package's packed/ folder.
+    ///
+    /// For each gun it builds Prefabs/Weapons/VM_id.prefab:
+    ///   VM_id                 WeaponModel (anchors, placement) + RiggedViewModel (clip control)
+    ///     Rig                 the FBX, Generic Animator, turned so the barrel points +Z and moved so its camera
+    ///                         bone sits on the root (the game camera)
+    ///     Sight               rigid point on the front sight (aiming must not chase the animation)
+    ///   on the gun's body bone: Muzzle, MuzzleMount, SightMount, Attachments (they follow the animation)
+    /// and sets WeaponDefinition.viewModelPrefab. modelPrefab (pickups, icons) is left alone.
+    /// </summary>
+    public static class ViewmodelImporter
+    {
+        const string Src = "SourceAssets/Sketchfab";
+        const string ArtDir = "Assets/_Project/Art/Viewmodels";
+        const string CtrlDir = "Assets/_Project/Generated/Animation";
+        const string MatDir = "Assets/_Project/Generated/Materials/Viewmodels";
+
+        class Mat { public string baseMap, normal, mask, ao; public bool specular; }
+
+        class Pack
+        {
+            public string id, folder, fbx, bodyBone, armsMaterial;
+            public string slideBone;                       // slide, bolt carrier or pump: its travel is the bore
+            public Vector3 hip;                            // the hip hold moved in view space (right, up, ahead), metres
+            public float idleSpeed = 1f;                   // pace of idle, walk and run
+            // a revolver's swing-out: the parts on the crane (cylinder, extractor star, crane arm, ejector rod), the
+            // crane arm (its foot is the pivot) and the parts that turn a chamber per shot
+            public string[] craneParts, spinParts;
+            public string craneArm;
+            // clips cut from one take, role -> (first, last) frame as Blender numbers them (from 1)
+            public string segmentTake;
+            public Dictionary<string, Vector2Int> segments;
+            public Dictionary<string, string> clips;       // role -> take name suffix
+            public Dictionary<string, Mat> mats;           // FBX material name -> maps (paths inside the folder)
+        }
+
+        static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao };
+
+        static readonly Pack[] Packs =
+        {
+            new Pack
+            {
+                id = "ak47", folder = "ccransh_AK74m_fbx", fbx = "source/FpsAnims.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                clips = new Dictionary<string, string> { { "Idle", "AK_Idle" }, { "Walk", "AK_Walk" }, { "Run", "AK_Run" }, { "Fire", "AK_Shot" },
+                                                         { "Reload", "AK_Reload" }, { "ReloadEmpty", "AK_Reload_full" }, { "Draw", "AK_Draw" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "ak74m", new Mat { baseMap = "textures/ak74m_AlbedoTransparency.png", normal = "textures/ak74m_Normal.png", mask = "packed/ak74m_MetalSmooth.png", ao = "textures/ak74m_AO.png" } },
+                    { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png") },
+                },
+            },
+            new Pack
+            {
+                id = "glock", folder = "ccransh_Pistol_fbx", fbx = "source/Armpist.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
+                                                         { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "Material", new Mat { baseMap = "textures/for_texturing_None.001_Diffuse.png", normal = "textures/for_texturing_None.001_Normal.png", mask = "packed/pistol_SpecGloss.png", specular = true } },
+                    { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png", "textures/armAO.png") },
+                },
+            },
+            // the revolver and the Desert Eagle in the pistol rig's hands (Tools/Blender/vm_assemble.py), on its clips
+            new Pack
+            {
+                id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                // the pistol rig's reload takes a magazine out of the grip; the revolver swings its cylinder out instead
+                // (procedural, WeaponHandler.ReloadPose): "it reloads with the pistol's animation" (sixth playtest)
+                craneParts = new[] { "wheel_low", "wheel_pan_low", "wheel_rot_low", "handle_low" }, spinParts = new[] { "wheel_low", "wheel_pan_low" }, craneArm = "wheel_rot_low",
+                clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
+                                                         { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "M_WP_Revolver", new Mat { baseMap = "textures/M_WP_Revolver_Image_0.png", normal = "textures/M_WP_Revolver_Image_3.png", mask = "packed/revolver_MetalSmooth.png" } },
+                    { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png", "textures/armAO.png") },
+                },
+            },
+            new Pack
+            {
+                id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
+                                                         { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "MainBody", new Mat { baseMap = "textures/MainBody_Image_3.png", normal = "textures/MainBody_Image_5.png", mask = "packed/MainBody_MetalSmooth.png" } },
+                    { "Slide", new Mat { baseMap = "textures/Slide_Image_0.png", normal = "textures/Slide_Image_2.png", mask = "packed/Slide_MetalSmooth.png" } },
+                    { "Magazine", new Mat { baseMap = "textures/Magazine_Image_6.png", normal = "textures/Magazine_Image_8.png", mask = "packed/Magazine_MetalSmooth.png" } },
+                    { "Bullet", new Mat { baseMap = "textures/Bullet_Image_9.png", normal = "textures/Bullet_Image_11.png", mask = "packed/Bullet_MetalSmooth.png" } },
+                    { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png", "textures/armAO.png") },
+                },
+            },
+            new Pack
+            {
+                id = "uzi", folder = "ccransh_SMG_fbx", fbx = "source/PistolArm.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                clips = new Dictionary<string, string> { { "Idle", "KDW_DPose_Idle" }, { "Walk", "KDW_Walk" }, { "Run", "KDW_Run" }, { "Fire", "KDW_Shot" },
+                                                         { "Reload", "KDW_Reload_fast" }, { "ReloadEmpty", "KDW_Reload_full" }, { "Draw", "KDW_Draw" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "Material_457", new Mat { baseMap = "textures/SST30_Worn_ODGreen_Base.png", normal = "textures/SST30_Worn_ODGreen_Normal.png", mask = "packed/SST30_MetalSmooth.png" } },
+                    { "Material_458", new Mat { baseMap = "textures/SST30_Worn_ODGreen_Base.png", normal = "textures/SST30_Worn_ODGreen_Normal.png", mask = "packed/SST30_MetalSmooth.png" } },
+                    { "Material_459", new Mat { baseMap = "textures/SST30_Handguard_Worn_ODGreen_Base.png", normal = "textures/SST30_Handguard_Worn_ODGreen_Normal.png", mask = "packed/SST30_Handguard_MetalSmooth.png" } },
+                    { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png", "textures/armAO.png") },
+                },
+            },
+            new Pack
+            {
+                id = "pump_shotgun", folder = "ccransh_Remington_fbx", fbx = "source/Arm_remington.fbx", bodyBone = "Body", slideBone = "Slide", armsMaterial = "Mat",
+                // the package holds the receiver and the right glove at the cheek: they filled the lower right of the
+                // screen (sixth playtest: "the pump covers too much of my screen"); out and down a little
+                hip = new Vector3(0.015f, -0.025f, 0.1f),
+                // the package's reload loads four shells in one 6.8 s take; stretched over the game's loading it pushed
+                // all four in within a second for one missing shell ("it loads far too fast; as many as are missing, at
+                // the game's pace", sixth playtest). Cut where the hand comes back for the next shell (measured in
+                // Blender: the shell's distance to the loading gate, 60 fps): turn the gun and load the first, one more
+                // shell (played once per shell), and turn the gun back.
+                segmentTake = "SG_FPS_Reload",
+                segments = new Dictionary<string, Vector2Int> { { "ReloadStart", new Vector2Int(1, 82) }, { "ReloadShell", new Vector2Int(82, 163) }, { "ReloadEnd", new Vector2Int(322, 410) } },
+                clips = new Dictionary<string, string> { { "Idle", "SG_FPS_Idle" }, { "Walk", "SG_FPS_Walk" }, { "Fire", "SG_FPS_Shot" }, { "Reload", "SG_FPS_Reload" } },
+                mats = new Dictionary<string, Mat>
+                {
+                    { "remington", new Mat { baseMap = "textures/remington_Base_Color.jpg", normal = "packed/remington_Normal_GL.png", mask = "packed/remington_MetalSmooth.png", ao = "textures/remington_Mixed_AO.jpg" } },
+                    { "12ge", new Mat { baseMap = "textures/12ge_Base_Color.png", normal = "packed/12ge_Normal_GL.png", mask = "packed/12ge_MetalSmooth.png", ao = "textures/12ge_Mixed_AO.png" } },
+                    { "Mat", ArmMat("textures/armCcolor.png", "textures/armCNormal.png", "packed/armC_MetalSmooth.png") },
+                },
+            },
+        };
+
+        // ------------------------------------------------------------------ files
+        static string CopyIn(string folder, string rel)
+        {
+            string from = $"{Src}/{folder}/{rel}", to = $"{ArtDir}/{folder}/{rel}";
+            if (!File.Exists(from)) { Debug.LogError($"[Viewmodel] missing {from}"); return null; }
+            PrototypeBuilder.EnsureFolder(Path.GetDirectoryName(to).Replace('\\', '/'));
+            if (!File.Exists(to) || new FileInfo(from).Length != new FileInfo(to).Length || File.GetLastWriteTimeUtc(from) > File.GetLastWriteTimeUtc(to))
+            {
+                File.Copy(from, to, true);
+                AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            }
+            return to;
+        }
+
+        static Texture2D Tex(string folder, string rel, bool srgb, bool normal)
+        {
+            if (string.IsNullOrEmpty(rel)) return null;
+            string path = CopyIn(folder, rel);
+            if (path == null) return null;
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            var type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            if (ti.textureType != type || ti.sRGBTexture != srgb || ti.maxTextureSize != 2048)
+            {
+                ti.textureType = type;
+                ti.sRGBTexture = srgb;
+                ti.maxTextureSize = 2048;          // the viewmodel fills a third of the screen: 2K holds up
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.mipmapEnabled = true;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material LitMaterial(Pack p, string name, Mat m)
+        {
+            PrototypeBuilder.EnsureFolder(MatDir);
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var mat = new Material(shader) { name = $"VM_{p.id}_{name}" };
+            var baseMap = Tex(p.folder, m.baseMap, true, false);
+            if (baseMap) mat.SetTexture("_BaseMap", baseMap);
+            mat.SetColor("_BaseColor", Color.white);
+            var nrm = Tex(p.folder, m.normal, false, true);
+            if (nrm) { mat.SetTexture("_BumpMap", nrm); mat.SetFloat("_BumpScale", 1f); mat.EnableKeyword("_NORMALMAP"); }
+            var mask = Tex(p.folder, m.mask, false, false);
+            if (m.specular)
+            {
+                mat.SetFloat("_WorkflowMode", 0f);
+                mat.EnableKeyword("_SPECULAR_SETUP");
+                if (mask) { mat.SetTexture("_SpecGlossMap", mask); mat.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+            }
+            else
+            {
+                mat.SetFloat("_WorkflowMode", 1f);
+                if (mask) { mat.SetTexture("_MetallicGlossMap", mask); mat.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+            }
+            mat.SetFloat("_Smoothness", 1f);                 // multiplies the map's alpha
+            mat.SetFloat("_SmoothnessTextureChannel", 0f);   // smoothness in the metallic/specular map's alpha
+            var ao = Tex(p.folder, m.ao, false, false);
+            if (ao) { mat.SetTexture("_OcclusionMap", ao); mat.SetFloat("_OcclusionStrength", 1f); mat.EnableKeyword("_OCCLUSIONMAP"); }
+            string path = $"{MatDir}/{mat.name}.mat";
+            if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        // ------------------------------------------------------------------ import
+        static GameObject ImportModel(Pack p, out Dictionary<string, AnimationClip> clips)
+        {
+            clips = new Dictionary<string, AnimationClip>();
+            string path = CopyIn(p.folder, p.fbx);
+            if (path == null) return null;
+            var mi = (ModelImporter)AssetImporter.GetAtPath(path);
+            var takes = mi.defaultClipAnimations;
+            var wanted = new List<ModelImporterClipAnimation>();
+            foreach (var kv in p.clips)
+            {
+                // the rig's take (some files also carry a camera object's take of the same name)
+                var t = takes.Where(c => c.takeName.EndsWith(kv.Value) && !c.takeName.StartsWith("Camera"))
+                             .OrderBy(c => c.takeName.Length).FirstOrDefault();
+                if (t == null) { Debug.LogError($"[Viewmodel] {p.id}: no take ending in {kv.Value} (have: {string.Join(", ", takes.Select(c => c.takeName))})"); continue; }
+                t.name = kv.Key;
+                t.loopTime = kv.Key == "Idle" || kv.Key == "Walk" || kv.Key == "Run";
+                t.loopPose = false;
+                t.lockRootRotation = false; t.lockRootHeightY = false; t.lockRootPositionXZ = false;
+                wanted.Add(t);
+            }
+            if (p.segments != null)
+            {
+                var src = takes.Where(c => c.takeName.EndsWith(p.segmentTake) && !c.takeName.StartsWith("Camera")).OrderBy(c => c.takeName.Length).FirstOrDefault();
+                if (src == null) Debug.LogError($"[Viewmodel] {p.id}: no take ending in {p.segmentTake} to cut");
+                else
+                    foreach (var kv in p.segments)
+                        wanted.Add(new ModelImporterClipAnimation
+                        {
+                            takeName = src.takeName, name = kv.Key,
+                            firstFrame = src.firstFrame + kv.Value.x - 1, lastFrame = src.firstFrame + kv.Value.y - 1,
+                            loopTime = false, loopPose = false,
+                            lockRootRotation = false, lockRootHeightY = false, lockRootPositionXZ = false,
+                        });
+            }
+            bool dirty = mi.animationType != ModelImporterAnimationType.Generic || mi.importCameras || !mi.isReadable || mi.clipAnimations.Length != wanted.Count
+                         || mi.clipAnimations.Select(c => c.name + c.takeName + c.firstFrame + "-" + c.lastFrame).Except(wanted.Select(c => c.name + c.takeName + c.firstFrame + "-" + c.lastFrame)).Any();
+            if (dirty)
+            {
+                mi.animationType = ModelImporterAnimationType.Generic;
+                mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                mi.importCameras = false; mi.importLights = false; mi.importBlendShapes = false;
+                mi.importAnimation = true;
+                mi.clipAnimations = wanted.ToArray();
+                mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;   // for the slot names only
+                mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
+                mi.optimizeGameObjects = false;
+                // readable, so the importer can bake the posed gun and measure its muzzle and sights (without it
+                // BakeMesh gave nothing useful: a 0.25 m AK and 0 m pistols, 2026-11-29)
+                mi.isReadable = true;
+                mi.animationCompression = ModelImporterAnimationCompression.KeyframeReduction;
+                mi.SaveAndReimport();
+            }
+            foreach (var c in AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>())
+                if (!c.name.StartsWith("__preview__")) clips[c.name] = c;
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static AnimatorController MakeController(Pack p, Dictionary<string, AnimationClip> clips)
+        {
+            PrototypeBuilder.EnsureFolder(CtrlDir);
+            string path = $"{CtrlDir}/VM_{p.id}.controller";
+            if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+            var ac = AnimatorController.CreateAnimatorControllerAtPath(path);
+            foreach (var n in new[] { "Move", "DrawSpeed", "FireSpeed", "ReloadSpeed", "PunchSpeed", "UseSpeed" }) ac.AddParameter(n, AnimatorControllerParameterType.Float);
+            var ps = ac.parameters;
+            foreach (var x in ps) if (x.name.EndsWith("Speed")) x.defaultFloat = 1f;
+            ac.parameters = ps;
+            var sm = ac.layers[0].stateMachine;
+            var loco = ac.CreateBlendTreeInController("Locomotion", out BlendTree tree, 0);
+            tree.blendType = BlendTreeType.Simple1D; tree.blendParameter = "Move"; tree.useAutomaticThresholds = false;
+            tree.AddChild(clips["Idle"], 0f);
+            if (clips.TryGetValue("Walk", out var walk)) tree.AddChild(walk, 1f);
+            if (clips.TryGetValue("Run", out var run)) tree.AddChild(run, 2f);
+            sm.defaultState = loco;
+            loco.speed = p.idleSpeed;
+            AnimatorState One(string role, string speedParam, float exit, float blendOut)
+            {
+                if (!clips.TryGetValue(role, out var clip)) return null;
+                var s = sm.AddState(role);
+                s.motion = clip;
+                s.speedParameterActive = true; s.speedParameter = speedParam;
+                if (exit > 0f)
+                {
+                    var back = s.AddTransition(loco);
+                    back.hasExitTime = true; back.exitTime = exit; back.hasFixedDuration = true; back.duration = blendOut;
+                }
+                return s;
+            }
+            // shell by shell: the start and each shell hold their last pose until the game's next shell or the end
+            One("ReloadStart", "ReloadSpeed", 0f, 0f);
+            One("ReloadShell", "ReloadSpeed", 0f, 0f);
+            One("ReloadEnd", "ReloadSpeed", 0.95f, 0.12f);
+            // eating, drinking, pills and bandaging (the use arms): each played once over the game's use time
+            foreach (var use in new[] { "Eat", "Drink", "Pills", "Bandage" }) One(use, "UseSpeed", 0f, 0f);
+            One("Draw", "DrawSpeed", 0.92f, 0.1f);
+            One("Fire", "FireSpeed", 0.95f, 0.08f);
+            One("Reload", "ReloadSpeed", 0.97f, 0.12f);
+            One("ReloadEmpty", "ReloadSpeed", 0.97f, 0.12f);
+            One("PunchL", "PunchSpeed", 0.9f, 0.15f);
+            One("PunchR", "PunchSpeed", 0.9f, 0.15f);
+            EditorUtility.SetDirty(ac);
+            return ac;
+        }
+
+        // ------------------------------------------------------------------ measuring the gun
+        /// <summary>
+        /// The gun's vertices in the current pose, world space. Only what hangs on the gun's body bone counts: the
+        /// magazines are on bones of their own (in the gun and a spare on the hip, which made the AK 1.38 m long).
+        /// </summary>
+        static List<Vector3> GunPoints(Transform root, string armsMaterial, Transform gun)
+        {
+            var pts = new List<Vector3>();
+            foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr.sharedMaterials.Any(m => m && m.name.StartsWith(armsMaterial))) continue;   // the arms
+                bool unweightedOnGun = (smr.rootBone ? smr.rootBone : smr.transform).IsChildOf(gun);
+                // Skin each vertex by hand with its strongest bone. SkinnedMeshRenderer.BakeMesh, in the editor and
+                // straight after SampleAnimation, returned every vertex at the renderer's origin for these rigs (the
+                // guns measured 0-0.25 m long, 2026-11-29); bone matrices times bind poses don't depend on it.
+                var mesh = smr.sharedMesh;
+                var verts = mesh.vertices;
+                var weights = mesh.boneWeights;
+                var binds = mesh.bindposes;
+                var bones = smr.bones;
+                if (verts.Length == 0) { Debug.LogError($"[Viewmodel] {smr.name}: no vertices to measure (is the model readable?)"); continue; }
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    int bi = weights.Length == verts.Length ? weights[i].boneIndex0 : -1;
+                    if (bi >= 0 && bi < bones.Length && bones[bi] && bi < binds.Length)
+                    {
+                        if (bones[bi].IsChildOf(gun)) pts.Add((bones[bi].localToWorldMatrix * binds[bi]).MultiplyPoint3x4(verts[i]));
+                    }
+                    else if (unweightedOnGun)
+                        pts.Add(smr.transform.TransformPoint(verts[i]));
+                }
+            }
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mf = mr.GetComponent<MeshFilter>();
+                if (!mf || !mf.sharedMesh || !mr.transform.IsChildOf(gun)) continue;
+                foreach (var v in mf.sharedMesh.vertices) pts.Add(mr.transform.TransformPoint(v));
+            }
+            return pts;
+        }
+
+        /// <summary>
+        /// How the slide (bolt carrier, pump) moves in a clip, in the body bone's own space: from where it starts to the
+        /// farthest point it reaches. Slides run parallel to the barrel, so this is the bore's direction; the mesh's
+        /// long axis is not (a pistol's runs between the slide and the grip, 16 degrees off, and the revolver and the
+        /// Desert Eagle, in the same hands, came out 9 degrees apart; WPN003, 2026-11-29). Relative to the body, so
+        /// the arms' motion in the clip doesn't count. startTime: when it starts to move (10% of its travel), seconds.
+        /// </summary>
+        static Vector3 SlideTravel(GameObject rig, AnimationClip clip, Transform body, Transform slide, out float startTime)
+        {
+            int n = Mathf.Max(12, Mathf.CeilToInt(clip.length * 60f));
+            var at = new Vector3[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                clip.SampleAnimation(rig, clip.length * i / n);
+                at[i] = body.InverseTransformPoint(slide.position);
+            }
+            Vector3 far = at[0];
+            foreach (var q in at) if ((q - at[0]).sqrMagnitude > (far - at[0]).sqrMagnitude) far = q;
+            float travel = (far - at[0]).magnitude;
+            startTime = 0f;
+            for (int i = 0; i <= n; i++)
+                if ((at[i] - at[0]).magnitude > travel * 0.1f) { startTime = clip.length * i / n; break; }
+            return far - at[0];
+        }
+
+        /// <summary>
+        /// The gun's up, square to the bore. Guns are modelled symmetric about a plane of their body bone (in all four
+        /// packages the slide's travel has no sideways part in the bone's space), so the side axis is the bone axis
+        /// square to the bore along which the gun is thinnest. The spread of the points alone was 20 degrees off on
+        /// the revolver, whose wide cylinder tips it (2026-11-29); it stays as the fallback. Pointed up in the hold:
+        /// no idle holds a gun upside down.
+        /// </summary>
+        static Vector3 GunUp(Transform body, List<Vector3> pts, Vector3 bore)
+        {
+            Vector3 side = Vector3.zero;
+            float thinnest = float.MaxValue;
+            foreach (var local in new[] { Vector3.right, Vector3.up, Vector3.forward })
+            {
+                Vector3 a = body.TransformDirection(local);
+                if (Mathf.Abs(Vector3.Dot(a, bore)) > 0.3f) continue;               // that one runs along the gun
+                float mn = float.MaxValue, mx = float.MinValue;
+                foreach (var q in pts) { float d = Vector3.Dot(q, a); if (d < mn) mn = d; if (d > mx) mx = d; }
+                if (mx - mn < thinnest) { thinnest = mx - mn; side = a; }
+            }
+            if (side != Vector3.zero)
+            {
+                Vector3 up = Vector3.Cross(bore, Vector3.ProjectOnPlane(side, bore).normalized);
+                return Vector3.Dot(up, Vector3.up) < 0f ? -up : up;
+            }
+            return SpreadUp(pts, bore);
+        }
+
+        /// <summary>
+        /// How far the visible gun's own mirror plane is rolled about the bore from the upright plane the hold is
+        /// measured in (the body bone's), degrees. A gun is its own mirror image about its upright plane, so the roll
+        /// that maps its points best onto their reflections is where its sights really stand. The hold and aim checks
+        /// read the bone, which said "upright" while the revolver, fitted 19 degrees rolled on it, was aimed tilted
+        /// (sixth playtest, 2026-11-29). gap: the mean distance from a reflected point to the gun at that roll and
+        /// unrolled, metres (capped at 4 mm).
+        /// </summary>
+        static float MirrorRoll(List<Vector3> pts, Vector3 bore, Vector3 up, Vector3 through, out float gapBest, out float gapZero)
+        {
+            const float cell = 0.004f;
+            Vector3Int Key(Vector3 q) => new Vector3Int(Mathf.FloorToInt(q.x / cell), Mathf.FloorToInt(q.y / cell), Mathf.FloorToInt(q.z / cell));
+            var grid = new Dictionary<Vector3Int, List<Vector3>>();
+            foreach (var q in pts)
+            {
+                var k = Key(q);
+                if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<Vector3>();
+                l.Add(q);
+            }
+            var sample = new List<Vector3>();
+            for (int i = 0; i < pts.Count; i += Mathf.Max(1, pts.Count / 3000)) sample.Add(pts[i]);
+            Vector3 right = Vector3.Cross(up, bore).normalized;
+            float Gap(float deg)
+            {
+                float t = deg * Mathf.Deg2Rad, sum = 0f;
+                Vector3 n = right * Mathf.Cos(t) + up * Mathf.Sin(t);
+                foreach (var q in sample)
+                {
+                    Vector3 m = q - 2f * Vector3.Dot(q - through, n) * n;
+                    var k = Key(m);
+                    float best = cell * cell;
+                    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++)
+                        if (grid.TryGetValue(new Vector3Int(k.x + x, k.y + y, k.z + z), out var l))
+                            foreach (var p in l) { float d = (p - m).sqrMagnitude; if (d < best) best = d; }
+                    sum += Mathf.Sqrt(best);
+                }
+                return sum / sample.Count;
+            }
+            float at = 0f, g = float.MaxValue;
+            for (int a = -30; a <= 30; a++) { float v = Gap(a); if (v < g) { g = v; at = a; } }
+            float coarse = at;
+            for (int a = -10; a <= 10; a++) { float v = Gap(coarse + a * 0.1f); if (v < g) { g = v; at = coarse + a * 0.1f; } }
+            gapBest = g;
+            gapZero = Gap(0f);
+            return at;
+        }
+
+        /// <summary>
+        /// A revolver's crane: a pivot along the bore at the foot of the crane arm (under the cylinder), carrying the
+        /// cylinder, the extractor star, the arm and the ejector rod, so the reload can swing them out to the left; and
+        /// a spin pivot on the cylinder's axis for a chamber per shot.
+        /// </summary>
+        static void BuildCrane(Pack p, GameObject rig, Transform body, Vector3 bore, Vector3 up, out Transform crane, out Transform spin)
+        {
+            crane = spin = null;
+            var parts = rig.GetComponentsInChildren<MeshRenderer>(true).Where(r => p.craneParts.Any(k => r.name.StartsWith(k))).ToList();
+            List<Vector3> Verts(string key)
+            {
+                var l = new List<Vector3>();
+                foreach (var r in parts.Where(r => r.name.StartsWith(key)))
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf && mf.sharedMesh) foreach (var v in mf.sharedMesh.vertices) l.Add(r.transform.TransformPoint(v));
+                }
+                return l;
+            }
+            var wheel = Verts(p.spinParts[0]);
+            var arm = Verts(p.craneArm);
+            if (parts.Count < p.craneParts.Length || wheel.Count == 0 || arm.Count == 0)
+            {
+                Debug.LogError($"[Viewmodel] {p.id}: crane parts missing (found {string.Join(", ", parts.Select(r => r.name))}); the cylinder won't swing out");
+                return;
+            }
+            Vector3 right = Vector3.Cross(up, bore).normalized;
+            Vector3 axis = wheel.Aggregate(Vector3.zero, (a, b) => a + b) / wheel.Count;          // the cylinder's middle
+            Vector3 armMid = arm.Aggregate(Vector3.zero, (a, b) => a + b) / arm.Count;
+            float foot = arm.Min(q => Vector3.Dot(q - axis, up));                                   // the arm's lowest point
+            Vector3 pivot = axis + right * Vector3.Dot(armMid - axis, right) + up * (foot + 0.005f);
+            var rot = Quaternion.LookRotation(bore, up);
+            crane = Anchor(body, "Crane", pivot, rot);
+            spin = Anchor(crane, "Cylinder", axis, rot);
+            foreach (var r in parts)
+                r.transform.SetParent(p.spinParts.Any(k => r.name.StartsWith(k)) ? spin : crane, true);
+            Debug.Log($"[Viewmodel] {p.id}: crane pivot {Vector3.Distance(pivot, axis) * 100f:0.0} cm under the cylinder's axis, carrying {string.Join(", ", parts.Select(r => r.name))}");
+        }
+
+        /// <summary>Fallback: across the bore the points spread most in the plane of symmetry (guns are taller than wide).</summary>
+        static Vector3 SpreadUp(List<Vector3> pts, Vector3 bore)
+        {
+            Vector3 e1 = Vector3.ProjectOnPlane(Vector3.up, bore).normalized, e2 = Vector3.Cross(bore, e1);
+            Vector3 c = Vector3.zero; foreach (var q in pts) c += q; c /= pts.Count;
+            float a = 0f, b = 0f, d = 0f;
+            foreach (var q0 in pts) { var q = q0 - c; float u = Vector3.Dot(q, e1), v = Vector3.Dot(q, e2); a += u * u; b += u * v; d += v * v; }
+            float th = 0.5f * Mathf.Atan2(2f * b, a - d);                 // the major axis of the spread across the bore
+            Vector3 up = Mathf.Cos(th) * e1 + Mathf.Sin(th) * e2;
+            return Vector3.Dot(up, Vector3.up) < 0f ? -up : up;
+        }
+
+        /// <summary>Whether any vertex of the renderer is weighted to the gun's body bone or below it (a plain mesh: whether it hangs under it).</summary>
+        static bool OnGun(Renderer r, Transform body)
+        {
+            if (r is SkinnedMeshRenderer smr)
+            {
+                var bones = smr.bones;
+                var weights = smr.sharedMesh ? smr.sharedMesh.boneWeights : new BoneWeight[0];
+                if (weights.Length == 0) return (smr.rootBone ? smr.rootBone : smr.transform).IsChildOf(body);
+                bool On(int i, float w) => w > 0f && i >= 0 && i < bones.Length && bones[i] && bones[i].IsChildOf(body);
+                foreach (var bw in weights)
+                    if (On(bw.boneIndex0, bw.weight0) || On(bw.boneIndex1, bw.weight1) || On(bw.boneIndex2, bw.weight2) || On(bw.boneIndex3, bw.weight3)) return true;
+                return false;
+            }
+            return r.transform.IsChildOf(body);
+        }
+
+        static Vector3 RendererCentre(Renderer r)
+        {
+            if (r is SkinnedMeshRenderer smr) return SkinnedCentre(smr);
+            var mf = r.GetComponent<MeshFilter>();
+            return mf && mf.sharedMesh ? r.transform.TransformPoint(mf.sharedMesh.bounds.center) : r.transform.position;
+        }
+
+        /// <summary>Centre of a skinned mesh in the current pose, skinned by hand like GunPoints (a sample of its vertices).</summary>
+        static Vector3 SkinnedCentre(SkinnedMeshRenderer smr)
+        {
+            var mesh = smr.sharedMesh;
+            var verts = mesh.vertices;
+            var weights = mesh.boneWeights;
+            var binds = mesh.bindposes;
+            var bones = smr.bones;
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            for (int i = 0; i < verts.Length; i += 5)
+            {
+                int bi = weights.Length == verts.Length ? weights[i].boneIndex0 : -1;
+                sum += bi >= 0 && bi < bones.Length && bones[bi] && bi < binds.Length
+                    ? (bones[bi].localToWorldMatrix * binds[bi]).MultiplyPoint3x4(verts[i])
+                    : smr.transform.TransformPoint(verts[i]);
+                n++;
+            }
+            return n > 0 ? sum / n : smr.transform.position;
+        }
+
+        /// <summary>The gun's long axis (power iteration on the points' covariance), pointing forward (+Z). Only a
+        /// fallback for a gun without a moving slide: see SlideTravel.</summary>
+        static Vector3 LongAxis(List<Vector3> pts)
+        {
+            Vector3 c = Vector3.zero; foreach (var p in pts) c += p; c /= pts.Count;
+            float xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+            foreach (var p0 in pts) { var p = p0 - c; xx += p.x * p.x; xy += p.x * p.y; xz += p.x * p.z; yy += p.y * p.y; yz += p.y * p.z; zz += p.z * p.z; }
+            Vector3 v = Vector3.forward;
+            for (int i = 0; i < 40; i++)
+                v = new Vector3(xx * v.x + xy * v.y + xz * v.z, xy * v.x + yy * v.y + yz * v.z, xz * v.x + yz * v.y + zz * v.z).normalized;
+            return v.z < 0f ? -v : v;
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var f = FindDeep(c, name); if (f) return f; }
+            return null;
+        }
+
+        static Transform Anchor(Transform parent, string name, Vector3 worldPos, Quaternion worldRot)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.position = worldPos; t.rotation = worldRot;
+            return t;
+        }
+
+        /// <summary>URP Lit materials from the package's textures (bound by material name); no shadows a few
+        /// centimetres from the camera; skinned meshes always update.</summary>
+        static void DressRenderers(Pack p, GameObject rig)
+        {
+            var made = new Dictionary<string, Material>();
+            foreach (var r in rig.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string n = mats[i] ? mats[i].name.Replace(" (Instance)", "") : "";
+                    if (!p.mats.TryGetValue(n, out var spec)) { Debug.LogWarning($"[Viewmodel] {p.id}: no textures for material '{n}' on {r.name}"); continue; }
+                    if (!made.TryGetValue(n, out var m)) made[n] = m = LitMaterial(p, n, spec);
+                    mats[i] = m;
+                }
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = true;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;   // a few centimetres from the camera
+            }
+        }
+
+        // ------------------------------------------------------------------ the prefab
+        static GameObject Build(Pack p, WeaponDefinition def)
+        {
+            var asset = ImportModel(p, out var clips);
+            if (!asset || !clips.ContainsKey("Idle") || !clips.ContainsKey("Fire")) { Debug.LogError($"[Viewmodel] {p.id}: model or clips missing"); return null; }
+            var go = new GameObject($"VM_{p.id}");
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            PrefabUtility.UnpackPrefabInstance(rig, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            rig.name = "Rig";
+            rig.transform.SetParent(go.transform, false);
+            foreach (var c in rig.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var c in rig.GetComponentsInChildren<Camera>(true)) Object.DestroyImmediate(c.gameObject);
+
+            // the idle pose is the prefab's pose (aim and attachments are measured on it)
+            clips["Idle"].SampleAnimation(rig, 0f);
+            var head = FindDeep(rig.transform, "Head_Cam");
+            var body = FindDeep(rig.transform, p.bodyBone);
+            if (!head || !body) { Debug.LogError($"[Viewmodel] {p.id}: no Head_Cam or {p.bodyBone} bone"); Object.DestroyImmediate(go); return null; }
+
+            // the bore in the body's space, from the slide's travel: the shot, else a reload that works the slide
+            var slide = string.IsNullOrEmpty(p.slideBone) ? null : FindDeep(rig.transform, p.slideBone);
+            Vector3 travel = Vector3.zero;
+            string travelClip = null;
+            float slideStart = 0f;
+            if (slide)
+                foreach (var role in new[] { "Fire", "ReloadEmpty", "Reload" })
+                {
+                    if (!clips.TryGetValue(role, out var c)) continue;
+                    var t = SlideTravel(rig, c, body, slide, out float start);
+                    if (body.TransformVector(t).magnitude < 0.01f) continue;     // under a centimetre: not this clip
+                    travel = t; travelClip = role;
+                    if (role == "Fire") slideStart = start;
+                    break;
+                }
+
+            // props the reload clips bring in (a spare magazine, the shotgun's shell) wait between reloads on bones of
+            // their own, parked by the camera: aiming swung the shell into view (2026-11-29). A part that rides in the
+            // gun (the pistol's magazine) keeps its place on the gun body through the idle and the shot; a parked one
+            // stays behind when the gun sways and kicks. Those show only during reloads. (Distance from the gun
+            // didn't tell them apart: the shotgun's stock comes within 12 cm of the parked shell.)
+            // (An SMR's bone list can hold the whole skeleton, so "on the gun" is read from the vertex weights: the
+            // first version filtered on the bone list and dropped every mesh, the shell too.)
+            var parked = new List<Renderer>();
+            var props = rig.GetComponentsInChildren<Renderer>(true)
+                .Where(r => (r is SkinnedMeshRenderer || r is MeshRenderer) && !r.sharedMaterials.Any(m => m && m.name.StartsWith(p.armsMaterial)) && !OnGun(r, body))
+                .ToList();
+            var poses = new List<(AnimationClip clip, float time)> { (clips["Idle"], 0f), (clips["Idle"], clips["Idle"].length * 0.5f), (clips["Fire"], clips["Fire"].length * 0.3f) };
+            var propLog = new List<string>();
+            foreach (var r in props)
+            {
+                Vector3 first = Vector3.zero;
+                float drift = 0f;
+                for (int i = 0; i < poses.Count; i++)
+                {
+                    poses[i].clip.SampleAnimation(rig, poses[i].time);
+                    Vector3 local = body.InverseTransformPoint(RendererCentre(r));
+                    if (i == 0) first = local;
+                    else drift = Mathf.Max(drift, body.TransformVector(local - first).magnitude);
+                }
+                if (drift > 0.005f) parked.Add(r);
+                propLog.Add($"{r.name} ({r.GetType().Name}) drifts {drift * 1000f:0} mm");
+            }
+            clips["Idle"].SampleAnimation(rig, 0f);
+            Debug.Log($"[Viewmodel] {p.id}: separate parts off the gun: {(propLog.Count > 0 ? string.Join("; ", propLog) : "none")}");
+
+            // turn the rig so the barrel points +Z, then put the camera bone on the root
+            var pts = GunPoints(rig.transform, p.armsMaterial, body);
+            if (pts.Count < 100) { Debug.LogError($"[Viewmodel] {p.id}: only {pts.Count} gun vertices on {p.bodyBone}"); Object.DestroyImmediate(go); return null; }
+            Vector3 h = head.position;
+            Vector3 tip = pts.OrderByDescending(q => new Vector2(q.x - h.x, q.z - h.z).sqrMagnitude).First();
+            Vector3 flat = new Vector3(tip.x - h.x, 0f, tip.z - h.z).normalized;
+            float yaw = Vector3.SignedAngle(flat, Vector3.forward, Vector3.up);
+            rig.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * rig.transform.rotation;
+            rig.transform.position += go.transform.position - head.position;
+            pts = GunPoints(rig.transform, p.armsMaterial, body);
+
+            Vector3 bore;
+            if (travelClip != null) bore = body.TransformVector(travel).normalized;
+            else
+            {
+                bore = LongAxis(pts);
+                Debug.LogError($"[Viewmodel] {p.id}: the slide '{p.slideBone}' doesn't move in any clip; the bore is guessed from the mesh's long axis, aiming will be off");
+            }
+            if (bore.z < 0f) bore = -bore;                                       // the slide goes back when it fires
+            Vector3 up = GunUp(body, pts, bore);
+            Vector3 right = Vector3.Cross(up, bore);
+            var fwd = Quaternion.LookRotation(bore, up);
+            float cant = Vector3.SignedAngle(Vector3.ProjectOnPlane(Vector3.up, bore), up, bore);
+
+            // The visible gun stands upright in the plane the hold is measured in. A gun fitted into the rig in Blender
+            // (plain meshes on the body bone: the revolver, the Desert Eagle) is turned about its bore by the roll its
+            // mirror plane measures against the bone: fitted to the rig's world axes in Blender, the revolver still
+            // read 3.5 degrees off the bone the aim squares up (the Colt Python model itself is exported 19 degrees
+            // rolled; sixth playtest). A skinned package gun is measured only.
+            float tipA = pts.Max(q => Vector3.Dot(q, bore));
+            var tip0 = pts.Where(q => Vector3.Dot(q, bore) > tipA - 0.012f).ToList();
+            Vector3 boreTip = tip0.Aggregate(Vector3.zero, (a, b) => a + b) / tip0.Count;
+            float meshRoll = MirrorRoll(pts, bore, up, boreTip, out float gapBest, out float gapZero);
+            float rolledFrom = meshRoll;
+            bool skinnedGun = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => !s.sharedMaterials.Any(m => m && m.name.StartsWith(p.armsMaterial)) && OnGun(s, body));
+            if (Mathf.Abs(meshRoll) > 1f && !skinnedGun)
+            {
+                var plain = rig.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.transform.IsChildOf(body)).Select(r => r.transform).ToList();
+                var topMost = plain.Where(t => !plain.Any(o => o != t && t.IsChildOf(o))).ToList();
+                if (topMost.Count > 0)
+                {
+                    var turn = Quaternion.AngleAxis(-meshRoll, bore);
+                    foreach (var t in topMost) t.SetPositionAndRotation(boreTip + turn * (t.position - boreTip), turn * t.rotation);
+                    pts = GunPoints(rig.transform, p.armsMaterial, body);
+                    meshRoll = MirrorRoll(pts, bore, up, boreTip, out gapBest, out gapZero);
+                    Debug.Log($"[Viewmodel] {p.id}: the fitted gun turned {-rolledFrom:0.0} deg about its bore onto the bone's upright; its mirror plane now reads {meshRoll:0.0} deg");
+                }
+            }
+
+            // along the bore: the muzzle is the far end; the sights are the tops of the front and the middle
+            float maxA = pts.Max(q => Vector3.Dot(q, bore)), minA = pts.Min(q => Vector3.Dot(q, bore)), len = maxA - minA;
+            var tipPts = pts.Where(q => Vector3.Dot(q, bore) > maxA - 0.012f).ToList();
+            Vector3 muzzlePos = tipPts.Aggregate(Vector3.zero, (a, b) => a + b) / tipPts.Count;
+            Vector3 OnCentre(Vector3 q) => q - right * Vector3.Dot(q - muzzlePos, right);   // into the plane of symmetry
+            var front = pts.Where(q => Vector3.Dot(q, bore) > maxA - len * 0.22f).ToList();
+            Vector3 frontSight = OnCentre(front.OrderByDescending(q => Vector3.Dot(q, up)).First());
+            var mid = pts.Where(q => { float a = Vector3.Dot(q, bore); return a > minA + len * 0.35f && a < minA + len * 0.65f; }).ToList();
+            Vector3 top = OnCentre(mid.Count > 0 ? mid.OrderByDescending(q => Vector3.Dot(q, up)).First() : frontSight);
+
+            // A handgun is aimed along its sights: the eye on the line from the rear sight's top to the front sight's
+            // top (the sight picture: the post level with the notch). Squared up along the bore instead, the Desert
+            // Eagle's rear sight stood 2.5 cm over the eye line and hid its front post (sixth playtest: "its iron sights
+            // don't sit in the middle"). The rear sight is the top of the rear 45% near the plane of symmetry (the
+            // revolver's sits a third of the way along; its hammer spur is lower). Long guns keep the bore: their rear
+            // 45% is the stock.
+            Vector3 aimDir = bore;
+            float sightToBore = 0f;
+            Vector3 rearSight = top;
+            if (len < 0.4f)
+            {
+                var rear = pts.Where(q => Vector3.Dot(q, bore) < minA + len * 0.45f && Mathf.Abs(Vector3.Dot(q - muzzlePos, right)) < 0.01f).ToList();
+                if (rear.Count > 0)
+                {
+                    rearSight = OnCentre(rear.OrderByDescending(q => Vector3.Dot(q, up)).First());
+                    Vector3 line = (frontSight - rearSight).normalized;
+                    sightToBore = Vector3.SignedAngle(bore, line, right);
+                    if (Mathf.Abs(sightToBore) < 12f) aimDir = line;
+                    else Debug.LogError($"[Viewmodel] {p.id}: the sight line runs {sightToBore:0} deg to the bore; aiming along the bore");
+                }
+            }
+            var aimRot = Quaternion.LookRotation(aimDir, Vector3.ProjectOnPlane(up, aimDir));
+
+            var model = go.AddComponent<WeaponModel>();
+            model.kind = def.model;
+            model.muzzle = Anchor(body, "Muzzle", muzzlePos + bore * 0.01f, fwd);
+            model.muzzleMount = Anchor(body, "MuzzleMount", muzzlePos, fwd);
+            model.sightMount = Anchor(body, "SightMount", top, fwd);
+            model.attachments = Anchor(body, "Attachments", body.position, body.rotation);
+            model.sight = Anchor(go.transform, "Sight", frontSight, aimRot);   // rigid: aiming must not chase the clip
+            model.hipOffset = p.hip;
+            model.hipEuler = Vector3.zero;
+            model.oneHanded = true;                                              // no procedural left arm
+            // aiming: the front sight on the view axis, at about the distance it is held at, and the gun squared up:
+            // the bore along the view and the sights upright (the hip idles cant the pistols about 20 degrees)
+            // (a long gun comes in to the shoulder; a handgun stays out at arm's length, or the glove fills the screen)
+            // (handguns a little further than measured: aimed, the glove and the sleeve still filled the lower middle)
+            model.adsDistance = Mathf.Max(0.2f, frontSight.z * (len < 0.4f ? 1.14f : 0.9f));
+            model.adsEuler = Quaternion.Inverse(aimRot).eulerAngles;
+            float boreOff = Vector3.Angle(bore, Vector3.forward);
+            if (Mathf.Abs(cant) > 40f || boreOff > 35f)
+                Debug.LogError($"[Viewmodel] {p.id}: the hold looks wrong (bore {boreOff:0} deg off the view, cant {cant:0} deg); check the measurement");
+            // the visible gun must lie along the measured bore: the line from the top of its middle to the front sight
+            // doesn't run steeply down the bore (the Desert Eagle, fitted 18 degrees nose-down in Blender, aimed with
+            // the pistol's hidden slide while its own barrel pointed at the ground, 2026-11-29). A tall rear sight
+            // tower gives a few degrees down on a sound gun (the SMG: 5), so the limit is 10.
+            Vector3 topToSight = frontSight - top;
+            float sightSlope = Mathf.Atan2(Vector3.Dot(topToSight, up), Mathf.Max(0.01f, Vector3.Dot(topToSight, bore))) * Mathf.Rad2Deg;
+            if (sightSlope < -10f)
+                Debug.LogError($"[Viewmodel] {p.id}: the sights run {-sightSlope:0} deg down the bore; the gun is pitched in the hands against its slide");
+            // the visible gun stands upright in the plane the hold is measured in (the revolver was fitted 19 degrees
+            // rolled about its barrel and aimed tilted, while every number read from the bone said upright)
+            if (Mathf.Abs(meshRoll) > 3f)
+                Debug.LogError($"[Viewmodel] {p.id}: the visible gun is rolled {meshRoll:0.0} deg about its bore against the bone it is aimed by; it will aim tilted (refit it: Tools/Blender/vm_assemble.py)");
+
+            DressRenderers(p, rig);
+            Transform crane = null, spin = null;
+            if (p.craneParts != null) BuildCrane(p, rig, body, bore, up, out crane, out spin);
+
+            // animation
+            var animator = rig.GetComponent<Animator>() ?? rig.AddComponent<Animator>();
+            animator.runtimeAnimatorController = MakeController(p, clips);
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var vm = go.AddComponent<RiggedViewModel>();
+            vm.animator = animator;
+            vm.headCam = head;
+            vm.hasDraw = clips.ContainsKey("Draw");
+            vm.hasRun = clips.ContainsKey("Run");
+            vm.hasWalk = clips.ContainsKey("Walk");
+            vm.hasReloadEmpty = clips.ContainsKey("ReloadEmpty");
+            vm.drawLength = vm.hasDraw ? clips["Draw"].length : 0f;
+            vm.fireLength = clips["Fire"].length;
+            vm.reloadLength = clips.TryGetValue("Reload", out var rl) ? rl.length : 1f;
+            if (clips.TryGetValue("ReloadStart", out var rs) && clips.TryGetValue("ReloadShell", out var rsh) && clips.TryGetValue("ReloadEnd", out var re))
+            {
+                vm.shellStartLength = rs.length; vm.shellLength = rsh.length; vm.shellEndLength = re.length;
+            }
+            vm.reloadEmptyLength = vm.hasReloadEmpty ? clips["ReloadEmpty"].length : vm.reloadLength;
+            vm.slideStart = slideStart;
+            vm.sightSlope = sightSlope;
+            vm.holdCant = cant;
+            vm.meshRoll = meshRoll;
+            // the front sight as the gun carries it: aiming locks it onto the rigid Sight (the idle clip drifts the gun
+            // a few millimetres and a degree off the pose the aim was measured in, enough to slide the front post out
+            // of the rear notch: the Desert Eagle's sights didn't line up, sixth playtest)
+            vm.sightOnGun = Anchor(body, "SightOnGun", frontSight, aimRot);
+            vm.rearSightOnGun = Anchor(body, "RearSightOnGun", rearSight, aimRot);
+            vm.sightToBore = sightToBore;
+            vm.crane = crane;
+            vm.cylinder = spin;
+            // the gun turns about the hand (the body bone sits in the grip), not the eye: a recoil or reload turn of
+            // the rig about the camera swung the whole gun across the view
+            vm.handPivot = go.transform.InverseTransformPoint(body.position);
+            vm.reloadOnly = parked.ToArray();
+            foreach (var r in parked) r.enabled = false;                          // shown by the reload clips
+            ModelBuilder.SetLayerRecursive(go, Layers.Default);
+
+            Vector3 sightOverBore = Quaternion.Inverse(fwd) * (frontSight - muzzlePos);
+            Debug.Log($"[Viewmodel] {p.id}: turned {yaw:0} deg; gun {len:0.00} m long; muzzle {muzzlePos.z:0.00} m ahead, {muzzlePos.y:0.00} up, {muzzlePos.x:0.00} right; " +
+                      $"bore from the slide in {travelClip ?? "none"} ({body.TransformVector(travel).magnitude * 100f:0.0} cm, starts at {slideStart:0.00}s), " +
+                      $"held {boreOff:0.0} deg off the view, cant {cant:0.0} deg; visible gun's mirror plane {meshRoll:0.0} deg off the bone's (gap {gapBest * 1000f:0.00} mm, {gapZero * 1000f:0.00} mm unrolled); front sight {frontSight}, {sightOverBore.y * 100f:0.0} cm over the muzzle, sight line {sightSlope:0.0} deg to the bore, aimed along {(Mathf.Abs(sightToBore) > 0f ? $"the sights ({sightToBore:0.0} deg to the bore)" : "the bore")}; " +
+                      $"ADS distance {model.adsDistance:0.00}, turn {model.adsEuler}; shown only in reloads: {(parked.Count > 0 ? string.Join(", ", parked.Select(r => r.name)) : "none")}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}");
+            return go;
+        }
+
+        /// <summary>Batch: rebuilds only the first-person viewmodels and the use arms, in place (the map keeps
+        /// pointing at the same prefabs). -executeMethod ZS.EditorTools.ViewmodelImporter.Batch</summary>
+        public static void Batch()
+        {
+            try
+            {
+                var db = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Project/Data/ItemDatabase.asset");
+                if (!db) { Debug.LogError("[Viewmodel] no ItemDatabase"); EditorApplication.Exit(1); return; }
+                // the textured weapon models first (the melee arms hold the weapon's own prefab)
+                foreach (var w in db.items.OfType<WeaponDefinition>())
+                {
+                    var spec = WeaponImporter.SpecFor(w.model);
+                    if (spec == null || !spec.pbr) continue;
+                    var im = WeaponImporter.TryBuild(w);
+                    if (!im) { Debug.LogError($"[Viewmodel] batch: {w.id}'s textured model didn't build"); continue; }
+                    im.gameObject.name = w.displayName;
+                    w.modelPrefab = PrefabBaker.Save(im.gameObject, $"{PrefabBaker.PrefabDir}/Weapons/{w.id}.prefab", false);
+                    EditorUtility.SetDirty(w);
+                }
+                int n = BuildAll(db.items.OfType<WeaponDefinition>());
+                BuildUse(db.items.OfType<ConsumableDefinition>());
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[Viewmodel] batch: {n} viewmodels rebuilt");
+                EditorApplication.Exit(n > 0 ? 0 : 1);
+            }
+            catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>Builds every package's viewmodel and points its weapon at it. Returns how many were built.</summary>
+        public static int BuildAll(IEnumerable<WeaponDefinition> weapons)
+        {
+            var byId = weapons.ToDictionary(w => w.id);
+            int made = 0;
+            foreach (var p in Packs)
+            {
+                if (!byId.TryGetValue(p.id, out var def)) { Debug.LogWarning($"[Viewmodel] no weapon '{p.id}'"); continue; }
+                if (!File.Exists($"{Src}/{p.folder}/{p.fbx}")) { Debug.LogWarning($"[Viewmodel] {p.id}: package missing, keeps the procedural arms"); def.viewModelPrefab = null; continue; }
+                var go = Build(p, def);
+                if (!go) { def.viewModelPrefab = null; continue; }
+                def.viewModelPrefab = PrefabBaker.Save(go, $"{PrefabBaker.PrefabDir}/Weapons/VM_{p.id}.prefab", false);
+                EditorUtility.SetDirty(def);
+                made++;
+            }
+            int melee = 0;
+            foreach (var mp in MeleePacks)
+                foreach (var id in mp.weapons)
+                {
+                    if (!byId.TryGetValue(id, out var def)) { Debug.LogWarning($"[Viewmodel] no weapon '{id}'"); continue; }
+                    if (!File.Exists($"{Src}/{PistolFolder}/{mp.fbx}")) { Debug.LogError($"[Viewmodel] {id}: {mp.fbx} missing (Tools/Blender/fp_melee_retarget.py), keeps the procedural arms"); def.viewModelPrefab = null; continue; }
+                    var go = BuildMelee(mp, def);
+                    if (!go) { def.viewModelPrefab = null; continue; }
+                    def.viewModelPrefab = PrefabBaker.Save(go, $"{PrefabBaker.PrefabDir}/Weapons/VM_{id}.prefab", false);
+                    EditorUtility.SetDirty(def);
+                    melee++;
+                }
+            Debug.Log($"[Viewmodel] {made} rigged gun viewmodels and {melee} melee and fist viewmodels built");
+            return made + melee;
+        }
+
+        // ------------------------------------------------------------------ melee weapons and fists
+        // The pistol package's gloved arms again, posed and animated in Blender (Tools/Blender/fp_melee_retarget.py,
+        // configs in Tools/Blender/fp_melee): a held ready pose for the bat, crowbar, machete and wrench, whose swings
+        // stay the game's own (WeaponHandler.SwingPose turns the whole rig), and Mixamo boxing for the fists (idle,
+        // a left jab and a right cross, timed so the blow lands when the game's does). The FBX files sit in the pistol
+        // package's folder so they share its arm textures.
+        const string PistolFolder = "ccransh_Pistol_fbx";
+
+        class MeleePack
+        {
+            public string id, fbx, report;
+            public string[] weapons;                      // weapon ids held this way
+            public bool fists;
+            public Dictionary<string, string> clips;      // role -> take name suffix
+            // the left arm folded away: the game's swing turns the whole rig, and the parked left hand rose into view
+            // with every blow ("the left arm rises for no reason when I swing the wrench", sixth playtest)
+            public bool hideLeft;
+            public float idleSpeed = 1f;                  // the idle clip's pace
+        }
+
+        static readonly MeleePack[] MeleePacks =
+        {
+            new MeleePack { id = "melee1h", fbx = "source/ArmMelee1H.fbx", report = "source/ArmMelee1H.json", hideLeft = true,
+                            weapons = new[] { "baseball_bat", "crowbar", "machete", "wrench" },
+                            clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
+            // the torch pointed ahead, low on the right (Tools/Blender/fp_melee/torch.json): it was still the old box
+            // hand (sixth playtest)
+            new MeleePack { id = "torch", fbx = "source/ArmTorch.fbx", report = "source/ArmTorch.json", hideLeft = true,
+                            weapons = new[] { "flashlight" },
+                            clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
+            // the boxing guard, calmed to 30% of its bounce in Blender and played slower: standing still, the hands
+            // pumped as if running (sixth playtest)
+            new MeleePack { id = "fists", fbx = "source/ArmFists.fbx", report = "source/ArmFists.json", fists = true, idleSpeed = 0.6f,
+                            weapons = new[] { "fists" },
+                            clips = new Dictionary<string, string> { { "Idle", "Idle" }, { "PunchL", "Jab" }, { "PunchR", "Cross" } } },
+        };
+
+        [System.Serializable] class ClipReport { public string name; public float length, hitTime; }
+        [System.Serializable] class ArmReport { public ClipReport[] clips; }
+
+        // ------------------------------------------------------------------ eating, drinking, bandaging
+        // The same gloved arms in keyed poses (Tools/Blender/fp_melee/use.json): the item in the right fist to the mouth
+        // and back, a bottle tipped up, the left forearm held across with a bandage wound round it.
+        static readonly Dictionary<string, string> UseClips = new Dictionary<string, string>
+            { { "Idle", "Idle" }, { "Eat", "Eat" }, { "Drink", "Drink" }, { "Pills", "Pills" }, { "Bandage", "Bandage" } };
+
+        /// <summary>Builds VM_use and points every consumable at it. Null (and items used at once) if the FBX is missing.</summary>
+        public static GameObject BuildUse(IEnumerable<ConsumableDefinition> items)
+        {
+            var list = items.ToList();
+            const string fbx = "source/ArmUse.fbx", reportFile = "source/ArmUse.json";
+            if (!File.Exists($"{Src}/{PistolFolder}/{fbx}"))
+            {
+                Debug.LogError($"[Viewmodel] use arms: {fbx} missing (Tools/Blender/fp_melee_retarget.py use.json); items are used at once");
+                foreach (var c in list) { c.useViewModel = null; EditorUtility.SetDirty(c); }
+                return null;
+            }
+            var pistol = Packs.First(x => x.id == "glock");
+            var p = new Pack { id = "use", folder = PistolFolder, fbx = fbx, armsMaterial = "arms", clips = UseClips,
+                               mats = new Dictionary<string, Mat> { { "arms", pistol.mats["arms"] } } };
+            var asset = ImportModel(p, out var clips);
+            if (!asset || !clips.ContainsKey("Idle")) { Debug.LogError("[Viewmodel] use arms: the FBX or its Idle didn't import"); return null; }
+            var report = JsonUtility.FromJson<ArmReport>(File.ReadAllText($"{Src}/{PistolFolder}/{reportFile}"));
+
+            var go = new GameObject("VM_use");
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            PrefabUtility.UnpackPrefabInstance(rig, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            rig.name = "Rig";
+            rig.transform.SetParent(go.transform, false);
+            foreach (var c in rig.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var c in rig.GetComponentsInChildren<Camera>(true)) Object.DestroyImmediate(c.gameObject);
+            clips["Idle"].SampleAnimation(rig, 0f);
+            var head = FindDeep(rig.transform, "Head_Cam");
+            var shR = FindDeep(rig.transform, "UpArm_R");
+            var shL = FindDeep(rig.transform, "UpArm_L");
+            if (!head || !shR || !shL) { Debug.LogError("[Viewmodel] use arms: no Head_Cam or shoulders"); Object.DestroyImmediate(go); return null; }
+            Vector3 face = Vector3.Cross(shR.position - shL.position, Vector3.up);
+            face.y = 0f;
+            rig.transform.rotation = Quaternion.Euler(0f, Vector3.SignedAngle(face.normalized, Vector3.forward, Vector3.up), 0f) * rig.transform.rotation;
+            rig.transform.position += go.transform.position - head.position;
+            DressRenderers(p, rig);
+
+            var animator = rig.GetComponent<Animator>() ?? rig.AddComponent<Animator>();
+            animator.runtimeAnimatorController = MakeController(p, clips);
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var ua = go.AddComponent<UseArms>();
+            ua.animator = animator;
+            ua.grip = FindDeep(rig.transform, "Grip_R");
+            ua.gripUp = FindDeep(rig.transform, "GripUp_R");
+            ua.gripFwd = FindDeep(rig.transform, "GripFwd_R");
+            float Len(string k) => clips.TryGetValue(k, out var c) ? c.length : 0f;
+            float Hit(string k) => report?.clips?.FirstOrDefault(c => c.name == k)?.hitTime ?? Len(k) * 0.3f;
+            ua.eatLength = Len("Eat"); ua.drinkLength = Len("Drink"); ua.pillsLength = Len("Pills"); ua.bandageLength = Len("Bandage");
+            ua.eatHit = Hit("Eat"); ua.drinkHit = Hit("Drink"); ua.pillsHit = Hit("Pills"); ua.bandageHit = Hit("Bandage");
+            if (!ua.grip || !ua.gripUp || !ua.gripFwd) Debug.LogError("[Viewmodel] use arms: no grip markers in the right fist");
+            ModelBuilder.SetLayerRecursive(go, Layers.Default);
+            var prefab = PrefabBaker.Save(go, $"{PrefabBaker.PrefabDir}/Weapons/VM_use.prefab", false);
+            foreach (var c in list) { c.useViewModel = prefab; EditorUtility.SetDirty(c); }
+            Debug.Log($"[Viewmodel] use arms for {list.Count} items: eat {ua.eatLength:0.00}s (mouth at {ua.eatHit:0.00}), drink {ua.drinkLength:0.00}s ({ua.drinkHit:0.00}), " +
+                      $"pills {ua.pillsLength:0.00}s ({ua.pillsHit:0.00}), bandage {ua.bandageLength:0.00}s ({ua.bandageHit:0.00})");
+            return prefab;
+        }
+
+        static GameObject BuildMelee(MeleePack mp, WeaponDefinition def)
+        {
+            var pistol = Packs.First(x => x.id == "glock");
+            // named per weapon: MakeController deletes and remakes its file, which would cut an earlier weapon of the
+            // same pack off its controller
+            var p = new Pack { id = def.id, folder = PistolFolder, fbx = mp.fbx, armsMaterial = "arms", clips = mp.clips, idleSpeed = mp.idleSpeed,
+                               mats = new Dictionary<string, Mat> { { "arms", pistol.mats["arms"] } } };
+            var asset = ImportModel(p, out var clips);
+            if (!asset || !clips.ContainsKey("Idle")) { Debug.LogError($"[Viewmodel] {def.id}: {mp.fbx} or its Idle missing"); return null; }
+            var report = JsonUtility.FromJson<ArmReport>(File.ReadAllText($"{Src}/{PistolFolder}/{mp.report}"));
+
+            var go = new GameObject($"VM_{def.id}");
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            PrefabUtility.UnpackPrefabInstance(rig, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            rig.name = "Rig";
+            rig.transform.SetParent(go.transform, false);
+            foreach (var c in rig.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var c in rig.GetComponentsInChildren<Camera>(true)) Object.DestroyImmediate(c.gameObject);
+
+            clips["Idle"].SampleAnimation(rig, 0f);
+            var head = FindDeep(rig.transform, "Head_Cam");
+            var shR = FindDeep(rig.transform, "UpArm_R");
+            var shL = FindDeep(rig.transform, "UpArm_L");
+            if (!head || !shR || !shL) { Debug.LogError($"[Viewmodel] {def.id}: no Head_Cam or shoulders"); Object.DestroyImmediate(go); return null; }
+            // face +Z (the shoulders' line is the rig's right), then the camera bone on the root
+            Vector3 face = Vector3.Cross(shR.position - shL.position, Vector3.up);
+            face.y = 0f;
+            float yaw = Vector3.SignedAngle(face.normalized, Vector3.forward, Vector3.up);
+            rig.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * rig.transform.rotation;
+            rig.transform.position += go.transform.position - head.position;
+            DressRenderers(p, rig);
+
+            var model = go.AddComponent<WeaponModel>();
+            model.kind = def.model;
+            model.hipOffset = Vector3.zero;
+            model.hipEuler = Vector3.zero;
+            model.oneHanded = true;
+            string held = "fists";
+            if (!mp.fists)
+            {
+                // the weapon in the fist: its model's origin is where the hand holds it, its +Y runs up the handle
+                // (WeaponModelFactory's melee models); the grip markers were measured where the pistol's grip sat
+                var grip = FindDeep(rig.transform, "Grip_R");
+                var gUp = FindDeep(rig.transform, "GripUp_R");
+                var gFwd = FindDeep(rig.transform, "GripFwd_R");
+                if (!grip || !gUp || !gFwd) { Debug.LogError($"[Viewmodel] {def.id}: the rig has no grip markers"); Object.DestroyImmediate(go); return null; }
+                var w = WeaponModelFactory.Create(def);
+                Vector3 U = (gUp.position - grip.position).normalized;
+                Vector3 F = Vector3.ProjectOnPlane(gFwd.position - grip.position, U).normalized;
+                w.transform.SetParent(grip, true);
+                w.transform.SetPositionAndRotation(grip.position, Quaternion.LookRotation(F, U));
+                Vector3 ls = grip.lossyScale;
+                w.transform.localScale = new Vector3(1f / ls.x, 1f / ls.y, 1f / ls.z);
+                w.name = "Held";
+                foreach (var r in w.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = true; }
+                // its mod mounts (nails on the bat) work through the viewmodel's own WeaponModel
+                model.attachments = w.attachments;
+                model.nails = w.nails;
+                model.headMount = w.headMount;
+                model.gripMount = w.gripMount;
+                held = $"{w.name} at {grip.position}, handle {U}";
+                Object.DestroyImmediate(w);                                      // the component only; the mesh stays
+            }
+
+            var animator = rig.GetComponent<Animator>() ?? rig.AddComponent<Animator>();
+            animator.runtimeAnimatorController = MakeController(p, clips);
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var vm = go.AddComponent<RiggedViewModel>();
+            vm.animator = animator;
+            vm.headCam = head;
+            vm.reloadLength = 1f;
+            // the arm from the shoulder, and the hand, which hangs on its IK controller under the rig's root
+            if (mp.hideLeft) vm.foldAway = new[] { shL, FindDeep(rig.transform, "IK_Hand_Cntrl_L") }.Where(t => t).ToArray();
+            ClipReport Rep(string take) => report?.clips?.FirstOrDefault(c => c.name == take);
+            if (mp.fists)
+            {
+                var jab = Rep(mp.clips["PunchL"]);
+                var cross = Rep(mp.clips["PunchR"]);
+                vm.punchLLength = clips.TryGetValue("PunchL", out var cl) ? cl.length : 0f;
+                vm.punchRLength = clips.TryGetValue("PunchR", out var cr) ? cr.length : 0f;
+                vm.punchLHit = jab != null ? jab.hitTime : vm.punchLLength * 0.3f;
+                vm.punchRHit = cross != null ? cross.hitTime : vm.punchRLength * 0.3f;
+                if (jab == null || cross == null) Debug.LogError($"[Viewmodel] {def.id}: no hit times in {mp.report}; the punches land at 30% of their clips");
+            }
+            ModelBuilder.SetLayerRecursive(go, Layers.Default);
+            Debug.Log($"[Viewmodel] {def.id}: gloved arms ({mp.id}), turned {yaw:0} deg; held: {held}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}" +
+                      (mp.fists ? $"; jab lands at {vm.punchLHit:0.00}s, cross at {vm.punchRHit:0.00}s" : ""));
+            return go;
+        }
+    }
+}

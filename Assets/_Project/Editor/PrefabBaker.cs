@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -168,6 +169,10 @@ namespace ZS.EditorTools
                 def.modelPrefab = Save(go, path, false);
                 EditorUtility.SetDirty(def);
             }
+            // the animated first-person arms and guns (ART001, WPN003), for the weapons that have a package
+            ViewmodelImporter.BuildAll(cat.items.Values.OfType<WeaponDefinition>());
+            // the arms that eat, drink and bandage (ART001)
+            ViewmodelImporter.BuildUse(cat.items.Values.OfType<ConsumableDefinition>());
             AssetDatabase.SaveAssets();
         }
 

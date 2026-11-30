@@ -44,6 +44,57 @@ namespace ZS.EditorTools
         /// about +4.5 dB, a gentle high shelf adds bite, a soft clip adds density, and the result is limited to
         /// -1 dBFS. Applied to every sliced shot at import; runtime gains still set each gun's loudness.
         /// </summary>
+        /// <summary>
+        /// A real shot as recorded (sixth playtest): DC taken out, peak set to -1 dBFS, a 1 ms fade in and a fade out
+        /// over the last quarter so the slice ends in silence. No saturation, shelf or transient lift: those made
+        /// every gun sound the same.
+        /// </summary>
+        static float[] CleanShot(float[] src)
+        {
+            var o = (float[])src.Clone();
+            float mean = 0f;
+            for (int i = 0; i < o.Length; i++) mean += o[i];
+            mean /= Mathf.Max(1, o.Length);
+            for (int i = 0; i < o.Length; i++) o[i] -= mean;
+            int fin = Mathf.Min(o.Length, SR / 1000), fout = o.Length / 4;
+            for (int i = 0; i < fin; i++) o[i] *= i / (float)fin;
+            for (int i = 0; i < fout; i++) o[o.Length - 1 - i] *= i / (float)fout;
+            float pk = Peak(o);
+            if (pk > 1e-6f) Scale(o, 0.89f / pk);
+            return o;
+        }
+
+        /// <summary>Resampled to another rate: a box low-pass the width of the step (no aliasing when going down from
+        /// 96 kHz), then linear interpolation.</summary>
+        public static float[] Resample(float[] src, int from, int to)
+        {
+            if (from == to || src.Length == 0) return src;
+            float step = from / (float)to;
+            float[] x = src;
+            int w = Mathf.FloorToInt(step);
+            if (w > 1)
+            {
+                x = new float[src.Length];
+                double acc = 0;
+                for (int i = 0; i < src.Length; i++)
+                {
+                    acc += src[i];
+                    if (i >= w) acc -= src[i - w];
+                    x[i] = (float)(acc / Mathf.Min(i + 1, w));
+                }
+            }
+            int n = Mathf.FloorToInt((x.Length - 1) / step);
+            var o = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float p = i * step;
+                int a = (int)p;
+                float f = p - a;
+                o[i] = x[a] * (1f - f) + x[Mathf.Min(a + 1, x.Length - 1)] * f;
+            }
+            return o;
+        }
+
         static float[] KickProcess(float[] src)
         {
             var o = (float[])src.Clone();

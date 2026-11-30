@@ -66,6 +66,49 @@ namespace ZS
             return p;
         }
 
+        /// <summary>
+        /// Profile for a humanoid model (the Mixamo zombies, ZOM003). Bones come from the avatar's bone map through
+        /// <paramref name="bone"/>, so the rig's own names don't matter. The same eleven parts and masses as the
+        /// Quaternius profile; the torso part sits on the spine and reaches to the neck (the chest bones follow it).
+        /// </summary>
+        public static RagdollProfile BuildFromHumanoid(Transform modelRoot, Func<HumanBodyBones, Transform> bone, float scale)
+        {
+            var p = modelRoot.GetComponent<RagdollProfile>();
+            if (!p) p = modelRoot.gameObject.AddComponent<RagdollProfile>();
+            p.parts.Clear(); p.reparentBones.Clear(); p.reparentTo.Clear();
+            p.weightedSkin = true;
+            var hips = bone(HumanBodyBones.Hips); var spine = bone(HumanBodyBones.Spine); var head = bone(HumanBodyBones.Head);
+            var neck = bone(HumanBodyBones.Neck);
+            AddSegment(p, hips, spine, null, 0.16f * scale, 14f, 0f, false);
+            AddSegment(p, spine, neck ? neck : head, hips, 0.18f * scale, 14f, 25f, false);
+            AddSegment(p, head, null, spine, 0.12f * scale, 5f, 35f, true, true);
+            foreach (var left in new[] { true, false })
+            {
+                var ua = bone(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+                var la = bone(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                var hand = bone(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                AddSegment(p, ua, la, spine, 0.06f * scale, 2.5f, 80f, true);
+                AddSegment(p, la, hand, ua, 0.05f * scale, 1.8f, 70f, false);
+                var ul = bone(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg);
+                var ll = bone(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
+                var foot = bone(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+                AddSegment(p, ul, ll, hips, 0.085f * scale, 6f, 55f, true);
+                AddSegment(p, ll, foot, ul, 0.065f * scale, 4f, 70f, false);
+            }
+            if (p.parts.Count < 11) Debug.LogWarning($"[Ragdoll] {modelRoot.name}: only {p.parts.Count} of 11 humanoid parts found");
+            return p;
+        }
+
+        /// <summary>One capsule-like box from a bone to its child bone (or a short stub when there is none).</summary>
+        static void AddSegment(RagdollProfile p, Transform bone, Transform child, Transform parent, float radius, float mass, float swing, bool detachable, bool sphere = false)
+        {
+            if (!bone) return;
+            Vector3 tip = child ? bone.InverseTransformPoint(child.position) : Vector3.up * radius * 2f / Mathf.Max(0.0001f, bone.lossyScale.y);
+            float r = radius / Mathf.Max(0.0001f, bone.lossyScale.x);
+            var size = new Vector3(Mathf.Abs(tip.x) + r * 2f, Mathf.Abs(tip.y) + r * 2f, Mathf.Abs(tip.z) + r * 2f);
+            p.parts.Add(new Part { bone = bone, parent = parent, center = tip * 0.5f, size = size, mass = mass, sphere = sphere, swing = swing, detachable = detachable });
+        }
+
         public static Transform Find(Transform root, string name)
         {
             if (root.name == name) return root;

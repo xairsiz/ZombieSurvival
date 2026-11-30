@@ -430,8 +430,12 @@ namespace ZS.EditorTools
         /// <summary>Fills the zombie library with every type. Returns false when the models are missing.</summary>
         public static bool BuildAll(ZombieLibrary lib)
         {
-            if (!ImportModels()) return false;
+            bool quaternius = ImportModels();
             int n = 0;
+            // ZOM003: human-proportioned Mixamo zombies on the Animator for every type that has a body; the
+            // Quaternius survivors stay for firefighters and hounds (no Mixamo model yet), and as the fallback
+            bool mixamo = MixamoZombies.Prepare() && MixamoZombies.BuildTypes(lib, ref n) > 0;
+            if (!quaternius) return mixamo;
             Look L(Outfit outfit = Outfit.Civilian, float height = 1.78f, float widen = 1f) =>
                 new Look { seed = 100 + n * 37, outfit = outfit, clothTint = ClothTints[n % ClothTints.Length], height = height * (1f + ((n * 7) % 5 - 2) * 0.012f), widen = widen };
             void Add(List<GameObject> list, string model, ZombieVariant v, string name, Look look)
@@ -439,21 +443,24 @@ namespace ZS.EditorTools
                 var p = MakeZombie(model, v, $"{name}_{++n}", look);
                 if (p) list.Add(p);
             }
-            // ordinary infected: every person in two states of decay
-            foreach (var m in Humans)
-                for (int i = 0; i < 2; i++) { var l = L(); l.blood = i == 0 ? 0.7f : 1f; Add(lib.walkers, m, ZombieVariant.Walker, "Zombie_Walker", l); }
-            // runners: lean, fresh
-            foreach (var m in new[] { Sam, Lis }) { var l = L(Outfit.Civilian, 1.74f, 0.92f); l.blood = 1f; Add(lib.runners, m, ZombieVariant.Runner, "Zombie_Runner", l); }
-            // brutes and the giant: big, heavy bodies
-            foreach (var m in new[] { Shaun, Matt }) Add(lib.brutes, m, ZombieVariant.Brute, "Zombie_Brute", L(Outfit.Civilian, 2.02f, 1.28f));
-            Add(lib.giants, Shaun, ZombieVariant.Giant, "Zombie_Giant", L(Outfit.Civilian, 2.55f, 1.34f));
-            // the blind: bone white, eyes gone
-            foreach (var m in new[] { Lis, Matt }) { var l = L(); l.pale = 1f; l.eyeless = true; Add(lib.blind, m, ZombieVariant.Blind, "Zombie_Blind", l); }
-            // crawlers
-            foreach (var m in new[] { Sam, Shaun }) { var l = L(); l.crawler = true; Add(lib.crawlers, m, ZombieVariant.Crawler, "Zombie_Crawler", l); }
-            // uniforms
-            foreach (var m in new[] { Matt, Shaun, Lis }) Add(lib.police, m, ZombieVariant.Police, "Zombie_Police", L(Outfit.Police));
-            foreach (var m in new[] { Shaun, Sam, Matt }) Add(lib.soldiers, m, ZombieVariant.Soldier, "Zombie_Soldier", L(Outfit.Soldier, 1.82f, 1.05f));
+            if (!mixamo)
+            {
+                // ordinary infected: every person in two states of decay
+                foreach (var m in Humans)
+                    for (int i = 0; i < 2; i++) { var l = L(); l.blood = i == 0 ? 0.7f : 1f; Add(lib.walkers, m, ZombieVariant.Walker, "Zombie_Walker", l); }
+                // runners: lean, fresh
+                foreach (var m in new[] { Sam, Lis }) { var l = L(Outfit.Civilian, 1.74f, 0.92f); l.blood = 1f; Add(lib.runners, m, ZombieVariant.Runner, "Zombie_Runner", l); }
+                // brutes and the giant: big, heavy bodies
+                foreach (var m in new[] { Shaun, Matt }) Add(lib.brutes, m, ZombieVariant.Brute, "Zombie_Brute", L(Outfit.Civilian, 2.02f, 1.28f));
+                Add(lib.giants, Shaun, ZombieVariant.Giant, "Zombie_Giant", L(Outfit.Civilian, 2.55f, 1.34f));
+                // the blind: bone white, eyes gone
+                foreach (var m in new[] { Lis, Matt }) { var l = L(); l.pale = 1f; l.eyeless = true; Add(lib.blind, m, ZombieVariant.Blind, "Zombie_Blind", l); }
+                // crawlers
+                foreach (var m in new[] { Sam, Shaun }) { var l = L(); l.crawler = true; Add(lib.crawlers, m, ZombieVariant.Crawler, "Zombie_Crawler", l); }
+                // uniforms
+                foreach (var m in new[] { Matt, Shaun, Lis }) Add(lib.police, m, ZombieVariant.Police, "Zombie_Police", L(Outfit.Police));
+                foreach (var m in new[] { Shaun, Sam, Matt }) Add(lib.soldiers, m, ZombieVariant.Soldier, "Zombie_Soldier", L(Outfit.Soldier, 1.82f, 1.05f));
+            }
             foreach (var m in new[] { Matt, Sam }) Add(lib.firefighters, m, ZombieVariant.Firefighter, "Zombie_Firefighter", L(Outfit.Firefighter, 1.84f, 1.1f));
             // infected dogs
             if (File.Exists($"{ArtDir}/{Dog}"))

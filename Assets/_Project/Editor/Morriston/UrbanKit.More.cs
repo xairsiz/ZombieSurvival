@@ -425,7 +425,11 @@ namespace ZS.EditorTools
             var ch = Node(root, "Chimney", new Vector3(-hw + 1.2f, h + 1.2f, 0.3f)).transform;
             Deco(ch, "Stack", new Vector3(0, 0.4f, 0), new Vector3(0.55f, 1.2f, 0.55f), Brick, 0.03f).layer = Layers.IgnoreRaycast;
             var f = Node(root, "Facade", new Vector3(0, 0, hd)).transform;
-            Deco(f, "BrickDado", new Vector3(0, 0.3f, 0.02f), new Vector3(w, 0.5f, 0.05f), Brick, 0.01f);
+            // the brick band either side of the front door (it ran straight across the doorway: sixth playtest, "bricks
+            // across the doorways in some houses"); the door is the front wall's opening at w * 0.44, 1.15 m wide
+            float doorL = -hw + w * 0.44f - 0.6f, doorR = -hw + w * 0.44f + 0.6f;
+            Deco(f, "BrickDado", new Vector3((-hw + doorL) * 0.5f, 0.3f, 0.02f), new Vector3(doorL + hw, 0.5f, 0.05f), Brick, 0.01f);
+            Deco(f, "BrickDado", new Vector3((doorR + hw) * 0.5f, 0.3f, 0.02f), new Vector3(hw - doorR, 0.5f, 0.05f), Brick, 0.01f);
             Solid(root, "Step", new Vector3(-w * 0.06f, -0.02f, hd + 0.3f), new Vector3(1.4f, 0.22f, 0.6f), Concrete, 0.03f);
             if (ctx.Chance(0.3f)) Tag(f, new Vector3(hw - 4.4f, 1.5f, 0.05f), ctx, 1.2f);
 

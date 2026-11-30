@@ -165,24 +165,48 @@ namespace ZS
                 DayNightCycle.I.SetHour(16.5f);
             }
 
-            // behind the wheel of the nearest car that runs
+            // behind the wheel of the nearest car that runs, one with a cockpit when there is one (VEH005, UI003):
+            // getting in, the hand on the key, the cockpit on the move, the lever and pedals, the chase view's gauges
             {
                 Vehicle car = null; float cd = float.MaxValue;
                 foreach (var v in FindObjectsByType<Vehicle>(FindObjectsSortMode.None))
                 {
-                    float d = (v.transform.position - gm.Player.transform.position).sqrMagnitude;
+                    float d = (v.transform.position - gm.Player.transform.position).sqrMagnitude * (v.Cockpit ? 0.001f : 1f);
                     if (d < cd) { cd = d; car = v; }
                 }
                 if (car)
                 {
                     car.partsNeeded = 0; car.fuel = 0.8f; car.condition = 0.9f;
-                    gm.Player.Teleport(car.transform.position + car.transform.right * 2.2f, car.transform.eulerAngles.y);
-                    yield return new WaitForSeconds(0.4f);
+                    float side = car.Cockpit && car.Cockpit.rightHandDrive ? 2.2f : -2.2f;
+                    gm.Player.Teleport(car.transform.position + car.transform.right * side, car.transform.eulerAngles.y - 90f * Mathf.Sign(side));
+                    yield return new WaitForSeconds(0.5f);
+                    car.SetCockpitView(true);
                     car.Interact(gm.Interactor);
+                    if (car.Cockpit)
+                    {
+                        yield return new WaitForSeconds(0.45f);
+                        ScreenCapture.CaptureScreenshot(Path.Combine(dir, "car_getting_in.png"));
+                        yield return new WaitForSeconds(Cockpit.KeyAt + 0.25f - 0.45f);
+                        ScreenCapture.CaptureScreenshot(Path.Combine(dir, "car_key.png"));
+                        yield return new WaitForSeconds(Cockpit.DoneAt - Cockpit.KeyAt);
+                    }
                     car.devThrottle = 1f;
                     yield return new WaitForSeconds(2.2f);
-                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "driving.png"));
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, car.Cockpit ? "cockpit_driving.png" : "driving.png"));
                     yield return new WaitForSeconds(0.3f);
+                    if (car.Cockpit)
+                    {
+                        car.DevLook(car.Cockpit.rightHandDrive ? -30f : 30f, 48f);
+                        yield return new WaitForSeconds(0.3f);
+                        ScreenCapture.CaptureScreenshot(Path.Combine(dir, "cockpit_lever_pedals.png"));
+                        yield return new WaitForSeconds(0.3f);
+                        car.DevLook(0f, 0f);
+                        car.SetCockpitView(false);
+                        yield return new WaitForSeconds(1.2f);
+                        ScreenCapture.CaptureScreenshot(Path.Combine(dir, "driving.png"));
+                        yield return new WaitForSeconds(0.3f);
+                        car.SetCockpitView(true);
+                    }
                     car.devThrottle = 0f;
                     car.Exit();
                     yield return new WaitForSeconds(0.4f);

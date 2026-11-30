@@ -27,6 +27,11 @@ namespace ZS
         [Header("Grip")]
         [Tooltip("Sideways m/s^2 the tyres can give")] public float grip = 10f;
         [Tooltip("Forward m/s^2 before the driven wheels spin")] public float traction = 6.6f;
+        [Tooltip("Speed lost in a slide, as a fraction of g when fully sideways (a sliding tyre is kinetic friction)")]
+        public float slideScrub = 0.55f;
+        [Tooltip("Share of the drive a fully sliding axle can still put down (the tyre's grip is a circle: what " +
+                 "goes sideways can't also push forward)")]
+        public float slideDrive = 0.35f;
         public float wheelbase = 2.6f;
         [Tooltip("Degrees of steering lock at walking pace (less at speed)")] public float maxSteer = 34f;
         [Tooltip("Automatic gears and clutch (dev captures; a setting later)")] public bool automatic;
@@ -48,6 +53,7 @@ namespace ZS
 
         Vector3 vel;
         float yawRate, grindAt = -9f;
+        float sideLoad;      // how much of the tyres' sideways grip the last step used, 0..1 (1 = sliding)
         AudioSource skid;
 
         Vector3 Forward => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -63,6 +69,7 @@ namespace ZS
             Rpm = EngineDead || fuel <= 0f ? 0f : idleRpm;
             SlipAngle = 0f;
             Wheelspin = 0f;
+            sideLoad = 0f;
             Speed = 0f;
             if (skid) skid.Stop();
         }
@@ -99,7 +106,7 @@ namespace ZS
             if (Gear != 0 && ClutchPedal < 0.6f) { GameManager.NotifyThrottled("Clutch down (C) or neutral first", UIStyles.Muted); return; }
             Stalled = false;
             Rpm = idleRpm;
-            AudioFX.Play("car_start", transform.position, 0.9f, 1f, 0f, 70f);
+            AudioFX.Play(StartClip, transform.position, 0.9f, 1f, 0f, 70f);
             EnsureEngineAudio();
         }
 
@@ -107,7 +114,7 @@ namespace ZS
         {
             Stalled = true;
             Rpm = 0f;
-            if (engine) engine.Stop();
+            StopEngineAudio();
             AudioFX.Play("car_off", transform.position, 0.8f, 1.1f);
             GameManager.Notify("Stalled. Clutch down (C) and press R to start it", UIStyles.Accent);
         }
@@ -170,16 +177,23 @@ namespace ZS
             float tractionNow = traction * Mathf.Lerp(0.6f, 1f, condition);
             Wheelspin = Mathf.Clamp01((Mathf.Abs(driveAccel) - tractionNow) / tractionNow);
             driveAccel = Mathf.Clamp(driveAccel, -tractionNow, tractionNow);
+            // the friction circle (fifth playtest: "power slides don't slow down, it slides as if on ice"): tyres
+            // busy holding the car sideways have less left to push it forward
+            driveAccel *= Mathf.Lerp(1f, slideDrive, sideLoad);
             // engine braking (lift off in gear), brakes, handbrake, air and rolling resistance all slow it
             float engineBrake = running && throttle < 0.05f && Gear != 0 && engage > 0.5f
                 ? peakTorque * 0.16f * Mathf.Clamp01(Rpm / redline) * Mathf.Abs(ratio) / wheelRadius / mass : 0f;
-            float resist = (drag * speed * speed + rolling) / mass + brake * 9.5f + (handbrake ? 4.5f : 0f) + engineBrake;
+            // a sliding car scrubs speed in proportion to how sideways it is (kinetic friction along the slide)
+            float scrub = speed > 1.5f ? slideScrub * 9.81f * Mathf.Abs(Mathf.Sin(SlipAngle * Mathf.Deg2Rad)) * Mathf.Lerp(0.8f, 1f, condition) : 0f;
+            float resist = (drag * speed * speed + rolling) / mass + brake * 9.5f + (handbrake ? 4.5f : 0f) + engineBrake + scrub;
             float newLong = Mathf.MoveTowards(vLong + driveAccel * dt, 0f, resist * dt);
             vel += f * (newLong - vLong);
             vLong = newLong;
 
             // ---- steering turns the car; the velocity follows only as far as the tyres grip
             float steerAngle = maxSteer * Mathf.Lerp(1f, 0.3f, Mathf.Clamp01(speed / 30f)) * steer;
+            lastSteerAngle = steerAngle;      // shown on the front wheels (Vehicle.Visuals.cs)
+            lastHandbrake = handbrake;
             float rearGrip = handbrake ? 0.25f : Mathf.Lerp(1f, 0.4f, Wheelspin);
             if (Drifting && throttle > 0.4f) rearGrip = Mathf.Min(rearGrip, 0.55f);        // power holds the slide
             float target = vLong / wheelbase * Mathf.Tan(steerAngle * Mathf.Deg2Rad) * Mathf.Rad2Deg;
@@ -194,7 +208,9 @@ namespace ZS
             float lat = Vector3.Dot(vel, r), lon = Vector3.Dot(vel, f);
             float lateralGrip = grip * Mathf.Lerp(0.55f, 1f, condition) * (0.45f + 0.55f * rearGrip);
             float newLat = Mathf.MoveTowards(lat, 0f, lateralGrip * dt);
-            lon = Mathf.MoveTowards(lon, 0f, Mathf.Abs(lat - newLat) * 0.12f);
+            // grip used this step: 1 when the tyres could not take out all the sideways speed (sliding)
+            sideLoad = Mathf.Clamp01(Mathf.Abs(lat) / Mathf.Max(0.001f, lateralGrip * dt * 1.5f));
+            sideLoad *= Mathf.Clamp01((Mathf.Abs(SlipAngle) - 4f) / 10f);      // ordinary cornering is not a slide
             vel = f * lon + r * newLat;
             SlipAngle = vel.magnitude > 2f ? Mathf.Atan2(newLat, Mathf.Abs(lon)) * Mathf.Rad2Deg : 0f;
             Speed = lon;

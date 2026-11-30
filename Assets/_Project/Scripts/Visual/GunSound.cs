@@ -26,11 +26,12 @@ namespace ZS
             switch (w ? w.model : WeaponModelKind.Glock)
             {
                 case WeaponModelKind.PumpShotgun: return new Profile { key = "shotgun", gain = 1.00f, pitch = 0.97f, thump = 1.00f, tail = 1.00f, mech = null };
-                case WeaponModelKind.Deagle: return new Profile { key = "deagle", gain = 1.00f, pitch = 0.93f, thump = 0.95f, tail = 0.90f, mech = "mech_slide", mechGain = 0.34f, mechPitch = 0.85f };
-                case WeaponModelKind.Revolver: return new Profile { key = "revolver", gain = 0.95f, pitch = 0.95f, thump = 0.80f, tail = 0.85f, mech = "mech_cylinder", mechGain = 0.30f, mechPitch = 1.1f };
+                // (sixth playtest: real .44 and .357 recordings, played at their own pitch)
+                case WeaponModelKind.Deagle: return new Profile { key = "deagle", gain = 1.00f, pitch = 1.00f, thump = 0.95f, tail = 0.90f, mech = "mech_slide", mechGain = 0.34f, mechPitch = 0.85f };
+                case WeaponModelKind.Revolver: return new Profile { key = "revolver", gain = 0.95f, pitch = 1.00f, thump = 0.80f, tail = 0.85f, mech = "mech_cylinder", mechGain = 0.30f, mechPitch = 1.1f };
                 case WeaponModelKind.AK47: return new Profile { key = "rifle", gain = 0.93f, pitch = 1.00f, thump = 0.70f, tail = 0.95f, mech = "mech_bolt", mechGain = 0.26f, mechPitch = 1f };
                 case WeaponModelKind.Uzi: return new Profile { key = "smg", gain = 0.72f, pitch = 1.06f, thump = 0.35f, tail = 0.60f, mech = "mech_bolt", mechGain = 0.20f, mechPitch = 1.25f };
-                default: return new Profile { key = "pistol", gain = 0.80f, pitch = 1.03f, thump = 0.45f, tail = 0.70f, mech = "mech_slide", mechGain = 0.28f, mechPitch = 1.05f };
+                default: return new Profile { key = "pistol", gain = 0.80f, pitch = 1.00f, thump = 0.45f, tail = 0.70f, mech = "mech_slide", mechGain = 0.28f, mechPitch = 1.05f };
             }
         }
 
@@ -58,12 +59,13 @@ namespace ZS
                 AudioFX.Duck(0.88f, 0.2f);
                 return;
             }
-            AudioFX.Play2D("shot_" + p.key, 0.9f * p.gain, p.pitch, 0.03f);
-            // the layers stack on the crack's peak, so the thump, the body and the room sit lower than their files
-            AudioFX.Play2D("thump_" + p.key, 0.5f * p.thump * p.gain, 1f, 0.04f);
-            AudioFX.Play2D("body_" + p.key, 0.55f * p.gain * Mathf.Lerp(0.7f, 1f, p.thump), 1f, 0.03f);
+            // Sixth playtest: "the gun sounds are still the same". The real recording leads now, with its own outdoor
+            // tail; the synthesized sine thump is gone, the body (the shot's own low end) and the made-up room are
+            // kept low, indoors more than out (the recordings are outdoors, a room needs its reflections).
+            AudioFX.Play2D("shot_" + p.key, 1.0f * p.gain, p.pitch, 0.025f);
+            AudioFX.Play2D("body_" + p.key, 0.22f * p.gain * Mathf.Lerp(0.7f, 1f, p.thump), 1f, 0.03f);
             if (p.mech != null) AudioFX.Play2D(p.mech, p.mechGain, p.mechPitch, 0.06f);
-            PlayTail(tail, p.tail * p.gain * (inside ? 0.6f : 0.75f) * build);
+            PlayTail(tail, p.tail * p.gain * (inside ? 0.55f : 0.3f) * build);
             // the world steps back for a moment: zombies, ambience and distant sounds dip, the gun never does
             AudioFX.Duck(Mathf.Lerp(0.62f, 0.5f, p.gain), 0.32f);
         }

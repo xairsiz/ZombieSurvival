@@ -51,6 +51,9 @@ namespace ZS.EditorTools
             public float lift = 0.12f;
             /// <summary>Repaints the triangles inside normalized boxes (e.g. a stainless slide).</summary>
             public Recolor[] recolor = new Recolor[0];
+            /// <summary>Keep the model's own textured materials (glTFast's PBR shader) instead of flattening it into
+            /// vertex colours: the realistic Sketchfab models. Melee only: oriented and gripped from the mesh itself.</summary>
+            public bool pbr;
         }
 
         public struct Recolor
@@ -93,8 +96,11 @@ namespace ZS.EditorTools
             // the bat is modelled with nails: they become the nails mod
             new Spec { kind = WeaponModelKind.BaseballBat, file = "CreativeTrioWeapons/weapons/Baseball Bat.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.84f,
                 grip = new Vector3(0.5f, 0.1f, 0.5f), spec = 0.1f, parts = new[] { new Part("Nails", "minor:0.45") } },
-            new Spec { kind = WeaponModelKind.Wrench, file = "CreativeTrioWeapons/weapons/Wrench.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.38f,
-                grip = new Vector3(0.5f, 0.12f, 0.5f), spec = 0.5f },
+            // the wrench: holgcool's 18-inch pipe wrench (Sketchfab, CC BY), textured; the stylised CreativeTrio wrench read
+            // as a flat grey toy next to the real guns (sixth playtest)
+            // held on the taped part of the handle (17-48% from its end in the photos)
+            new Spec { kind = WeaponModelKind.Wrench, file = "SourceAssets/Sketchfab/holgcool_PipeWrench.glb", melee = true, pbr = true, length = 0.45f,
+                grip = new Vector3(0.5f, 0.25f, 0.5f) },
             new Spec { kind = WeaponModelKind.Crowbar, file = "CreativeTrioWeapons/weapons/Crowbar.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.7f,
                 grip = new Vector3(0.5f, 0.12f, 0.5f), spec = 0.4f },
             new Spec { kind = WeaponModelKind.Machete, file = "CreativeTrioWeapons/weapons/Machete.glb", melee = true, euler = new Vector3(0, 0, 180), length = 0.6f,
@@ -112,19 +118,22 @@ namespace ZS.EditorTools
         };
 
         public static Spec SpecFor(WeaponModelKind k) => Specs.FirstOrDefault(s => s.kind == k);
-        public static bool Available(Spec s) => s != null && File.Exists(Path.Combine(SourceRoot, s.file));
+        public static bool Available(Spec s) => s != null && File.Exists(SourcePath(s.file));
 
         // ------------------------------------------------------------------ import
+        /// <summary>A file under SourceAssets/Models, or a path from the project root (SourceAssets/Sketchfab/...).</summary>
+        static string SourcePath(string file) => file.StartsWith("SourceAssets/") ? file : Path.Combine(SourceRoot, file);
+
         static string AssetPathFor(string file)
         {
             string name = Path.GetFileNameWithoutExtension(file).Replace(' ', '_');
-            string pack = file.Split('/')[0];
+            string pack = file.StartsWith("SourceAssets/") ? Path.GetFileName(Path.GetDirectoryName(file)) : file.Split('/')[0];
             return $"{ArtDir}/{pack}_{name}.glb";
         }
 
         static GameObject ImportSource(string file)
         {
-            string src = Path.Combine(SourceRoot, file);
+            string src = SourcePath(file);
             if (!File.Exists(src)) return null;
             PrototypeBuilder.EnsureFolder(ArtDir);
             string to = AssetPathFor(file);
@@ -509,6 +518,7 @@ namespace ZS.EditorTools
         {
             var spec = def ? SpecFor(def.model) : null;
             if (!Available(spec)) return null;
+            if (spec.pbr) return BuildTextured(def, spec);
             var soup = Prepare(spec.file, spec.melee, spec.euler, spec.length, spec.grip, out var b);
             if (soup == null) return null;
 
@@ -591,6 +601,81 @@ namespace ZS.EditorTools
             }
             m.attachments = Node(t, "Attachments", Vector3.zero);
             m.CacheRest();
+            return m;
+        }
+
+        /// <summary>
+        /// A melee weapon kept as its own textured model (glTFast's PBR materials, nothing flattened). Oriented from the
+        /// mesh: the longest axis is the handle (+Y) with the end of the widest cross-section (the head) at the top, the
+        /// side the head reaches out to (a wrench's jaw) facing +Z, as thin as it gets across X; scaled to the real
+        /// length; the grip (the handle's own middle at grip.y, not the bounds' middle, which the jaw pulls aside) at
+        /// the origin.
+        /// </summary>
+        static WeaponModel BuildTextured(WeaponDefinition def, Spec spec)
+        {
+            var src = ImportSource(spec.file);
+            if (!src) return null;
+            var proc = WeaponModelFactory.Build(def);
+            var root = new GameObject(def.displayName);
+            var m = root.AddComponent<WeaponModel>();
+            m.kind = def.model;
+            m.hipOffset = spec.hipOffset ?? proc.hipOffset;
+            m.hipEuler = spec.hipEuler ?? proc.hipEuler;
+            m.adsDistance = spec.adsDistance ?? proc.adsDistance;
+            m.oneHanded = proc.oneHanded;
+            Object.DestroyImmediate(proc.gameObject);
+            var t = root.transform;
+            var model = (GameObject)Object.Instantiate(src, t, false);
+            model.name = "Body";
+            var pivot = model.transform;
+
+            List<Vector3> Verts()
+            {
+                var pts = new List<Vector3>();
+                foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+                    if (mf.sharedMesh) foreach (var v in mf.sharedMesh.vertices) pts.Add(t.InverseTransformPoint(mf.transform.TransformPoint(v)));
+                return pts;
+            }
+            Bounds Box(List<Vector3> pts) { var bb = new Bounds(pts[0], Vector3.zero); foreach (var q in pts) bb.Encapsulate(q); return bb; }
+            float N(Bounds bb, Vector3 q) => (q.y - bb.min.y) / Mathf.Max(1e-6f, bb.size.y);
+
+            var p0 = Verts();
+            if (p0.Count == 0) { Debug.LogError($"[Weapons] {def.id}: {spec.file} has no meshes"); Object.DestroyImmediate(root); return null; }
+            pivot.localRotation = AxisSort(Box(p0), true).rotation * pivot.localRotation;
+            var p1 = Verts(); var b1 = Box(p1);
+            float Wide(float lo, float hi)
+            {
+                var sel = p1.Where(q => N(b1, q) >= lo && N(b1, q) <= hi).ToList();
+                return sel.Count == 0 ? 0f : sel.Max(q => q.z) - sel.Min(q => q.z);
+            }
+            if (Wide(0f, 0.2f) > Wide(0.8f, 1f)) { pivot.localRotation = Quaternion.Euler(0f, 0f, 180f) * pivot.localRotation; p1 = Verts(); b1 = Box(p1); }
+            var head = p1.Where(q => N(b1, q) > 0.8f).ToList();
+            var shaft = p1.Where(q => N(b1, q) > 0.2f && N(b1, q) < 0.6f).ToList();
+            float shaftZ = shaft.Count > 0 ? shaft.Average(q => q.z) : b1.center.z;
+            float reachPlus = head.Max(q => q.z) - shaftZ, reachMinus = shaftZ - head.Min(q => q.z);
+            if (reachMinus > reachPlus) pivot.localRotation = Quaternion.Euler(0f, 180f, 0f) * pivot.localRotation;
+            if (spec.euler != Vector3.zero) pivot.localRotation = Quaternion.Euler(spec.euler) * pivot.localRotation;
+
+            var b2 = Box(Verts());
+            float k = spec.length > 0f ? spec.length / Mathf.Max(1e-4f, b2.size.y) : 1f;
+            pivot.localScale *= k;
+            var p3 = Verts(); var b3 = Box(p3);
+            float gy = b3.min.y + spec.grip.y * b3.size.y;
+            var band = p3.Where(q => Mathf.Abs(q.y - gy) < b3.size.y * 0.04f).ToList();
+            Vector3 grip = band.Count > 0
+                ? new Vector3((band.Min(q => q.x) + band.Max(q => q.x)) * 0.5f, gy, (band.Min(q => q.z) + band.Max(q => q.z)) * 0.5f)
+                : Denorm(b3, spec.grip);
+            pivot.localPosition -= grip;
+            var b = Box(Verts());
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true; }
+
+            m.headMount = Node(t, "HeadMount", Denorm(b, spec.head ?? new Vector3(0.5f, 0.85f, 0.5f)));
+            m.gripMount = Node(t, "GripMount", Vector3.zero);
+            m.leftHand = Node(t, "LeftHand", Denorm(b, spec.leftHand ?? new Vector3(0.5f, 0.02f, 0.5f)));
+            m.attachments = Node(t, "Attachments", Vector3.zero);
+            m.CacheRest();
+            Debug.Log($"[Weapons] {def.id}: textured {spec.file}, {b.size.y:0.00} m long (scaled x{k:0.000}), {b.size.z:0.00} m deep, {b.size.x:0.00} m thick; " +
+                      $"head reach {Mathf.Max(reachPlus, reachMinus) * k * 100f:0.0} cm to +Z; grip at {b.min.y:0.00}..{b.max.y:0.00} m along the handle");
             return m;
         }
 
