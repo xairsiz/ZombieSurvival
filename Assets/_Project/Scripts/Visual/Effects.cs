@@ -66,6 +66,16 @@ namespace ZS
         public int BloodSplatters { get; private set; }
         public bool HasRealBlood => bloodMist && bloodDecalMat;
 
+        /// <summary>Sets the blood up if Awake hasn't run (the editor's blood photo probe).</summary>
+        public void EnsureBlood() { if (!bloodMist) SetUpBlood(); }
+
+        /// <summary>Advances the blood particles by dt (the editor probe; the game simulates them itself).</summary>
+        public void SimulateBlood(float dt)
+        {
+            if (bloodMist) bloodMist.Simulate(dt, true, false, false);
+            if (bloodDrops) bloodDrops.Simulate(dt, true, false, false);
+        }
+
         void SetUpBlood()
         {
             var spray = Resources.Load<Material>("RemasterWeapons/BloodSpray");
@@ -171,10 +181,11 @@ namespace ZS
             int cell = Random.Range(0, 4);
             d.uvBias = new Vector2((cell % 2) * 0.5f, (cell / 2) * 0.5f);
             float s = size * Random.Range(0.75f, 1.3f);
-            d.size = new Vector3(s, s * Random.Range(0.8f, 1.25f), 0.25f);
+            // shallow: a deep box also painted the wall where a floor splatter met it (a red slab at the skirting)
+            d.size = new Vector3(s, s * Random.Range(0.8f, 1.25f), 0.08f);
             d.pivot = Vector3.zero;
             // the projector looks into the surface; any roll
-            d.transform.SetPositionAndRotation(point + normal * 0.08f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
+            d.transform.SetPositionAndRotation(point + normal * 0.02f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
             d.fadeFactor = Random.Range(0.85f, 1f);
             d.gameObject.SetActive(true);
             bloodDecals.Enqueue(d);

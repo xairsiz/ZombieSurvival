@@ -50,6 +50,10 @@ namespace ZS.EditorTools
                     // transparent, alpha blended, lit, no depth write; soft against what it touches
                     m.SetFloat("_Surface", 1f);
                     m.SetFloat("_Blend", 0f);
+                    // plain alpha, not premultiplied: URP's material check turned "preserve specular" into
+                    // premultiplied blending, and the textures' white outside the puff showed as a square (2026-11-30)
+                    m.SetFloat("_BlendModePreserveSpecular", 0f);
+                    m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                     m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
                     m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
                     m.SetFloat("_ZWrite", 0f);
