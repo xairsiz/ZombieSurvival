@@ -125,7 +125,7 @@ namespace ZS.EditorTools.World
             valley = BuildKit.Node(root, "Valley", Vector3.zero).transform;
             life = BuildKit.Node(root, "Life", Vector3.zero).transform;
             statics = BuildKit.Node(root, "Static", Vector3.zero).transform;
-            buildingsPlaced.Clear(); doorLanes.Clear();
+            buildingsPlaced.Clear(); doorLanes.Clear(); shops.Clear(); kitStyle.Clear();
 
             PrepareKit();                 // materials, textures, signs, kit prefabs
             Log("kit ready");
@@ -150,6 +150,7 @@ namespace ZS.EditorTools.World
             Log("valley");
             BuildRestCentre();
             BuildStreetLife();
+            BuildStreetDressing();
             BuildNorthBarricade();
             PlantTrees();
             Log("life");
@@ -164,13 +165,43 @@ namespace ZS.EditorTools.World
         /// <summary>Material pass, mesh merge per 64 m cell, tangents for the normal maps, static flags.</summary>
         void Finish()
         {
+            DetailFacades();
+            // any shared-kit material whose shader failed (a magenta car in the sandbox photos) gets a plain paint
+            // (URP draws built-in shaders such as Standard in magenta although the shader itself is "supported")
+            var broken = new HashSet<string>();
+            var converted = new Dictionary<Material, Material>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var ms = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    var src = ms[i];
+                    if (!src) continue;
+                    string sn = src.shader ? src.shader.name : "";
+                    bool bad = !src.shader || !src.shader.isSupported || sn.Contains("InternalErrorShader") || sn == "Standard" || sn.StartsWith("Legacy Shaders/") || sn.StartsWith("Autodesk") || sn.StartsWith("Standard (");
+                    if (!bad) continue;
+                    if (!converted.TryGetValue(src, out var m))
+                    {
+                        m = new Material(lit) { name = "Riv_fix_" + src.name };
+                        if (src.HasProperty("_MainTex") && src.GetTexture("_MainTex")) m.SetTexture("_BaseMap", src.GetTexture("_MainTex"));
+                        m.SetColor("_BaseColor", src.HasProperty("_Color") ? src.GetColor("_Color") : new Color(0.24f, 0.25f, 0.27f));
+                        m.SetFloat("_Smoothness", 0.5f);
+                        converted[src] = m = SaveMat(m);
+                    }
+                    broken.Add(src.name + " (" + (sn.Length > 0 ? sn : "none") + ")");
+                    ms[i] = m; changed = true;
+                }
+                if (changed) r.sharedMaterials = ms;
+            }
+            if (broken.Count > 0) Debug.LogWarning("[Riverside] replaced materials with broken shaders: " + string.Join(", ", broken));
+            MergeStaticKit();
             RetextureKitParts(root);
             // everything built from parts merges into one mesh per material per cell; trees, Poly Haven props with
             // their own LODs, lights, water and the grade stay as they are
             foreach (var t in new[] { town, valley, life, statics })
             {
                 MeshCombiner.Context = t == life ? "Props" : "Buildings";
-                MeshCombiner.CombineCells(t, 64f, "Riverside_" + t.name);
+                MeshCombiner.CombineCells(t, 128f, "Riverside_" + t.name);   // 128 m cells: about 1500 renderers instead of 2900
             }
             MeshCombiner.Context = "Buildings";
             int tangents = 0;
@@ -208,7 +239,7 @@ namespace ZS.EditorTools.World
             yield return ("08_rugby_pitch", G(150f, -265f, eye + 1.2f), G(205f, -150f, 3f));
             yield return ("09_viaduct", G(250f, 20f, eye), G(RailX, CwmZ, 10f));
             yield return ("10_footbridge_allotments", G(20f, -305f, eye), G(RiverX(FootbridgeZ), FootbridgeZ, 1f));
-            yield return ("11_teras_alcan", G(-104f, -230f, eye), G(-110f, -90f, 4f));
+            yield return ("11_teras_alcan", G(-60.2f, -238f, eye), G(-63f, -140f, 3.5f));
             yield return ("12_pub_interior", PubCam(), PubTarget());
             yield return ("13_north_barricade", G(-12f, 318f, eye), G(-22f, 340f, 1.2f));
             yield return ("14_safehouse", SafeCam(), SafeTarget());

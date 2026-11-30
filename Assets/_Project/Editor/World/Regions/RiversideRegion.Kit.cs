@@ -257,19 +257,22 @@ namespace ZS.EditorTools.World
         void BuildMaterials()
         {
             var one = Color.white;
-            Pbr("stone", "castle_wall_varriation", 2.6f, new Color(0.9f, 0.9f, 0.92f), 0.9f, 1.2f);
-            Pbr("stoneDark", "stone_brick_wall_001", 2.4f, new Color(0.85f, 0.85f, 0.86f), 0.9f, 1.2f);
-            Pbr("stoneBlock", "rock_wall_08", 2.2f, new Color(0.95f, 0.94f, 0.92f), 0.9f, 1.3f);
-            Pbr("stoneWorks", "stone_wall_04", 3f, one, 0.9f, 1.2f);
-            Pbr("slate", "roof_slates_03", 2.4f, new Color(0.82f, 0.84f, 0.88f), 1.1f, 1.2f);
-            Pbr("slateDark", "roof_slates_03", 2.4f, new Color(0.55f, 0.56f, 0.6f), 1f, 1f);
-            for (int i = 0; i < RenderTints.Length; i++) Pbr("render" + i, "painted_plaster_wall", 3.2f, RenderTints[i], 0.8f, 1.4f);
-            Pbr("trimWhite", "painted_plaster_wall", 1.4f, new Color(0.92f, 0.91f, 0.87f), 0.9f, 1f);
-            Pbr("trimCream", "painted_plaster_wall", 1.4f, new Color(0.88f, 0.82f, 0.66f), 0.9f, 1f);
-            Pbr("trimBlack", "painted_plaster_wall", 1.4f, new Color(0.16f, 0.16f, 0.17f), 1.2f, 1f);
-            Pbr("trimStone", "stone_brick_wall_001", 1.2f, new Color(0.95f, 0.93f, 0.88f), 0.8f, 0.8f);
-            Pbr("asphalt", "asphalt_02", 4f, new Color(0.88f, 0.88f, 0.88f), 1.15f, 1f);
-            Pbr("paving", "pavement_03", 2.2f, new Color(0.78f, 0.74f, 0.7f), 1f, 1f);
+            // texel scale (polish pass): rubble courses of 15-30 cm, block pavers of about 20 cm. The first pass had
+            // stones about a metre across (a repeat of 2.6 m on a texture of three or four courses).
+            Pbr("stone", "castle_wall_varriation", 0.85f, new Color(0.9f, 0.9f, 0.92f), 0.9f, 1.3f);
+            Pbr("stoneDark", "stone_brick_wall_001", 1.3f, new Color(0.85f, 0.85f, 0.86f), 0.9f, 1.3f);
+            Pbr("stoneBlock", "rock_wall_08", 1.4f, new Color(0.95f, 0.94f, 0.92f), 0.9f, 1.3f);
+            Pbr("stoneWorks", "stone_wall_04", 1.7f, one, 0.9f, 1.2f);
+            Pbr("slate", "roof_slates_03", 2.0f, new Color(0.82f, 0.84f, 0.88f), 1.1f, 1.2f);
+            Pbr("slateDark", "roof_slates_03", 2.0f, new Color(0.55f, 0.56f, 0.6f), 1f, 1f);
+            for (int i = 0; i < RenderTints.Length; i++) Pbr("render" + i, "painted_plaster_wall", 2.0f, RenderTints[i], 0.8f, 2.2f);
+            Pbr("trimWhite", "painted_plaster_wall", 1.0f, new Color(0.88f, 0.87f, 0.83f), 0.9f, 1.4f);
+            Pbr("trimCream", "painted_plaster_wall", 1.0f, new Color(0.86f, 0.8f, 0.64f), 0.9f, 1.4f);
+            Pbr("trimBlack", "painted_plaster_wall", 1.0f, new Color(0.17f, 0.17f, 0.18f), 1.2f, 1.4f);
+            Pbr("trimStone", "stone_brick_wall_001", 0.8f, new Color(0.95f, 0.93f, 0.88f), 0.8f, 1f);
+            // dry tarmac 0.15-0.25 smoothness (art bible A8): at 1.15x its map the open road mirrored the sky at grazing angles
+            Pbr("asphalt", "asphalt_02", 4f, new Color(0.88f, 0.88f, 0.88f), 0.45f, 1f);
+            Pbr("paving", "pavement_03", 1.3f, new Color(0.78f, 0.74f, 0.7f), 1f, 1f);
             Pbr("kerb", "concrete_wall_008", 1.2f, new Color(0.66f, 0.66f, 0.64f), 0.9f, 1f);
             Pbr("concrete", "concrete_wall_008", 3f, new Color(0.75f, 0.75f, 0.73f), 0.9f, 1f);
             Pbr("brick", "factory_brick", 2.2f, one, 0.9f, 1.2f);
@@ -279,8 +282,8 @@ namespace ZS.EditorTools.World
             for (int i = 0; i < PaintTints.Length; i++) Pbr("paint" + i, "distressed_painted_planks", 1.6f, PaintTints[i] * 1.25f, 1f, 1f);
             Pbr("corrugated", "worn_corrugated_iron", 2f, one, 1f, 1f);
             Pbr("corrugatedRust", "rusty_corrugated_iron", 2f, one, 1f, 1f);
-            Pbr("cobbles", "cobblestone_floor_04", 2f, new Color(0.85f, 0.85f, 0.85f), 1f, 1f);
-            Pbr("flags", "grassy_cobblestone", 3f, one, 0.9f, 1f);
+            Pbr("cobbles", "cobblestone_floor_04", 1.2f, new Color(0.85f, 0.85f, 0.85f), 1f, 1f);
+            Pbr("flags", "grassy_cobblestone", 2f, one, 0.9f, 1f);
             Pbr("gravel", "gravel_floor", 3f, new Color(0.9f, 0.88f, 0.85f), 0.9f, 1f);
             Pbr("dirt", "park_dirt", 3f, new Color(0.8f, 0.74f, 0.66f), 0.9f, 1f);
             Pbr("linen", "rough_linen", 0.8f, new Color(1.25f, 1.25f, 1.22f), 0.6f, 0.6f);
@@ -327,6 +330,134 @@ namespace ZS.EditorTools.World
             Fade("foam", foamTex, new Color(0.92f, 0.92f, 0.88f, 0.85f));
             Cutout("shrub", "shrub_03", new Color(0.85f, 0.9f, 0.8f));
             Cutout("fern", "fern_02", new Color(0.8f, 0.88f, 0.72f));
+            // street dressing surfaces
+            Pbr("leafLitter", "forest_leaves_02", 1.4f, new Color(0.85f, 0.78f, 0.62f), 0.9f, 1f);
+            Plain("puddle", new Color(0.06f, 0.065f, 0.07f), 0.97f);
+            Plain("wetPatch", new Color(0.16f, 0.16f, 0.165f), 0.78f);
+            Plain("scorch", new Color(0.07f, 0.065f, 0.06f), 0.12f);
+            Plain("binGreen", new Color(0.16f, 0.3f, 0.2f), 0.4f);
+            Plain("binBlack", new Color(0.13f, 0.13f, 0.14f), 0.4f);
+            Plain("binBlue", new Color(0.14f, 0.24f, 0.45f), 0.4f);
+            Plain("paperWhite", new Color(0.82f, 0.8f, 0.74f), 0.2f);
+            Plain("canRed", new Color(0.6f, 0.1f, 0.08f), 0.55f, 0.6f);
+            // wall grime, laid over every wall and stone material as a detail map: a splash band at the foot, rain
+            // streaks down from sills and eaves, a darker line under the gutters (art bible A7)
+            var grime = GrimeTexture();
+            foreach (var key in new List<string>(mats.Keys))
+            {
+                if (!(key.StartsWith("render") || key.StartsWith("stone") || key.StartsWith("brick") || key == "concrete")) continue;
+                var m = mats[key];
+                m.SetTexture("_DetailAlbedoMap", grime);
+                m.SetFloat("_DetailAlbedoMapScale", 1f);
+                m.SetTextureScale("_DetailAlbedoMap", new Vector2(1f / 4.3f, 1f / 6f));
+                m.EnableKeyword("_DETAIL_MULX2");
+            }
+        }
+
+        /// <summary>Grime for walls (multiplied x2, so 0.5 is clean): v = height / 6 m on walls whose UVs are metres in
+        /// building space (y = 0 at the floor), so the bottom tenth is the splash band and the top tenth the eaves.</summary>
+        Texture2D GrimeTexture()
+        {
+            const int W = 256, H = 512;
+            var g = new float[W * H];
+            var tint = new Color[W * H];
+            var rng = new System.Random(4242);
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float fy = y / (float)H;
+                float n = Mathf.PerlinNoise(x * 0.05f, y * 0.05f) * 0.06f - 0.03f;
+                float edge = 0.1f + (Mathf.PerlinNoise(x * 0.06f, 3.3f) - 0.5f) * 0.05f;
+                float band = fy < edge ? Mathf.Lerp(0.33f, 0.47f, Mathf.Pow(fy / edge, 1.6f)) : 0.5f;
+                float eaves = fy > 0.9f ? Mathf.Lerp(0.5f, 0.42f, (fy - 0.9f) / 0.1f) : 0.5f;
+                g[y * W + x] = Mathf.Min(band, eaves) + n;
+                // moss and algae greening the splash band
+                float moss = fy < edge * 1.2f ? Mathf.Clamp01(Mathf.PerlinNoise(x * 0.08f + 9f, y * 0.08f) * 1.6f - 0.7f) : 0f;
+                tint[y * W + x] = Color.Lerp(Color.white, new Color(0.86f, 1.06f, 0.8f), moss);
+            }
+            // rain streaks from sill height (about 0.3 and 0.75 of a storey pair) and from the eaves
+            for (int s = 0; s < 70; s++)
+            {
+                int x = rng.Next(W), wdt = rng.Next(2, 9);
+                float top = new[] { 0.98f, 0.75f, 0.3f }[rng.Next(3)] - (float)rng.NextDouble() * 0.05f;
+                float len = 0.06f + (float)rng.NextDouble() * 0.3f;
+                float dark = 0.05f + (float)rng.NextDouble() * 0.09f;
+                for (int y = (int)((top - len) * H); y < (int)(top * H); y++)
+                {
+                    if (y < 0 || y >= H) continue;
+                    float k = 1f - (top * H - y) / (len * H);
+                    for (int dx = -wdt; dx <= wdt; dx++)
+                    {
+                        int xx = (x + dx + W) % W;
+                        float fall = 1f - Mathf.Abs(dx) / (wdt + 1f);
+                        g[y * W + xx] -= dark * fall * Mathf.Sqrt(Mathf.Clamp01(k)) * (0.7f + 0.3f * Mathf.PerlinNoise(xx * 0.3f, y * 0.02f));
+                    }
+                }
+            }
+            var px = new Color[W * H];
+            for (int i = 0; i < px.Length; i++) { float v = Mathf.Clamp(g[i], 0.25f, 0.56f); var c = tint[i] * v; c.a = 1f; px[i] = c; }
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true, false);
+            t.SetPixels(px); t.Apply();
+            var tex = SaveTex("WallGrime", t, false, true);
+            return tex;
+        }
+
+        // ------------------------------------------------------------------ windows: curtains, nets, blinds, newspaper, a few lit
+        Material[] windowMats;
+
+        void MakeWindowMaterials()
+        {
+            const int W = 128, H = 160, N = 8;
+            windowMats = new Material[N];
+            Color[] fabrics = { new Color(0.42f, 0.16f, 0.14f), new Color(0.2f, 0.28f, 0.4f), new Color(0.55f, 0.5f, 0.36f), new Color(0.3f, 0.36f, 0.26f) };
+            for (int v = 0; v < N; v++)
+            {
+                var fabric = fabrics[v % fabrics.Length];
+                var px = new Color[W * H];
+                for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float fy = y / (float)H, fx = x / (float)W;
+                    var c = Color.Lerp(new Color(0.05f, 0.06f, 0.07f), new Color(0.34f, 0.38f, 0.42f), Mathf.Pow(fy, 2.2f) * 0.6f + Mathf.PerlinNoise(fx * 3f + v, fy * 2f) * 0.08f);
+                    float fold = 0.7f + 0.3f * Mathf.Abs(Mathf.Sin(fx * 40f));
+                    switch (v)
+                    {
+                        case 0: { float e = 0.28f + 0.04f * Mathf.Sin(fy * 9f); if (fx < e || fx > 1f - e) c = fabric * fold; break; }
+                        case 1: { float lace = 0.55f + 0.2f * Mathf.PerlinNoise(fx * 40f, fy * 40f); c = Color.Lerp(c, new Color(0.78f, 0.77f, 0.72f) * lace, 0.75f); break; }
+                        case 2: if (fy > 0.3f) c = new Color(0.72f, 0.68f, 0.6f) * (Mathf.Repeat(fy * 40f, 1f) < 0.15f ? 0.6f : 0.95f); break;
+                        case 3: if (fy > 0.5f) c = new Color(0.62f, 0.58f, 0.5f) * (0.9f + Mathf.PerlinNoise(fx * 5f, fy * 5f) * 0.1f); break;
+                        case 5: c = fabric * fold; break;
+                        case 6:
+                            if (fy < 0.85f && fy > 0.1f && fx > 0.12f && fx < 0.88f)
+                            {
+                                c = new Color(0.78f, 0.76f, 0.7f) * (0.85f + 0.15f * Mathf.PerlinNoise(fx * 30f, fy * 60f));
+                                float u = (fy - 0.1f) / 0.75f;
+                                if (Mathf.Abs(fx - (0.12f + u * 0.76f)) < 0.04f || Mathf.Abs(fx - (0.88f - u * 0.76f)) < 0.04f) c = new Color(0.55f, 0.05f, 0.04f);
+                            }
+                            break;
+                        case 7: { c = Color.Lerp(new Color(1f, 0.72f, 0.4f), new Color(0.85f, 0.52f, 0.26f), fy); if (fx < 0.34f || fx > 0.66f) c = fabric * fold * 1.5f; break; }
+                    }
+                    // sash frame, meeting rail and glazing bar
+                    if (Mathf.Abs(fy - 0.5f) < 0.025f || fx < 0.035f || fx > 0.965f || fy < 0.03f || fy > 0.97f || Mathf.Abs(fx - 0.5f) < 0.014f) c = new Color(0.84f, 0.83f, 0.79f);
+                    c.a = 1f;
+                    px[y * W + x] = c;
+                }
+                var t = new Texture2D(W, H, TextureFormat.RGBA32, true, false);
+                t.SetPixels(px); t.Apply();
+                var tex = SaveTex("Window_" + v, t, false, false);
+                Material m;
+                if (v == 7) { m = new Material(unlit) { name = "Riv_window7" }; m.SetTexture("_BaseMap", tex); m.SetColor("_BaseColor", new Color(1.7f, 1.45f, 1.2f)); }
+                else { m = new Material(lit) { name = "Riv_window" + v }; m.SetTexture("_BaseMap", tex); m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.88f); m.SetFloat("_Metallic", 0.05f); }
+                m.enableInstancing = true;
+                windowMats[v] = SaveMat(m);
+            }
+        }
+
+        Material PickWindow()
+        {
+            double r = C.rng.NextDouble();
+            int v = r < 0.2 ? 0 : r < 0.4 ? 1 : r < 0.52 ? 2 : r < 0.64 ? 3 : r < 0.8 ? 4 : r < 0.9 ? 5 : r < 0.96 ? 6 : 7;
+            return windowMats[v];
         }
 
         // ------------------------------------------------------------------ generated textures

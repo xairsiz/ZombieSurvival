@@ -229,6 +229,7 @@ namespace ZS.EditorTools.World
             UrbanKit.ShopUnit(t, B, new UrbanKit.ShopType(kind, loot, paint), ToonWall, ToonTrim);
             var st = RandomStyle(C.rng.Next(100) < 70);   // most shop fronts are painted render
             kitStyle[t] = st;
+            shops.Add((sign, t));
             // replace the block-letter fascia with a painted sign
             var f = t.Find("Facade");
             if (f)

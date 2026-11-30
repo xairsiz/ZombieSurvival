@@ -991,7 +991,7 @@ namespace ZS.EditorTools.World
                 // near the valley floor: real trees with LODs; up the hills: the far detail level merged
                 bool close = h < 9f || inCwm && h < 16f || Mathf.Abs(jx - RailX) < 22f;
                 string kind = jx < 0f ? (Mathf.PerlinNoise(jx * 0.01f, jz * 0.01f) > 0.55f ? "Spruce" : "Oak") : (Mathf.PerlinNoise(jx * 0.013f + 9f, jz * 0.013f) > 0.6f ? "Birch" : "Sycamore");
-                if (close && near < 280)
+                if (close && near < 170)
                 {
                     var tr = Tree(kind, W(jx, jz, -0.15f));
                     if (tr) near++;

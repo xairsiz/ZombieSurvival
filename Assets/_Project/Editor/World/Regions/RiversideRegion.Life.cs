@@ -353,10 +353,17 @@ namespace ZS.EditorTools.World
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             UnityEditor.AssetDatabase.CreateAsset(profile, C.genDir + "/RiversideGrade.asset");
             var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(10f); wb.tint.Override(-2f);
-            var ca = profile.Add<ColorAdjustments>(true); ca.contrast.Override(14f); ca.saturation.Override(-4f); ca.postExposure.Override(0.1f);
+            var ca = profile.Add<ColorAdjustments>(true); ca.contrast.Override(12f); ca.saturation.Override(-4f); ca.postExposure.Override(0.3f);
             var split = profile.Add<SplitToning>(true);
             split.shadows.Override(new Color(0x3B / 255f, 0x4A / 255f, 0x63 / 255f)); split.highlights.Override(new Color(1f, 0xC9 / 255f, 0x8A / 255f)); split.balance.Override(15f);
             var bloom = profile.Add<Bloom>(true); bloom.intensity.Override(0.25f); bloom.threshold.Override(1.0f);
+            // shadows go cool, not black (art bible A2): lift the darks so a shaded facade under a bright sky keeps its
+            // stone, and nudge them towards the riverside's blue shadow colour
+            var smh = profile.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(0.97f, 1f, 1.06f, 0.3f));
+            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0.06f));
+            smh.shadowsStart.Override(0f); smh.shadowsEnd.Override(0.32f);
+            var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(1f, 1f, 1.02f, 0.035f)); lgg.gamma.Override(new Vector4(1f, 1f, 1f, 0.05f));
             var grain = profile.Add<FilmGrain>(true); grain.intensity.Override(0.15f);
             foreach (var c in profile.components) UnityEditor.AssetDatabase.AddObjectToAsset(c, profile);
             UnityEditor.EditorUtility.SetDirty(profile);
@@ -379,6 +386,10 @@ namespace ZS.EditorTools.World
         void SandboxAtmosphere()
         {
             if (!GameObject.Find("SandboxTerrain")) return;
+            // the screenshot camera's volume mask is Default only, and the grade volume sits on Ignore Raycast (so its
+            // big trigger never reaches the navmesh bake or a raycast): in the sandbox, put it where the camera sees it
+            var grade = root.Find("RiversideGrade");
+            if (grade) grade.gameObject.layer = ZS.Layers.Default;
             RenderSettings.fogColor = Color.Lerp(new Color(0xC9 / 255f, 0xA9 / 255f, 0x82 / 255f), new Color(0x9A / 255f, 0xA3 / 255f, 0xA8 / 255f), 0.4f) * 0.9f;
             RenderSettings.fogDensity = 0.0038f;
             RenderSettings.ambientSkyColor = new Color(0x7D / 255f, 0x8F / 255f, 0xA8 / 255f);
