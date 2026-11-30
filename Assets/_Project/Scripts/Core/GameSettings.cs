@@ -144,6 +144,8 @@ namespace ZS
         {
             Load();
             if (AudioFX.I) AudioFX.I.masterVolume = MasterVolume * SfxVolume;
+            // the settings list reads Full / Reduced / Off; the gore code's enum runs Off, Reduced, Full
+            ZombieGore.Level = Gore == 0 ? GoreLevel.Full : Gore == 1 ? GoreLevel.Reduced : GoreLevel.Off;
             var gm = GameManager.I;
             if (gm)
             {

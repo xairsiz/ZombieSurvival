@@ -230,6 +230,8 @@ namespace ZS.EditorTools
             camGo.AddComponent<AudioListener>();
             var data = camGo.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
+            // section grade volumes sit on Ignore Raycast so their big triggers stay out of raycasts and the NavMesh bake
+            data.volumeLayerMask = (1 << Layers.Default) | (1 << 2);
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
 
             var pc = p.AddComponent<PlayerController>();

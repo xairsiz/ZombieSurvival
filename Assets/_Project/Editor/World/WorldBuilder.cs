@@ -93,12 +93,67 @@ namespace ZS.EditorTools.World
                 try
                 {
                     t.region.Build(rctx);
+                    WireSection(t.sectionId, rctx);
                     Debug.Log($"[World] {t.sectionId} built in {(DateTime.Now - ts).TotalSeconds:0.0}s: {rctx.root.GetComponentsInChildren<Renderer>().Length} renderers, {rctx.root.GetComponentsInChildren<Light>().Length} lights");
                 }
                 catch (Exception e) { Debug.LogError($"[World] section {t.sectionId} failed to build: {e}"); }
             }
             Physics.SyncTransforms();
             Lap(ref t0, "sections");
+        }
+
+        /// <summary>
+        /// Integration of the remaster streams (2026-11-30): gives a built section its atmosphere box (graphics) and the
+        /// runtime for its crescendo set piece (the funfair's generic CrescendoEvent; the riverside bell has its own).
+        /// </summary>
+        static void WireSection(string id, RegionContext rctx)
+        {
+            try
+            {
+                float pad = WorldLayout.PadHeight.TryGetValue(id, out var ph) ? ph : rctx.origin.y;
+                DVSectionAtmosphere.CreateForSection(rctx.root, id, rctx.origin, pad);
+            }
+            catch (Exception e) { Debug.LogError($"[World] {id}: atmosphere failed: {e.Message}"); }
+
+            foreach (var tr in rctx.root.GetComponentsInChildren<Transform>(true))
+            {
+                if (tr.name == "CRESCENDO_BusStation" && !tr.GetComponentInChildren<CrescendoEvent>(true))
+                {
+                    var sw = tr.Find("Switch");
+                    if (!sw) { Debug.LogError("[World] city: CRESCENDO_BusStation has no Switch"); continue; }
+                    sw.gameObject.layer = Layers.Interactable;
+                    var ev = sw.gameObject.AddComponent<CrescendoEvent>();
+                    ev.root = tr;
+                    ev.eventName = "Bus station seal";
+                    ev.prompt = "Bring the shutters down (it will be loud)";
+                    ev.openPart = "Shutter"; ev.openOffset = new Vector3(0f, -4.2f, 0f); ev.openSeconds = 9f;
+                    ev.blockerName = "ShutterBlock"; ev.blockerSeals = true; ev.beaconName = "Beacon";
+                    ev.noiseRadius = 240f; ev.noiseSeconds = 90f; ev.strength = 1.5f;
+                    Debug.Log("[World] city: bus-station seal wired");
+                }
+                else if (tr.name == "Crescendo_FloodPump" && !tr.GetComponentInChildren<CrescendoEvent>(true))
+                {
+                    var hook = tr.Find("HookupSpot");
+                    if (!hook) { Debug.LogError("[World] bog: Crescendo_FloodPump has no HookupSpot"); continue; }
+                    // a yellow control post beside the bay: the player parks a vehicle in the bay, then holds E here
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    post.name = "Switch";
+                    post.transform.SetParent(tr, false);
+                    post.transform.position = hook.position + hook.right * 2.4f + Vector3.up * 0.75f;
+                    post.transform.rotation = hook.rotation;
+                    post.transform.localScale = new Vector3(0.45f, 1.5f, 0.3f);
+                    post.layer = Layers.Interactable;
+                    post.GetComponent<Renderer>().sharedMaterial = MaterialLibrary.Toon(new Color(0.85f, 0.68f, 0.12f), 0f);
+                    var ev = post.AddComponent<CrescendoEvent>();
+                    ev.root = tr;
+                    ev.eventName = "Flood pump";
+                    ev.prompt = "Engage the pump drive (it will be loud)";
+                    ev.needsVehicle = true; ev.vehicleRadius = 9f; ev.needsVehiclePrompt = "Reverse a vehicle into the pump bay";
+                    ev.openPart = ""; ev.blockerName = ""; ev.beaconName = "";
+                    ev.noiseRadius = 260f; ev.noiseSeconds = 100f; ev.strength = 1.5f;
+                    Debug.Log("[World] bog: flood pump wired");
+                }
+            }
         }
 
         static void Lap(ref DateTime t, string what)

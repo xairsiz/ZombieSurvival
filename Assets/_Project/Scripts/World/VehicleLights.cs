@@ -12,6 +12,9 @@ namespace ZS
     /// even then only within <see cref="WakeDistance"/> of the camera.
     /// </summary>
     [DisallowMultipleComponent]
+    // after Vehicle (order 0): the lamps read this frame's pedals, not last frame's. Before this the brake lamps lagged
+    // a frame, and after a long frame (a crash with gore) a 0.25 s wait could pass with the lamps still dark.
+    [DefaultExecutionOrder(50)]
     public class VehicleLights : MonoBehaviour
     {
         public enum Kind : byte { Head, Tail, Indicator, Reverse }
@@ -153,7 +156,8 @@ namespace ZS
                 {
                     b.intensity = beamIntensity * (running ? 1f : 0.55f);
                     b.range = beamRange;
-                    b.shadows = i == 0 ? LightShadows.Soft : LightShadows.None;
+                    // the first unbroken beam carries the shadows (a smashed driver's-side lamp hands them over)
+                    b.shadows = i == BrokenHeads ? LightShadows.Soft : LightShadows.None;
                 }
             }
             for (int i = 0; i < lenses.Length; i++)

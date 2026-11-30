@@ -35,6 +35,11 @@ namespace ZS
         [Tooltip("Optional object switched on while it runs (lights, a beacon)")] public string beaconName = "Beacon";
 
         [Header("Noise")]
+        [Tooltip("Director wave strength: 1 = about a day's rush in three waves, 2 = four bigger waves")] public float strength = 1f;
+        [Tooltip("True: the blocker is a seal that switches ON as the part moves (a shutter coming down)")] public bool blockerSeals;
+        [Tooltip("Only starts with a vehicle parked within vehicleRadius (e.g. a pump driven by a car)")] public bool needsVehicle;
+        public float vehicleRadius = 7f;
+        public string needsVehiclePrompt = "Reverse a vehicle into the bay";
         public float noiseRadius = 220f;
         public float noiseInterval = 1.5f;
         [Tooltip("Seconds of noise from the start")] public float noiseSeconds = 75f;
@@ -46,9 +51,21 @@ namespace ZS
         public bool Done { get; private set; }
         public float StartTime { get; private set; } = -1f;
 
-        public string GetPrompt() => CanInteract ? prompt : null;
+        public string GetPrompt() => Running || Done ? null : (VehicleReady ? prompt : needsVehiclePrompt);
         public float HoldTime => holdTime;
-        public bool CanInteract => !Running && !Done;
+        public bool CanInteract => !Running && !Done && VehicleReady;
+
+        bool VehicleReady
+        {
+            get
+            {
+                if (!needsVehicle) return true;
+                float r2 = vehicleRadius * vehicleRadius;
+                foreach (var v in FindObjectsByType<Vehicle>(FindObjectsSortMode.None))
+                    if (v && (v.transform.position - transform.position).sqrMagnitude <= r2) return true;
+                return false;
+            }
+        }
 
         public void Interact(PlayerInteractor interactor)
         {
@@ -111,8 +128,9 @@ namespace ZS
                     unblocked = true;
                     if (blocker)
                     {
-                        foreach (var c in blocker.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-                        foreach (var o in blocker.GetComponentsInChildren<NavMeshObstacle>(true)) o.enabled = false;
+                        if (blockerSeals) blocker.gameObject.SetActive(true);
+                        foreach (var c in blocker.GetComponentsInChildren<Collider>(true)) c.enabled = blockerSeals;
+                        foreach (var o in blocker.GetComponentsInChildren<NavMeshObstacle>(true)) o.enabled = blockerSeals;
                     }
                 }
                 if (t < noiseSeconds && t >= nextNoise) { NoiseSystem.Emit(pos, noiseRadius); nextNoise = t + noiseInterval; }

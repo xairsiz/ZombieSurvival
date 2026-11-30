@@ -1358,7 +1358,9 @@ namespace ZS.Tests
             // brake lights, then headlights
             car.devGas = 0f; car.devBrake = 1f;
             yield return new WaitForSeconds(0.25f);
-            Assert.IsTrue(car.Lights.Braking, "braking lights the brake lamps");
+            Assert.IsTrue(car.Lights.Braking, $"braking lights the brake lamps (driven {Vehicle.Driven == car}, brake pedal {car.BrakePedal:0.00}, " +
+                $"lights enabled {car.Lights.enabled}, active {car.Lights.gameObject.activeInHierarchy}, speed {car.Velocity.magnitude:0.0}, condition {car.condition:0.00}, " +
+                $"player dead {gm.Stats && gm.Stats.IsDead})");
             // the lens materials must keep their emission keyword through Unity's material check (it strips _EMISSION
             // from materials whose emission is black: the first run's lamps stayed dark)
             foreach (var lens in car.Lights.lenses)
@@ -1369,8 +1371,15 @@ namespace ZS.Tests
             car.Lights.ToggleHeadlights();
             yield return null;
             yield return null;
-            Assert.IsTrue(car.Lights.HeadlightsOn && car.Lights.beams[0].enabled, "L turns the headlights on");
-            Assert.AreEqual(LightShadows.Soft, car.Lights.beams[0].shadows, "the main beam casts shadows");
+            Assert.IsTrue(car.Lights.HeadlightsOn, "L turns the headlights on");
+            // the launch may already have smashed a lamp (8% per hard zombie hit, more on a wall), so check the first
+            // unbroken beam: it is lit and it carries the shadows
+            int lit = car.Lights.BrokenHeads;
+            if (lit < car.Lights.beams.Length)
+            {
+                Assert.IsTrue(car.Lights.beams[lit].enabled, $"L turns the remaining headlight on ({lit} smashed)");
+                Assert.AreEqual(LightShadows.Soft, car.Lights.beams[lit].shadows, "the first working beam casts shadows");
+            }
             Capture("car_headlights_brake");
             car.devBrake = 0f; car.devManual = false;
             car.Exit();
@@ -1848,6 +1857,10 @@ namespace ZS.Tests
             foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
             {
                 if (!t.name.StartsWith("StreetLamp")) continue;
+                // this guards Morriston's kerbside lamps (fourth playtest: they faced the houses); the remaster's open
+                // world adds quay lamps on the docks apron and section lamps over the sections' own road meshes, which
+                // are not part of Morriston's "Roads" group
+                if (Mathf.Abs(t.position.x) > 512f || Mathf.Abs(t.position.z) > 512f) continue;
                 lamps++;
                 if (OnRoad(t.position + t.forward * 3.2f) && !OnRoad(t.position - t.forward * 3.2f)) overRoad++;
             }

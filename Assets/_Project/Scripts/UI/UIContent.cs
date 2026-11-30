@@ -61,10 +61,10 @@ namespace ZS
         {
             // taglines from the remaster research (original wording)
             new Section { id = "morriston", tile = new Vector2Int(0, 0), name = "Morriston", welsh = "Treforys", line = "Closing time came early." },
-            new Section { id = "riverside", tile = new Vector2Int(0, 1), name = "The Tawe Valley", welsh = "Cwm Tawe", line = "The chapel doors are barred from the inside." },
+            new Section { id = "riverside", tile = new Vector2Int(0, 1), name = "Pont-yr-Alcan", welsh = "Cwm Tawe", line = "The chapel doors are barred from the inside." },
             new Section { id = "bog", tile = new Vector2Int(1, 0), name = "Crymlyn Bog", welsh = "Cors Crymlyn", line = "Stay on the boardwalk." },
             new Section { id = "city", tile = new Vector2Int(0, -1), name = "Swansea City Centre", welsh = "Canol y Ddinas", line = "Everything must go." },
-            new Section { id = "funfair", tile = new Vector2Int(-1, -1), name = "Swansea Bay Seafront", welsh = "Bae Abertawe", line = "Last ride of the season." },
+            new Section { id = "funfair", tile = new Vector2Int(-1, -1), name = "Heulwen Pleasure Beach", welsh = "Traeth Heulwen", line = "Last ride of the season." },
         };
 
         public const float Tile = 1024f;

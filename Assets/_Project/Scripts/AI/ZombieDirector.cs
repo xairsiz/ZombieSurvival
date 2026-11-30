@@ -140,8 +140,14 @@ namespace ZS
             return Random.Range(a, b) / Mathf.Sqrt(Threat) / Mathf.Max(0.3f, PhasePressure);
         }
 
-        void Awake() { I = this; HordeCrowd.Ensure(); }
-        void OnDestroy() { if (I == this) I = null; }
+        void Awake() { I = this; HordeCrowd.Ensure(); CrescendoEvent.Started += OnCrescendoStarted; }
+        void OnDestroy() { CrescendoEvent.Started -= OnCrescendoStarted; if (I == this) I = null; }
+
+        // a section's loud set piece (pier gate, bus-station seal, flood pump) sends the waves
+        static void OnCrescendoStarted(CrescendoEvent e)
+        {
+            if (e) TriggerCrescendo(e.transform.position, e.strength);
+        }
 
         void Start()
         {
