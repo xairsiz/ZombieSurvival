@@ -105,7 +105,8 @@ namespace ZS
         static string CategoryName(ItemCategory c) => c == ItemCategory.Medical ? "MEDICAL" : c == ItemCategory.Mod ? "WEAPON MOD" : c.ToString().ToUpperInvariant();
 
         // ---------------- item card
-        void DrawItemInfo(Rect r, ItemStack s)
+        /// <summary>Icon, name, kind, description and stats; returns the y under the lowest line drawn.</summary>
+        float DrawItemInfo(Rect r, ItemStack s)
         {
             float x = r.x, y = r.y;
             if (s.def.icon)
@@ -127,9 +128,21 @@ namespace ZS
                 UIStyles.Text2(new Rect(x, ty, r.xMax - x, h), s.def.description, wrap, UIStyles.Muted, false);
                 ty += h + 6;
             }
-            string stats = s.def.GetStatsText();
+            // the stat lines are interpolated strings: on a Turkish (or any comma-decimal) Windows they printed
+            // "Recoil 1,5"; this screen is English, so they are built with the invariant culture
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            string stats;
+            try { stats = s.def.GetStatsText(); }
+            finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
             if (!string.IsNullOrEmpty(stats))
-                UIStyles.Text2(new Rect(x, ty, r.xMax - x, 60), stats, UIStyles.Style(UIStyles.S, Wt.SemiBold, TextAnchor.UpperLeft, true), UIStyles.Faint, false);
+            {
+                var st = UIStyles.Style(UIStyles.S - 2, Wt.SemiBold, TextAnchor.UpperLeft, true);
+                float h = st.CalcHeight(new GUIContent(stats), r.xMax - x);
+                UIStyles.Text2(new Rect(x, ty, r.xMax - x, h), stats, st, UIStyles.Faint, false);
+                ty += h;
+            }
+            return Mathf.Max(ty, r.y + (s.def.icon ? 128f : 0f));
         }
 
         void SectionTitle(float x, ref float y, float w, string text)
@@ -149,10 +162,11 @@ namespace ZS
                     UIStyles.Style(UIStyles.M, Wt.Medium, TextAnchor.UpperLeft, true), UIStyles.Muted, false);
                 return;
             }
-            DrawItemInfo(new Rect(r.x, r.y, r.width, 150), s);
-            float x = r.x, y = r.y + 168;
-            float bw = 146, bh = 40, bg = 8, bx = x;
-            void NextBtn() { bx += bw + bg; if (bx + bw > r.xMax) { bx = x; y += bh + bg; } }
+            float infoBottom = DrawItemInfo(new Rect(r.x, r.y, r.width, 150), s);
+            float x = r.x, y = infoBottom + 18;
+            // the actions sit in one row of four
+            float bg = 8, bw = (r.width - 3 * bg) / 4f, bh = 40, bx = x;
+            void NextBtn() { bx += bw + bg; if (bx + bw > r.xMax + 0.5f) { bx = x; y += bh + bg; } }
 
             if (s.IsWeapon)
             {
@@ -198,7 +212,7 @@ namespace ZS
                 if (s.IsFirearm && UIStyles.Btn(new Rect(bx, y, bw, bh), "Unload", s.ammo > 0)) ItemActions.Unload(selected);
                 if (s.IsFirearm) NextBtn();
                 if (UIStyles.Btn(new Rect(bx, y, bw, bh), "Drop")) { ItemActions.Drop(selected); selected = -1; return; }
-                y += bh + 8;
+                y += bh + 6;
                 string repairInfo = canRepair ? $"Repair uses one {mat.displayName} (+{m.RepairAmount(w) * 100f:0}%). You have {have}." : $"Repair: {why}";
                 UIStyles.T(new Rect(x, y, r.width, 22), repairInfo, UIStyles.M - 2, Wt.Medium, canRepair ? UIStyles.Green : UIStyles.Faint);
                 y += 32;
@@ -265,7 +279,8 @@ namespace ZS
             var cats = new List<RecipeCategory>();
             foreach (var rc in recipes) if (rc && !cats.Contains(rc.category)) cats.Add(rc.category);
             foreach (var c in cats) { rows++; foreach (var rc in recipes) if (rc && rc.category == c) rows++; }
-            craftScroll = GUI.BeginScrollView(list, craftScroll, new Rect(0, 0, listW - 16, rows * 46 + 10), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            float craftContentH = rows * 46 + 10;
+            craftScroll = GUI.BeginScrollView(list, craftScroll, new Rect(0, 0, listW - 16, craftContentH), false, false, GUIStyle.none, GUIStyle.none);
             float yy = 0;
             foreach (var c in cats)
             {
@@ -288,6 +303,7 @@ namespace ZS
                 }
             }
             GUI.EndScrollView();
+            ThinScrollBar(list, craftScroll.y, craftContentH);
 
             if (!selectedRecipe && recipes.Count > 0) selectedRecipe = recipes[0];
             var sr = selectedRecipe;
@@ -381,7 +397,8 @@ namespace ZS
             var list = new List<WeaponDefinition>();
             if (db.fists) list.Add(db.fists);
             foreach (var w in db.Weapons) if (w != db.fists) list.Add(w);
-            masteryScroll = GUI.BeginScrollView(new Rect(r.x, y, r.width, r.yMax - y), masteryScroll, new Rect(0, 0, r.width - 20, list.Count * 70), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            var view = new Rect(r.x, y, r.width, r.yMax - y);
+            masteryScroll = GUI.BeginScrollView(view, masteryScroll, new Rect(0, 0, r.width - 20, list.Count * 70), false, false, GUIStyle.none, GUIStyle.none);
             float yy = 0;
             foreach (var w in list)
             {
@@ -399,6 +416,19 @@ namespace ZS
                 yy += 70;
             }
             GUI.EndScrollView();
+            ThinScrollBar(view, masteryScroll.y, list.Count * 70);
+        }
+
+        /// <summary>A 3 px bar at the right of a scroll view, only when the content is taller than the view (the
+        /// default IMGUI scrollbar is a grey Unity widget that belongs to no screen of ours).</summary>
+        static void ThinScrollBar(Rect view, float scroll, float contentH)
+        {
+            if (contentH <= view.height + 1f) return;
+            var track = new Rect(view.xMax - 4, view.y, 3, view.height);
+            UIStyles.Rect(track, new Color(1, 1, 1, 0.08f));
+            float h = Mathf.Max(30f, track.height * view.height / contentH);
+            float t = Mathf.Clamp01(scroll / (contentH - view.height));
+            UIStyles.Rect(new Rect(track.x, track.y + (track.height - h) * t, 3, h), A(UIStyles.Text, 0.55f));
         }
     }
 }

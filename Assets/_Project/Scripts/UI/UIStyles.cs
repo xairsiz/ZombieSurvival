@@ -213,6 +213,16 @@ namespace ZS
             GUI.color = old;
         }
 
+        /// <summary>Part of a texture (uv in 0..1, origin bottom-left) stretched over a rect.</summary>
+        public static void TexUV(Rect r, Texture t, Color c, Rect uv)
+        {
+            if (!t) return;
+            var old = GUI.color;
+            GUI.color = c * old;
+            GUI.DrawTextureWithTexCoords(r, t, uv);
+            GUI.color = old;
+        }
+
         /// <summary>A texture repeated at its own pixel size (scale = screen units per texture pixel).</summary>
         public static void Tiled(Rect r, Texture t, Color c, float scale = 1f, Vector2 offset = default)
         {
@@ -309,7 +319,6 @@ namespace ZS
         /// <summary>True while the HUD draws text straight over the 3D world: text then gets a thin dark outline and
         /// an underlay (research R2: gradients alone fail contrast over the bright seafront sky and the bog fog).</summary>
         public static bool WorldText;
-        static readonly Vector2[] outlineOffsets = { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, 1f) };
 
         /// <summary>Text with a soft drop shadow (readable on any background); outlined while <see cref="WorldText"/>.</summary>
         public static void Text2(Rect r, string text, GUIStyle style, Color color, bool shadow = true)
@@ -319,11 +328,12 @@ namespace ZS
             {
                 if (WorldText && Event.current.type == EventType.Repaint)
                 {
-                    // thin outline (four faint diagonals) plus a soft underlay below: crisp, not smudged
-                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.32f);
-                    foreach (var o in outlineOffsets) GUI.Label(new Rect(r.x + o.x, r.y + o.y, r.width, r.height), text, style);
-                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.55f);
-                    GUI.Label(new Rect(r.x + 0.5f, r.y + 2f, r.width, r.height), text, style);
+                    // a faint rim up-left and a firmer underlay down-right: reads over sky and fog, and costs two
+                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame)
+                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.4f);
+                    GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
+                    style.normal.textColor = new Color(0, 0, 0, color.a * 0.7f);
+                    GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
                 }
                 else
                 {

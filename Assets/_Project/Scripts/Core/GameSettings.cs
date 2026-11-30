@@ -40,6 +40,9 @@ namespace ZS
         public static bool FirstRunDone;           // the one-page first-run setup has been seen
 
         public static readonly string[] HudPresetNames = { "Survivor", "Immersed" };
+        /// <summary>0 Full, 1 Reduced, 2 Off: the zombies' gore level (bound to ZombieGore.Level at integration).</summary>
+        public static int Gore;
+        public static readonly string[] GoreNames = { "Full", "Reduced", "Off" };
 
         public static readonly string[] PresetNames = { "Low", "Medium", "High", "Ultra", "Custom" };
         public static readonly string[] AntiAliasingNames = { "Off", "FXAA", "SMAA" };
@@ -98,6 +101,7 @@ namespace ZS
             HudPreset = Mathf.Clamp(PlayerPrefs.GetInt("zs.hudpreset", HudPreset), 0, HudPresetNames.Length - 1);
             Brightness = Mathf.Clamp(PlayerPrefs.GetFloat("zs.brightness", Brightness), -1f, 1f);
             FirstRunDone = PlayerPrefs.GetInt("zs.firstrun", 0) == 1;
+            Gore = Mathf.Clamp(PlayerPrefs.GetInt("zs.gore", Gore), 0, GoreNames.Length - 1);
         }
 
         /// <summary>Set by automated screenshot runs: settings changed on screen are never written to the player's prefs.</summary>
@@ -127,6 +131,7 @@ namespace ZS
             PlayerPrefs.SetInt("zs.hudpreset", HudPreset);
             PlayerPrefs.SetFloat("zs.brightness", Brightness);
             PlayerPrefs.SetInt("zs.firstrun", FirstRunDone ? 1 : 0);
+            PlayerPrefs.SetInt("zs.gore", Gore);
             PlayerPrefs.Save();
         }
 

@@ -127,7 +127,12 @@ namespace ZS
                 {
                     string line = raw.TrimEnd('\r');
                     if (line.Length == 0) continue;
-                    if (line.StartsWith("# ")) credits.Add(new CreditLine { kind = 0, a = line.Substring(2) });
+                    if (line.StartsWith("# "))
+                    {
+                        // a heading straight after another heading (a file's title over its first section) gives way
+                        if (credits.Count > 0 && credits[credits.Count - 1].kind == 0) credits.RemoveAt(credits.Count - 1);
+                        credits.Add(new CreditLine { kind = 0, a = line.Substring(2) });
+                    }
                     else if (line.StartsWith("> ")) credits.Add(new CreditLine { kind = 2, a = line.Substring(2) });
                     else
                     {

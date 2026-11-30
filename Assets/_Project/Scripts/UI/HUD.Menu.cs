@@ -280,7 +280,8 @@ namespace ZS
             if (street)
             {
                 Vector3 f = street.forward, r = street.right, c = street.position;
-                shots.Add(new Shot { p0 = c - f * 9f + r * 2.6f + Vector3.up * 4.6f, p1 = c + f * 3f + r * 1.6f + Vector3.up * 3.4f, l0 = c + f * 45f + Vector3.up * 3f, l1 = c + f * 45f - r * 3f + Vector3.up * 2.4f, fov = 54f, caption = "Woodfield Street, Morriston" });
+                // low, just above head height, drifting down the middle of the high street towards the spire
+                shots.Add(new Shot { p0 = c - f * 9f + r * 1.8f + Vector3.up * 2.6f, p1 = c + f * 4f + r * 1.2f + Vector3.up * 2.2f, l0 = c + f * 45f + Vector3.up * 3.6f, l1 = c + f * 45f - r * 3f + Vector3.up * 3.2f, fov = 54f, caption = "Woodfield Street, Morriston" });
             }
             AddLandmarkShot("Tabernacle", 44f, 9f, 13f, "Tabernacle Chapel, Morriston");
             AddLandmarkShot("Saint John", 40f, 7f, 10f, "St John's, Morriston");
@@ -762,7 +763,10 @@ namespace ZS
                     GameSettings.HudPreset = UIStyles.Choice(new Rect(rx, ry, rw, h), "HUD layout", GameSettings.HudPreset, GameSettings.HudPresetNames,
                         GameSettings.HudPreset == 0 ? "Survivor: everything on screen, all the time." : "Immersed: health and ammo appear when they change, the crosshair only while you aim, no compass."); ry += h;
                     GameSettings.HudScale = UIStyles.Slider(new Rect(rx, ry, rw, h), "HUD and text size", GameSettings.HudScale * 100f, 85f, 125f, "0'%'", "Scales the in-game HUD. Menus follow the screen size.") / 100f; ry += h;
-                    gm.ShowFps = UIStyles.Toggle(new Rect(rx, ry, rw, h), "Frame counter", gm.ShowFps, "Shows frames per second in the top right (F7)."); ry += h;
+                    gm.ShowFps = UIStyles.Toggle(new Rect(rx, ry, rw, h), "Frame counter", gm.ShowFps, "Shows frames per second in the top right (F7)."); ry += h + 16;
+                    UIStyles.Header(new Rect(rx, ry, rw, 20), "Content"); ry += 32;
+                    GameSettings.Gore = UIStyles.Choice(new Rect(rx, ry, rw, h), "Gore", GameSettings.Gore, GameSettings.GoreNames,
+                        "How graphic the damage to the dead is: blood, wounds and what comes off."); ry += h;
                     break;
                 }
                 default:

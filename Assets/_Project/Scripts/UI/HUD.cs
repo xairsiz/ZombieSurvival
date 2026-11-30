@@ -39,7 +39,12 @@ namespace ZS
         public int SelectedSlot { get => selected; set => selected = value; }
         public bool MasteryTab { get => tab == Tab.Mastery; set => tab = value ? Tab.Mastery : Tab.Item; }
 
-        void Awake() { I = this; }
+        void Awake()
+        {
+            I = this;
+            // nothing here uses GUILayout: skip the layout pass (it doubled the cost of every label)
+            useGUILayout = false;
+        }
         void OnDestroy() { if (I == this) I = null; }
 
         void Update()
@@ -234,7 +239,26 @@ namespace ZS
         }
 
         // =====================================================================================
+        // what the UI costs on the main thread: every OnGUI pass of a frame added up, smoothed (shown with F7)
+        static readonly System.Diagnostics.Stopwatch guiWatch = new System.Diagnostics.Stopwatch();
+        public static float GuiMsPerFrame { get; private set; }
+        double guiAccum;
+        int guiFrame = -1;
+
         void OnGUI()
+        {
+            if (Time.frameCount != guiFrame)
+            {
+                if (guiFrame >= 0) GuiMsPerFrame = Mathf.Lerp(GuiMsPerFrame, (float)guiAccum, 0.1f);
+                guiAccum = 0;
+                guiFrame = Time.frameCount;
+            }
+            guiWatch.Restart();
+            try { DrawGUI(); }
+            finally { guiWatch.Stop(); guiAccum += guiWatch.Elapsed.TotalMilliseconds; }
+        }
+
+        void DrawGUI()
         {
             gm = GameManager.I;
             if (!gm || !gm.Player || !gm.Stats) return;
@@ -287,7 +311,7 @@ namespace ZS
                 DrawCraftingProgress();
                 DrawNotes();
             }
-            if (gm.ShowFps) UIStyles.T(new Rect(W - Side - 300, 12, 300, 20), $"{fps:0} FPS   ·   {Zombie.All.Count} ZOMBIES", UIStyles.XS, Wt.SemiBold, UIStyles.Muted, TextAnchor.UpperRight);
+            if (gm.ShowFps) UIStyles.T(new Rect(W - Side - 300, 12, 300, 20), $"{fps:0} FPS   ·   UI {GuiMsPerFrame.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} MS   ·   {Zombie.All.Count} ZOMBIES", UIStyles.XS, Wt.SemiBold, UIStyles.Muted, TextAnchor.UpperRight);
             if (gm.Stats.GodMode) UIStyles.T(new Rect(Side, 12, 300, 20), "GOD MODE", UIStyles.XS, Wt.Bold, UIStyles.Accent);
             UIStyles.WorldText = false;
 
@@ -366,7 +390,8 @@ namespace ZS
             string clock = dn ? dn.ClockText() : "";
             bool night = dn && dn.IsNight;
             string line = place.Length > 0 && clock.Length > 0 ? place + "   ·   " + clock : place + clock;
-            UIStyles.Tracked(new Rect(0, cy + 36, W, 20), line, UIStyles.XS, Wt.Bold, night ? UIStyles.Blue : UIStyles.Muted, 1.4f, TextAnchor.UpperCenter);
+            // one label, not one per letter: this line is on screen all the time
+            UIStyles.T(new Rect(0, cy + 36, W, 22), line, UIStyles.XS, Wt.Bold, night ? UIStyles.Blue : UIStyles.Muted, TextAnchor.UpperCenter);
             var dir = ZombieDirector.I;
             if (dir)
             {
@@ -376,7 +401,7 @@ namespace ZS
                 {
                     // the horde indicator: a pulsing red pill on the night (or while it runs), a quiet line before
                     if (soon) Pill(W * 0.5f, cy + 60, hs, UIStyles.Red, 0.8f + 0.2f * Mathf.Sin(Time.time * 6.28f));
-                    else UIStyles.Tracked(new Rect(0, cy + 60, W, 22), hs, UIStyles.XS, Wt.Bold, UIStyles.Muted, 1.4f, TextAnchor.UpperCenter);
+                    else UIStyles.T(new Rect(0, cy + 60, W, 22), hs, UIStyles.XS, Wt.Bold, UIStyles.Muted, TextAnchor.UpperCenter);
                 }
             }
             DrawBossBar(cy + 84);
@@ -406,7 +431,7 @@ namespace ZS
             UIStyles.Tracked(new Rect(0, y, W, 32), gm.CurrentRegion.ToUpperInvariant(), UIStyles.L, Wt.Bold, A(UIStyles.Text, a), 3f, TextAnchor.MiddleCenter);
             // bilingual: the section in English and Welsh under the place name
             int sec = UIContent.SectionAt(gm.Player.transform.position);
-            if (sec >= 0) UIStyles.Tracked(new Rect(0, y + 34, W, 22), (UIContent.Sections[sec].name + "  ·  " + UIContent.Sections[sec].welsh).ToUpperInvariant(), UIStyles.XS, Wt.Bold, A(UIStyles.Accent, a), 2.4f, TextAnchor.MiddleCenter);
+            if (sec >= 0) UIStyles.Tracked(new Rect(0, y + 34, W, 22), (UIContent.Sections[sec].name + "  ·  " + UIContent.Sections[sec].welsh).ToUpperInvariant(), UIStyles.XS, Wt.Bold, A(UIStyles.Text, a * 0.8f), 2.4f, TextAnchor.MiddleCenter);
             float lw = 46f * Ease(age / 0.8f);
             UIStyles.Rect(new Rect(W * 0.5f - lw, y + 60, lw * 2f, 2), A(UIStyles.Accent, a * 0.7f));
             if (!string.IsNullOrEmpty(flavour))
@@ -440,7 +465,7 @@ namespace ZS
             float lw = 160f * Ease((age - 0.3f) / 1.1f);
             UIStyles.Rect(new Rect(W * 0.5f - lw, y + 104 + rise, lw * 2f, 2), A(UIStyles.Accent, a));
             UIStyles.Tracked(new Rect(0, y + 112 + rise, W, 30), sec.welsh.ToUpperInvariant(), UIStyles.M, Wt.SemiBold, A(UIStyles.Accent, a), 4f, TextAnchor.MiddleCenter);
-            UIStyles.T(new Rect(0, y + 148 + rise, W, 28), sec.line, UIStyles.M, Wt.Medium, A(UIStyles.Muted, a * Mathf.Clamp01((age - 0.6f) / 0.6f)), TextAnchor.UpperCenter);
+            UIStyles.T(new Rect(0, y + 146 + rise, W, 34), sec.line, UIStyles.L, Wt.SemiBold, A(UIStyles.Text, 0.85f * a * Mathf.Clamp01((age - 0.6f) / 0.6f)), TextAnchor.UpperCenter);
         }
 
         /// <summary>Starts the card for a section by index (loading-screen exit, screenshots).</summary>
@@ -789,7 +814,8 @@ namespace ZS
                 UIStyles.T(resRect, reserveText, UIStyles.L + 1, Wt.SemiBold, reserve == 0 ? A(UIStyles.Text, 0.35f) : UIStyles.Muted);
                 var numRect = new Rect(resRect.x - 8 - 120, numY - 4, 120, 70);
                 UIStyles.T(numRect, s.ammo.ToString(), big, Wt.Bold, ac, TextAnchor.MiddleRight);
-                if (sil) UIStyles.Tex(new Rect(numRect.x - 16 - 132, numY + 10, 132, 44), sil, A(UIStyles.Text, 0.88f), ScaleMode.ScaleToFit);
+                // the baked silhouette is a square with the gun across its middle: show that middle band, large
+                if (sil) UIStyles.TexUV(new Rect(numRect.x - 12 - 168, numY + 6, 168, 56), sil, A(UIStyles.Text, 0.9f), new Rect(0.02f, 0.33f, 0.96f, 0.34f));
 
                 // the magazine as ticks: spent rounds dim (up to 40; bigger magazines in fives)
                 int mag = Mathf.Max(1, s.MagSize);

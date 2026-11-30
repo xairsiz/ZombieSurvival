@@ -111,6 +111,8 @@ namespace ZS
             yield return Shot("09_hud_hit");
             yield return Wait(4f);
             yield return Shot("10_hud_calm");
+            // what the full HUD costs on the main thread, every OnGUI pass of a frame added up
+            File.WriteAllText(Path.Combine(dir, "hud_cost.txt"), $"ui_ms_per_frame={HUD.GuiMsPerFrame.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}\nfps={(1f / Mathf.Max(0.0001f, Time.smoothDeltaTime)).ToString("0", System.Globalization.CultureInfo.InvariantCulture)}\n");
             var st = gm.Weapons.EquippedStack;
             if (st != null) st.ammo = 4;
             gm.Stats.health = 14f;
