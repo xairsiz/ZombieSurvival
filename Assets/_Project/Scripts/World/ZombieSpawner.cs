@@ -95,7 +95,7 @@ namespace ZS
             {
                 Vector2 c = Random.insideUnitCircle * radius;
                 Vector3 p = transform.position + new Vector3(c.x, 0f, c.y);
-                var terr = Terrain.activeTerrain;
+                var terr = WorldGround.TerrainAt(p);   // the open world has nine terrain tiles
                 if (terr) p.y = terr.SampleHeight(p) + terr.transform.position.y;
                 // small radius so zombies never spawn on roofs
                 if (!NavMesh.SamplePosition(p, out var hit, 2.5f, NavMesh.AllAreas)) continue;

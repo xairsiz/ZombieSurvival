@@ -1374,6 +1374,9 @@ namespace ZS.EditorTools
             var border = new GameObject("MapBorder");
             border.transform.SetParent(world, false);
             float L = TerrainBuilder.Size * 0.5f - 4f;
+            // the remaster's open world (World/WorldBuilder) continues past the town's edge: no walls, no skirt there,
+            // and the world builder lifts the roadblocks where its roads carry on
+            if (!InWorld)
             foreach (var (pos, size) in new[]
             {
                 (new Vector3(0, 40, L), new Vector3(L * 2, 140, 2)), (new Vector3(0, 40, -L), new Vector3(L * 2, 140, 2)),
@@ -1412,9 +1415,17 @@ namespace ZS.EditorTools
                     blocks++;
                 }
             }
-            BuildSkirt(border.transform);
-            Debug.Log($"[Morriston] map edge: walls solid to cars, {blocks} roadblocks where roads meet the edge, a skirt of land outside");
+            if (!InWorld) BuildSkirt(border.transform);
+            Debug.Log($"[Morriston] map edge: {(InWorld ? "open to the world around it" : "walls solid to cars")}, {blocks} roadblocks where roads meet the edge{(InWorld ? "" : ", a skirt of land outside")}");
         }
+
+        // ------------------------------------------------------------------ the remaster's open world (WorldBuilder) reads these
+        /// <summary>True when the open world is built round the town (set by PrototypeBuilder before Build).</summary>
+        public static bool InWorld;
+        public static RoadBuilder Roads => rb;
+        public static GameObject Prefab(string name) => P != null && P.TryGetValue(name, out var p) ? p : null;
+        public static List<GameObject> PrefabList(string list) => PL.TryGetValue(list, out var l) ? l : null;
+        public static float CrownOf(GameObject prefab) => prefab ? CrownRadius(prefab) : 4.5f;
 
         /// <summary>
         /// Land beyond the terrain, out to 1.5 km: it starts at the terrain's own edge height (no seam), then rises

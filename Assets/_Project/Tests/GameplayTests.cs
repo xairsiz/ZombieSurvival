@@ -899,9 +899,13 @@ namespace ZS.Tests
         {
             // fifth playtest: "the map went wrong: the car goes under the road" (MAP006). OSM roads ran on past the
             // terrain, and the border walls were on a layer the car's movement ignores: the car drove off the world.
-            var terrain = Object.FindFirstObjectByType<Terrain>();
-            Assert.IsNotNull(terrain, "no terrain");
-            Vector3 t0p = terrain.transform.position, size = terrain.terrainData.size;
+            // the remaster's open world has nine terrain tiles: the map's edge is the edge of all of them together
+            var terrains = Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
+            Assert.Greater(terrains.Length, 0, "no terrain");
+            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
+            foreach (var tt in terrains) { lo = Vector3.Min(lo, tt.transform.position); hi = Vector3.Max(hi, tt.transform.position + tt.terrainData.size); }
+            Vector3 t0p = lo, size = hi - lo;
+            var terrain = WorldGround.TerrainAt(new Vector3(hi.x - 45f, 0f, (lo.z + hi.z) * 0.5f));
             int outside = 0; Vector3 example = default;
             foreach (var mf in GameObject.Find("Roads").GetComponentsInChildren<MeshFilter>())
             {
@@ -919,7 +923,7 @@ namespace ZS.Tests
             var car = OrdinaryCar(cars);
             float edgeX = t0p.x + size.x;
             Vector3 start = new Vector3(edgeX - 45f, 0f, t0p.z + size.z * 0.5f);
-            start.y = terrain.SampleHeight(start) + t0p.y + 0.4f;
+            start.y = terrain.SampleHeight(start) + terrain.transform.position.y + 0.4f;
             car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
             car.transform.SetPositionAndRotation(start, Quaternion.LookRotation(Vector3.right));
             Physics.SyncTransforms();
