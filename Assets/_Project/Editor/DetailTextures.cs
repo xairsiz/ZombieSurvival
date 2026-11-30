@@ -450,7 +450,8 @@ namespace ZS.EditorTools
                 case "stone": return Stone;
                 case "rubble": return Rubble;
                 case "plaster": return Plaster;
-                case "paint": return PaintedWood;
+                case "paint": return Plaster;             // the peeling-paint photo read as camouflage on joinery
+                case "paintedwood": return PaintedWood;
                 case "rust": return Rust;
                 case "kerb": return Kerb;
                 case "concretewall": return ConcreteWall;

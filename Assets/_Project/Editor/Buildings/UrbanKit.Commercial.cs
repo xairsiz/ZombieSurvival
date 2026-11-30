@@ -76,7 +76,7 @@ namespace ZS.EditorTools
             Wall(k, Near, front, -hw, hw, -0.3f, parapet, t, pal.wallTag, pal.wall, holes, true);
             bool upvc = k.Chance(0.6f);
             foreach (var g in ground)
-                WindowIn(k, front, g, k.Chance(0.3f) ? WinStyle.Boarded : k.Chance(0.3f) ? WinStyle.Broken : WinStyle.Upvc, t, 0.12f, true, "none", true);
+                WindowIn(k, front, g, k.Chance(0.3f) ? WinStyle.Boarded : k.Chance(0.3f) ? WinStyle.Broken : WinStyle.Upvc, t, 0.12f, true, "none", false, Clear);   // see the shop floor
             foreach (var u in upper)
                 WindowIn(k, front, u, upvc ? WinStyle.Upvc : WinStyle.Sash11, t, 0.14f, true, "lintel", true);
             FrontDoor(k, front, new Hole(0f, 2.4f, 0f, 2.6f), t, true, "DoorShop", pal.door, "none", true);

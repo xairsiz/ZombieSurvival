@@ -166,7 +166,7 @@ namespace ZS.EditorTools
             k.Box(Near, "LobbySoffit", jTag, f.P(lobbyC, 2.56f, -lobbyD * 0.5f), new Vector3(lobbyW, 0.32f, lobbyD), jCol * 0.85f, f.q, false, jSpec, 0.008f);
             // over the door: a transom light
             k.Box(Near, "Transom", jTag, f.P(lobbyC, 2.18f, -lobbyD + 0.03f), new Vector3(lobbyW, 0.06f, 0.08f), jCol, f.q, false, jSpec, 0.006f);
-            k.Box(Near, "TransomGlass", "none", f.P(lobbyC, 2.3f, -lobbyD + 0.03f), new Vector3(lobbyW - 0.04f, 0.18f, 0.012f), dark, f.q, false, Glossy, 0.002f);
+            k.Glass(Near, "TransomGlass", f.P(lobbyC, 2.3f, -lobbyD + 0.03f), new Vector3(lobbyW - 0.04f, 0.18f, 0.012f), f.q);
             // the doors: two glazed leaves wedged open into the shop
             foreach (float s in new[] { -1f, 1f })
             {
@@ -178,7 +178,7 @@ namespace ZS.EditorTools
             }
             // the return of the display window along the lobby (stallriser + glass), solid
             k.Box(Near, "Stallriser", modern ? "metal" : "paint", f.P(lobbyR + 0.06f, 0.3f, -lobbyD * 0.5f), new Vector3(0.12f, 0.6f, lobbyD), modern ? new Color(0.3f, 0.31f, 0.32f) : jCol * 0.8f, f.q, false, 0f, 0.008f);
-            k.Box(Near, "ReturnGlass", "none", f.P(lobbyR + 0.06f, 1.4f, -lobbyD * 0.5f), new Vector3(0.02f, 1.6f, lobbyD - 0.06f), dark, f.q, false, Glossy, 0.002f);
+            k.Glass(Near, "ReturnGlass", f.P(lobbyR + 0.06f, 1.4f, -lobbyD * 0.5f), new Vector3(0.02f, 1.6f, lobbyD - 0.06f), f.q);
             k.Box(Near, "ReturnPost", jTag, f.P(lobbyR + 0.06f, 1.35f, -0.04f), new Vector3(0.1f, 2.7f, 0.1f), jCol, f.q, false, jSpec, 0.006f);
             k.Collider("LobbyReturn", f.P(lobbyR + 0.06f, 1.35f, -lobbyD * 0.5f), new Vector3(0.14f, 2.7f, lobbyD), f.q);
             k.Box(L2, "Lobby", "none", f.P(lobbyC, 1.2f, -0.3f), new Vector3(lobbyW, 2.4f, 0.04f), dark, f.q, false, 0f, 0.002f);
@@ -231,11 +231,20 @@ namespace ZS.EditorTools
             if (!modern)
                 for (int i = 1; i < 6; i++)
                     k.Box(L0, "ClereBar", "paint", f.P(winL + 0.06f + ww * i / 6f, (cl0 + cl1) * 0.5f, -0.12f), new Vector3(0.03f, cl1 - cl0, 0.05f), jCol, f.q, false, 0f, 0.003f);
-            k.Box(Near, "Clerestory", "none", f.P(wc, (cl0 + cl1) * 0.5f, -0.14f), new Vector3(ww, cl1 - cl0, 0.012f), dark, f.q, false, Glossy, 0.002f);
+            k.Glass(Near, "Clerestory", f.P(wc, (cl0 + cl1) * 0.5f, -0.14f), new Vector3(ww, cl1 - cl0, 0.012f), f.q);
             if (vacant)
                 k.Piece(L0 | L1, "Boards0_W", f.P(wc, gy0 - 0.02f, -0.05f), f.q, new Vector3(ww / 1.25f, (gy1 - gy0) / 1.5f, 1f));
             if (!smashed)
-                k.Box(Near, "Display", "none", f.P(wc, (gy0 + gy1) * 0.5f, -0.14f), new Vector3(ww, gy1 - gy0, 0.012f), dark * (k.Chance(0.5f) ? 1f : 2.5f), f.q, false, Glossy, 0.002f);
+            {
+                // see-through display glass with the shop behind it (opaque dark glass read as a flat black void: lead
+                // review); a third of them have a blind pulled part way down
+                k.Glass(Near, "Display", f.P(wc, (gy0 + gy1) * 0.5f, -0.14f), new Vector3(ww, gy1 - gy0, 0.012f), f.q);
+                if (k.Chance(0.35f))
+                {
+                    float drop = k.R(0.5f, 1.3f);
+                    k.Box(Near, "Blind", "fabric", f.P(wc, gy1 - drop * 0.5f, -0.2f), new Vector3(ww - 0.06f, drop, 0.01f), new Color(0.62f, 0.56f, 0.44f), f.q, false, 0f, 0f);
+                }
+            }
             else
             {
                 // smashed: jagged pieces left round the frame, glass on the pavement
@@ -245,7 +254,7 @@ namespace ZS.EditorTools
                     bool left = k.Chance(0.5f), low = k.Chance(0.5f);
                     float x = left ? winL + 0.1f + sx * 0.5f : winR - 0.1f - sx * 0.5f;
                     float y = low ? gy0 + sy * 0.5f : gy1 - sy * 0.5f;
-                    k.Box(L0, "Shard", "none", f.P(x, y, -0.14f), new Vector3(sx, sy, 0.008f), dark, f.q * Quaternion.Euler(0, 0, k.R(-20f, 20f)), false, Glossy, 0.001f);
+                    k.Glass(L0, "Shard", f.P(x, y, -0.14f), new Vector3(sx * 0.6f, sy * 0.6f, 0.008f), f.q * Quaternion.Euler(0, 0, k.R(-20f, 20f)));
                 }
                 for (int i = 0; i < 14; i++)
                     k.Box(L0, "GlassBits", "none", f.P(k.R(winL, winR), 0.02f, k.R(0.1f, 1.4f)), new Vector3(k.R(0.03f, 0.1f), 0.006f, k.R(0.03f, 0.08f)), new Color(0.3f, 0.33f, 0.35f), f.q * Quaternion.Euler(0, k.R(0, 180), 0), false, Glossy, 0.001f);

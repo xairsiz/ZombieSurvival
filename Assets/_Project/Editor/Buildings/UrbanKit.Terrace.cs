@@ -124,7 +124,10 @@ namespace ZS.EditorTools
                 k.Box(Near, "UpperFloor", pal.wallTag, new Vector3(0, (FloorH + 0.05f + eY) * 0.5f, (bodyFront + bodyBack) * 0.5f), new Vector3(w, eY - FloorH - 0.05f, bodyFront - bodyBack), pal.wall, true);
                 // the extension's back wall with the kitchen window (the old house's back wall)
                 Wall(k, Near, Frame.Back(-hd), -hw, hw, -0.3f, ExtEaves, 0.22f, pal.wallTag, pal.wall, new List<Hole> { new Hole(-1.3f, 1.1f, 1.0f, 1.1f) }, true);
-                WindowIn(k,Frame.Back(-hd), new Hole(-1.3f, 1.1f, 1.0f, 1.1f), WinStyle.Broken, 0.22f, 0.08f, true, head == "brick" ? "brick" : "lintel", false);
+                WindowIn(k, Frame.Back(-hd), new Hole(-1.3f, 1.1f, 1.0f, 1.1f), WinStyle.Broken, 0.22f, 0.08f, true, head == "brick" ? "brick" : "lintel", false, Clear);
+                // a plaster lining on the inside of the front wall (inside, the stone or render showed through)
+                Wall(k, L0, new Frame(new Vector3(0f, 0f, bodyFront), 0f), -hw + 0.22f, hw - 0.22f, 0.05f, FloorH, 0.02f, "plaster", new Color(0.7f, 0.68f, 0.62f),
+                    new List<Hole> { doorHole, winGround }, false, "Lining");
             }
             else
             {
@@ -159,7 +162,7 @@ namespace ZS.EditorTools
                 return finish == Finish.Pennant || finish == Finish.Dressed ? (k.Chance(0.7f) ? WinStyle.Sash22 : WinStyle.Sash11) : (k.Chance(0.5f) ? WinStyle.Sash22 : WinStyle.Sash11);
             }
             if (bay) Bay(k, front, 0.95f, head);
-            else if (open) WindowIn(k, front, winGround, WinStyle.Broken, FrontWall, Reveal, true, head, false);
+            else if (open) WindowIn(k, front, winGround, WinStyle.Broken, FrontWall, Reveal, true, head, false, Clear);   // see into the room
             else WindowIn(k, front, winGround, Pick(true), FrontWall, Reveal, true, head);
             var upStyle = Pick(false);
             WindowIn(k, front, winUp1, upStyle, FrontWall, Reveal, true, head);
@@ -168,6 +171,26 @@ namespace ZS.EditorTools
             bool doorHung = FrontDoor(k, front, doorHole, FrontWall, open, leaf, pal.door, head == "surround" ? "surround" : head);
             if (!open && k.Chance(0.12f))
                 k.Piece(L0 | L1, "Boards0_G", front.P(doorHole.x, 0.35f, 0f), front.q, new Vector3(1.05f, 1.35f, 1f));   // the door boarded up
+            if (head != "surround" && k.Chance(0.3f))
+            {
+                // a bracketed slate hood over the front door
+                float cy = doorHole.Top + 0.36f;
+                foreach (float s in new[] { -1f, 1f })
+                    k.Piece(L0 | L1, "Console", front.P(doorHole.x + s * (doorHole.w * 0.5f + 0.1f), cy - 0.5f, 0f), front.q, new Vector3(0.7f, 0.8f, 1.5f), pal.joinery);
+                k.Box(Near, "Hood", "slate", front.P(doorHole.x, cy + 0.05f, 0.3f), new Vector3(doorHole.w + 0.55f, 0.07f, 0.66f), pal.slate, front.q * Quaternion.Euler(14f, 0, 0), false, 0f, 0.01f);
+                k.Box(Near, "HoodFascia", "paint", front.P(doorHole.x, cy - 0.04f, 0.6f), new Vector3(doorHole.w + 0.55f, 0.12f, 0.04f), pal.joinery, front.q, false, 0f, 0.006f);
+            }
+            // a small window high in each side wall: hidden inside the neighbour in a row, it breaks up the blank gable
+            // of the house at the end of one (research: no plain wall wider than 4 m)
+            foreach (float s in new[] { -1f, 1f })
+                if (k.Chance(0.5f))
+                {
+                    var sideF = Frame.Side(s * hw);
+                    var sh = new Hole(k.R(-0.5f, 1.4f), 0.6f, FloorH + 1.0f, 0.9f);
+                    k.Piece(L0, "WinSash11_S", sideF.P(sh.x, sh.sill, 0.0f), sideF.q, BaseScale("S", sh.w, sh.h), pal.joinery, GlassTone(k));
+                    k.Box(Near, "Sill", pal.dressTag, sideF.P(sh.x, sh.sill - 0.04f, 0.04f), new Vector3(sh.w + 0.16f, 0.08f, 0.1f), pal.dress, sideF.q, false, 0f, 0.01f);
+                    k.Box(Near, "Lintel", pal.dressTag, sideF.P(sh.x, sh.Top + 0.08f, 0.03f), new Vector3(sh.w + 0.2f, 0.16f, 0.07f), pal.dress, sideF.q, false, 0f, 0.01f);
+                }
 
             // the base course (master plan BLD1: 0.3-0.45 m in a contrasting material): a painted band on rendered fronts,
             // a dressed course on stone, blue engineering brick on brick. Split round the door: a band across a doorway

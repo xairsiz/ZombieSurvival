@@ -350,6 +350,8 @@ namespace ZS.EditorTools
         /// <summary>Small stone church with a square tower and spire (St John's on Morriston Cross).</summary>
         public static void Church(Transform root, BuildCtx ctx, float w, float d)
         {
+            // rework 2: the building kit's church (Editor/Buildings/UrbanKit.Other.cs)
+            if (KitMeshes.Ready) { ChurchKit(root, ctx, w, d); return; }
             w = Mathf.Clamp(w, 6f, 14f); d = Mathf.Clamp(d, 10f, 26f);
             float h = 6f, hw = w * 0.5f, hd = d * 0.5f;
             Color stone = new Color(0.5f, 0.48f, 0.44f);

@@ -442,6 +442,8 @@ namespace ZS.EditorTools
         /// <summary>Single-storey 1960s bungalow, always enterable: living room and kitchen on one side, bedroom on the other.</summary>
         public static void Bungalow(Transform root, BuildCtx ctx, Color wall, Color roof, int style)
         {
+            // rework 2: the building kit's bungalow (Editor/Buildings/UrbanKit.Other.cs), same plan and interior
+            if (KitMeshes.Ready) { BungalowKit(root, ctx, wall, roof, style); return; }
             float w = BungalowWidth, d = BungalowDepth, h = 2.6f, hw = w * 0.5f, hd = d * 0.5f, t = 0.2f;
             Solid(root, "Foundation", new Vector3(0, -1.45f, 0), new Vector3(w, 3f, d), Brick * 0.9f, 0.03f);
             Shell(root, w, d, h, wall,
@@ -460,8 +462,14 @@ namespace ZS.EditorTools
             Solid(root, "Step", new Vector3(-w * 0.06f, -0.02f, hd + 0.3f), new Vector3(1.4f, 0.22f, 0.6f), Concrete, 0.03f);
             if (ctx.Chance(0.3f)) Tag(f, new Vector3(hw - 4.4f, 1.5f, 0.05f), ctx, 1.2f);
 
+            BungalowInterior(root, ctx, root.Find("Walls"), w, d, h, t, style);
+        }
+
+        /// <summary>The bungalow's partition, wallpaper, carpet and furniture (shared by the old and the kit bungalow).</summary>
+        static void BungalowInterior(Transform root, BuildCtx ctx, Transform walls, float w, float d, float h, float t, int style)
+        {
+            float hw = w * 0.5f, hd = d * 0.5f;
             // inside: a wall splits the bedroom (right) from the living room and kitchen (left)
-            var walls = root.Find("Walls");
             float px = 1.3f;
             Wall(walls, new Vector3(px, 0, hd - t), new Vector3(px, 0, -hd + t), h, 0.12f, Wallpapers[style % Wallpapers.Length], new List<Opening> { Opening.Door(2.4f, 1.0f, 2.05f) }, White);
             Deco(root, "Wallpaper", new Vector3(-hw + t + 0.012f, h * 0.5f + 0.05f, 0), new Vector3(0.02f, h - 0.1f, d - 0.5f), Wallpapers[style % Wallpapers.Length], 0.005f, default, 0f);

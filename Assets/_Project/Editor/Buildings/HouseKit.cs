@@ -140,6 +140,13 @@ namespace ZS.EditorTools
             public GameObject Box(int lv, string name, string tag, Vector3 c, Vector3 size, Color col, bool solid = false, float spec = 0f, float bevel = 0.012f)
                 => Box(lv, name, tag, c, size, col, Quaternion.identity, solid, spec, bevel);
 
+            /// <summary>A see-through pane (shop windows) on the given levels: transparent, glossy, casts no shadow.</summary>
+            public void Glass(int lv, string name, Vector3 c, Vector3 size, Quaternion rot)
+            {
+                foreach (var t in Targets(lv))
+                    ModelBuilder.Part(t, name + "#none", PlainBox(size), ClearGlass(), c, rot.eulerAngles, Vector3.one, false);
+            }
+
             /// <summary>A cylinder part (axis along local Y of rot) on the given levels.</summary>
             public void Cyl(int lv, string name, string tag, Vector3 c, float radius, float length, Color col, Quaternion rot, float spec = 0f)
             {
@@ -166,6 +173,12 @@ namespace ZS.EditorTools
                     foreach (var (surface, mesh) in parts)
                     {
                         var (tag, c, spec) = pal.Surface(surface, paint);
+                        if (surface == "glass" && glass.HasValue && glass.Value.a < 0.99f)
+                        {
+                            // see-through glass (shop windows, rooms you can walk into): its own transparent material
+                            var g = ModelBuilder.Part(t, piece + "_glass#none", mesh, ClearGlass(), pos, rot.eulerAngles, scale, false);
+                            continue;
+                        }
                         if (surface == "glass" && glass.HasValue) c = glass.Value;
                         if (surface == "stone") { if (stoneTag != null) tag = stoneTag; if (stone.HasValue) c = stone.Value; }
                         var go = ModelBuilder.Part(t, piece + "#" + tag, mesh, MaterialLibrary.Toon(c, 1f, spec), pos, rot.eulerAngles, scale);
@@ -193,6 +206,39 @@ namespace ZS.EditorTools
                 lg.SetLODs(lods.ToArray());
                 lg.RecalculateBounds();
             }
+        }
+
+        /// <summary>The see-through glass colour marker for <see cref="Kit.Piece"/> (alpha below 1 = clear glass).</summary>
+        public static readonly Color Clear = new Color(0f, 0f, 0f, 0f);
+        static Material clearGlass;
+
+        /// <summary>
+        /// Clear glass: URP Lit, transparent and premultiplied, so the sky's reflection stays at full strength while the
+        /// room behind shows through (the opaque dark glass of the first shops read as flat black voids: lead review).
+        /// </summary>
+        public static Material ClearGlass()
+        {
+            if (clearGlass) return clearGlass;
+            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            var m = new Material(sh) { name = "Kit_ClearGlass", enableInstancing = true };
+            m.SetColor("_BaseColor", new Color(0.08f, 0.1f, 0.11f, 0.32f));
+            m.SetFloat("_Smoothness", 0.93f);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 1f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            m.SetShaderPassEnabled("DepthOnly", false);
+            clearGlass = m;
+            return m;
         }
 
         static readonly Dictionary<Vector3, Mesh> plainBoxes = new Dictionary<Vector3, Mesh>();
@@ -236,6 +282,13 @@ namespace ZS.EditorTools
             void Piece(float a0, float a1, float b0, float b1)
             {
                 if (a1 - a0 < 0.01f || b1 - b0 < 0.01f) return;
+                // self-check: no piece of wall may cover an opening (it happened: every window of the first street)
+                foreach (var h in holes)
+                {
+                    float ox = Mathf.Min(a1, h.x + h.w * 0.5f) - Mathf.Max(a0, h.x - h.w * 0.5f);
+                    float oy = Mathf.Min(b1, h.Top) - Mathf.Max(b0, h.sill);
+                    if (ox > 0.02f && oy > 0.02f) Debug.LogError($"[Kit] {k.root.name}: a {name} piece covers an opening at x {h.x:0.00}, sill {h.sill:0.00}");
+                }
                 k.Box(lv, name, tag, f.P((a0 + a1) * 0.5f, (b0 + b1) * 0.5f, -t * 0.5f), new Vector3(a1 - a0, b1 - b0, t), col, f.q, solid, 0f, 0f);
             }
             // openings that overlap across x share a column (a door with a window over it): the first version cut each
@@ -310,7 +363,8 @@ namespace ZS.EditorTools
             string b = NearestBase(h.w, h.h);
             var sc = BaseScale(b, h.w, h.h);
             var pos = f.P(h.x, h.sill, -recess);
-            Color g = glass ?? GlassTone(k);
+            // broken panes keep a few glossy remnants: lighter than a dark pane, so they read as glass and not as black wedges
+            Color g = glass ?? (style == WinStyle.Broken ? new Color(0.24f, 0.26f, 0.27f) : GlassTone(k));
             string near = style == WinStyle.Upvc ? "WinUpvc_" : style == WinStyle.Sash11 ? "WinSash11_" : style == WinStyle.Sash66 ? "WinSash66_" : style == WinStyle.Broken ? "WinBroken_" : "WinSash22_";
             string far = style == WinStyle.Upvc ? "WinUpvc_" : style == WinStyle.Sash11 ? "WinSash11_" : "WinSash22_";
             if (style != WinStyle.Empty)
@@ -363,14 +417,18 @@ namespace ZS.EditorTools
             }
         }
 
+        // what is behind the (opaque, glossy) glass: dark rooms, net curtains, drawn curtains, blinds. The first street was
+        // all near-black and read as holes
         static readonly Color[] GlassTones =
         {
-            new Color(0.03f, 0.035f, 0.04f), new Color(0.04f, 0.045f, 0.05f), new Color(0.03f, 0.035f, 0.04f), new Color(0.05f, 0.055f, 0.06f),
-            new Color(0.3f, 0.3f, 0.28f),     // net curtains
-            new Color(0.36f, 0.35f, 0.32f),
-            new Color(0.16f, 0.06f, 0.05f),   // red curtains drawn
-            new Color(0.07f, 0.09f, 0.14f),   // blue curtains
-            new Color(0.2f, 0.17f, 0.11f),    // a blind
+            new Color(0.06f, 0.065f, 0.07f), new Color(0.08f, 0.085f, 0.09f), new Color(0.05f, 0.055f, 0.06f),
+            new Color(0.34f, 0.34f, 0.32f),   // net curtains
+            new Color(0.4f, 0.39f, 0.36f),
+            new Color(0.3f, 0.3f, 0.29f),
+            new Color(0.2f, 0.08f, 0.07f),    // red curtains drawn
+            new Color(0.1f, 0.12f, 0.18f),    // blue curtains
+            new Color(0.26f, 0.22f, 0.14f),   // a blind
+            new Color(0.17f, 0.2f, 0.14f),    // green curtains
         };
 
         public static Color GlassTone(Kit k) => GlassTones[k.rng.Next(GlassTones.Length)];

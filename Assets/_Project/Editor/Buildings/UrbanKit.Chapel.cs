@@ -281,7 +281,8 @@ namespace ZS.EditorTools
                 k.Box(L0, "ClockHand", "none", f.P(0.12f, cy + 0.2f, 0.08f), new Vector3(0.06f, 0.6f, 0.02f), new Color(0.05f, 0.05f, 0.05f), f.q * Quaternion.Euler(0, 0, -25f), false, 0f, 0.005f);
                 k.Box(L0, "ClockHand", "none", f.P(-0.15f, cy - 0.05f, 0.08f), new Vector3(0.05f, 0.42f, 0.02f), new Color(0.05f, 0.05f, 0.05f), f.q * Quaternion.Euler(0, 0, 95f), false, 0f, 0.005f);
                 var lw = new Hole(0f, 1.0f, 2.2f, 3.0f);
-                k.Piece(L0, "WinArch", f.P(0, lw.sill, -0.15f), f.q, new Vector3(1.0f / 1.3f, 3.0f / 3.3f, 1f), pal.joinery, GlassTone(k));
+                // the tower is solid: its windows sit on the face (they were inside the tower and only their arches showed)
+                k.Piece(L0, "WinArch", f.P(0, lw.sill, 0.11f), f.q, new Vector3(1.0f / 1.3f, 3.0f / 3.3f, 1f), pal.joinery, GlassTone(k));
                 k.Piece(Near, "ArchSurround", f.P(0, lw.sill, 0f), f.q, new Vector3(1.0f / 1.3f, 3.0f / 3.3f, 1f), null, null, pal.dressTag, pal.dress);
             }
             // octagonal drum, then the steeple

@@ -222,6 +222,58 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Houses_HaveRealDepth_AndDetailLevels()
+        {
+            // eighth playtest: "the models around still look like they were made from silly Unity polys": box houses with
+            // dark panels laid on their faces. The building kit (MAP007) sets every window in a real reveal and gives
+            // every building three detail levels. This probes the drawn mesh (not a collider): a ray from the street must
+            // reach a front window's glass at least 14 cm behind the plain wall beside it.
+            yield return null;
+            var terraces = GameObject.Find("Terraces");
+            Assert.IsNotNull(terraces, "no Terraces group");
+            int kit = 0, lods = 0, probed = 0, recessed = 0;
+            foreach (Transform h in terraces.transform)
+            {
+                if (!h.Find("KitV2")) continue;
+                kit++;
+                var lg = h.GetComponent<LODGroup>();
+                if (lg && lg.lodCount == 3) lods++;
+                if (probed >= 16 || h.name.StartsWith("Terrace_Open") || !h.name.StartsWith("Terrace_") || !lg) continue;
+                var temp = new List<MeshCollider>();
+                foreach (var r in lg.GetLODs()[0].renderers)
+                {
+                    var mf = r ? r.GetComponent<MeshFilter>() : null;
+                    if (!mf || !mf.sharedMesh) continue;
+                    var mc = r.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                    temp.Add(mc);
+                }
+                Physics.SyncTransforms();
+                Vector3 fwd = h.forward;
+                float Depth(Vector3 local)
+                {
+                    var o = h.TransformPoint(local) + fwd * 3f;
+                    float best = float.MaxValue;
+                    foreach (var mc in temp)
+                        if (mc.Raycast(new Ray(o, -fwd), out var hit, 6f)) best = Mathf.Min(best, hit.distance);
+                    return best - 3f;
+                }
+                // the first-floor window over the ground window (off its centre bar), and plain wall between door and window
+                float win = Depth(new Vector3(1.15f, 4.0f, 4.3f)), wall = Depth(new Vector3(-0.42f, 1.4f, 4.3f));
+                probed++;
+                if (win - wall >= 0.14f && win < 1f) recessed++;
+                else Debug.Log($"[Test] {h.name}: window glass {win:0.000} m, wall {wall:0.000} m behind the front line");
+                foreach (var mc in temp) Object.Destroy(mc);
+            }
+            Debug.Log($"[Test] kit terraces {kit}, with three detail levels {lods}; windows probed {probed}, recessed {recessed}");
+            Assert.Greater(kit, 200, "the terraced houses should be built from the building kit");
+            Assert.GreaterOrEqual(lods, kit, "every kit house needs its three detail levels");
+            Assert.GreaterOrEqual(probed, 8, "too few closed terraces to probe");
+            // boarded windows (about one in ten upstairs) sit on the face: most, not all, must be recessed
+            Assert.GreaterOrEqual(recessed, probed * 0.7f, "front windows should sit in real reveals, not on the wall");
+        }
+
+        [UnityTest]
         public IEnumerator Cabinet_OpensStorageTab_AndItemsCanBeTaken()
         {
             LootContainer cab = null;

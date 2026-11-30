@@ -226,13 +226,15 @@ def sash_window(name, W, H, bars, lod, broken=False, seed=0):
     for i, (px0, px1, pz0, pz1, yc) in enumerate(panes):
         if broken and rnd.random() < 0.6:
             # a shattered pane: jagged shards left in two corners
+            # small jagged remnants in two corners (the first, half-pane triangles read as black wedges: lead review)
             for (cx, cz, sx, sz) in ((px0, pz1, 1, -1), (px1, pz0, -1, 1)):
-                a = (px1 - px0) * rnd.uniform(0.3, 0.6)
-                b = (pz1 - pz0) * rnd.uniform(0.25, 0.5)
-                pts = [(cx, cz), (cx + sx * a, cz), (cx + sx * a * 0.4, cz + sz * b * 0.55), (cx, cz + sz * b)]
+                a = (px1 - px0) * rnd.uniform(0.14, 0.3)
+                b = (pz1 - pz0) * rnd.uniform(0.1, 0.24)
+                pts = [(cx, cz), (cx + sx * a, cz), (cx + sx * a * 0.45, cz + sz * b * 0.35), (cx + sx * a * 0.2, cz + sz * b * 0.8), (cx, cz + sz * b)]
                 if sx * sz > 0:
                     pts.reverse()
-                slab_poly(p, "glass", pts, yc - 0.003, yc + 0.003)
+                slab_poly(p, "glass", [pts[0], pts[1], pts[2]], yc - 0.003, yc + 0.003)
+                slab_poly(p, "glass", [pts[0], pts[2], pts[3], pts[4]], yc - 0.003, yc + 0.003)
             continue
         box(p, "glass", ((px0 + px1) / 2, yc, (pz0 + pz1) / 2), (px1 - px0 + 0.004, 0.006, pz1 - pz0 + 0.004), 0)
     return p
