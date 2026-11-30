@@ -46,6 +46,14 @@ namespace ZS.EditorTools
             public Dictionary<string, Vector2Int> segments;
             public Dictionary<string, string> clips;       // role -> take name suffix
             public Dictionary<string, Mat> mats;           // FBX material name -> maps (paths inside the folder)
+            // The grip-pose rule (WPN003; seventh playtest: "the right hand looks odd, it holds the hand too upright"):
+            // the back of the right hand follows the grip's rake (its knuckle line, index to little finger, at these
+            // degrees to the bore), the wrist bends no more than wristMax, and the forearm enters from the lower right.
+            // Measured on the idle pose; a breach is a build error and the viewmodel test fails. The holds are made in
+            // Blender by Tools/Blender/fp_hold.py (configs in Tools/Blender/fp_hold), the source of these FBX files.
+            public Vector2 rake = new Vector2(108f, 122f);
+            public float wristMax = 10f;
+            public bool handInView = true;                 // false: the right hand is never seen (the AK's sits behind the eye)
         }
 
         static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao };
@@ -55,6 +63,8 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "ak47", folder = "ccransh_AK74m_fbx", fbx = "source/FpsAnims.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                // the firing hand sits 11 cm behind the eye at the hip and aimed: never on screen, so the package's hold stays
+                handInView = false,
                 clips = new Dictionary<string, string> { { "Idle", "AK_Idle" }, { "Walk", "AK_Walk" }, { "Run", "AK_Run" }, { "Fire", "AK_Shot" },
                                                          { "Reload", "AK_Reload" }, { "ReloadEmpty", "AK_Reload_full" }, { "Draw", "AK_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -65,7 +75,10 @@ namespace ZS.EditorTools
             },
             new Pack
             {
-                id = "glock", folder = "ccransh_Pistol_fbx", fbx = "source/Armpist.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                // re-held (Tools/Blender/fp_hold/pistol.json): the package's hand stood square to the bore 22 cm from the
+                // eye with the wrist cocked 43 degrees, an upright fist under the gun (seventh playtest). Now the hand
+                // follows the grip's rake, the arm reaches out with a straight wrist and enters from the lower right.
+                id = "glock", folder = "ccransh_Pistol_fbx", fbx = "source/Armpist_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
@@ -77,7 +90,7 @@ namespace ZS.EditorTools
             // the revolver and the Desert Eagle in the pistol rig's hands (Tools/Blender/vm_assemble.py), on its clips
             new Pack
             {
-                id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 // the pistol rig's reload takes a magazine out of the grip; the revolver swings its cylinder out instead
                 // (procedural, WeaponHandler.ReloadPose): "it reloads with the pistol's animation" (sixth playtest)
                 craneParts = new[] { "wheel_low", "wheel_pan_low", "wheel_rot_low", "handle_low" }, spinParts = new[] { "wheel_low", "wheel_pan_low" }, craneArm = "wheel_rot_low",
@@ -91,7 +104,7 @@ namespace ZS.EditorTools
             },
             new Pack
             {
-                id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
@@ -105,7 +118,11 @@ namespace ZS.EditorTools
             },
             new Pack
             {
-                id = "uzi", folder = "ccransh_SMG_fbx", fbx = "source/PistolArm.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                // re-held like the pistol (Tools/Blender/fp_hold/smg.json): its hand also stood square to the bore (89
+                // degrees), now on the grip's rake. The grip sits 14 cm from the eye, too close for the rig's short arm
+                // to straighten the wrist (23 degrees, from 19); the wrist itself is below the screen, so the limit is 25
+                id = "uzi", folder = "ccransh_SMG_fbx", fbx = "source/PistolArm_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                wristMax = 25f,
                 clips = new Dictionary<string, string> { { "Idle", "KDW_DPose_Idle" }, { "Walk", "KDW_Walk" }, { "Run", "KDW_Run" }, { "Fire", "KDW_Shot" },
                                                          { "Reload", "KDW_Reload_fast" }, { "ReloadEmpty", "KDW_Reload_full" }, { "Draw", "KDW_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -118,7 +135,11 @@ namespace ZS.EditorTools
             },
             new Pack
             {
-                id = "pump_shotgun", folder = "ccransh_Remington_fbx", fbx = "source/Arm_remington.fbx", bodyBone = "Body", slideBone = "Slide", armsMaterial = "Mat",
+                // re-held (Tools/Blender/fp_hold/pump.json): the firing wrist was bent 70 degrees with the forearm stacked
+                // steeply under the stock. A straight stock has no pistol grip, so the hand wraps its wrist at an angle:
+                // the elbow now goes out and back and the forearm runs down from the grip (wrist under 50 degrees).
+                id = "pump_shotgun", folder = "ccransh_Remington_fbx", fbx = "source/Arm_remington_hold.fbx", bodyBone = "Body", slideBone = "Slide", armsMaterial = "Mat",
+                wristMax = 50f,
                 // the package holds the receiver and the right glove at the cheek: they filled the lower right of the
                 // screen (sixth playtest: "the pump covers too much of my screen"); out and down a little
                 hip = new Vector3(0.015f, -0.025f, 0.1f),
@@ -488,6 +509,45 @@ namespace ZS.EditorTools
             Debug.Log($"[Viewmodel] {p.id}: crane pivot {Vector3.Distance(pivot, axis) * 100f:0.0} cm under the cylinder's axis, carrying {string.Join(", ", parts.Select(r => r.name))}");
         }
 
+        /// <summary>The right hand's grip pose in the idle (WPN003, the seventh playtest's "hand held too upright").</summary>
+        struct Hold { public float wristBend, knuckleRake; public bool fromLowerRight; public string note; }
+
+        /// <summary>
+        /// The grip pose as the camera sees it, the rig at its hip offset with the camera on the root: the right wrist's
+        /// bend from straight (the forearm against the direction a straight wrist would give it, the bind pose's forearm
+        /// carried by the hand), the knuckle line (index to little finger) against the bore, and whether the forearm runs
+        /// off from the wrist towards the lower right of the view.
+        /// </summary>
+        static Hold MeasureHold(Transform root, Transform rig, string armsMaterial, Vector3 bore, Vector3 hip)
+        {
+            var h = new Hold { wristBend = -1f, knuckleRake = -1f, note = "" };
+            var hand = FindDeep(rig, "Hand_R");
+            var fore = FindDeep(rig, "Forearm_R");
+            var index = FindDeep(rig, "Bone_R.005");
+            var pinky = FindDeep(rig, "Bone_R.017");
+            // the arms' material by its FBX name, or as DressRenderers renamed it (VM_id_name)
+            var arms = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(s => s.sharedMaterials.Any(m => m && (m.name.StartsWith(armsMaterial) || m.name.EndsWith("_" + armsMaterial))));
+            if (!hand || !fore || !arms || !arms.sharedMesh) { h.note = "no right hand, forearm or arms mesh"; return h; }
+            int ih = System.Array.IndexOf(arms.bones, hand), ifo = System.Array.IndexOf(arms.bones, fore);
+            var bp = arms.sharedMesh.bindposes;
+            if (ih < 0 || ifo < 0 || ih >= bp.Length || ifo >= bp.Length) { h.note = "the arms mesh isn't bound to Hand_R and Forearm_R"; return h; }
+            // the bind pose's forearm (a straight wrist), in the hand bone's frame, then carried by the posed hand
+            Vector3 handBind = bp[ih].inverse.GetColumn(3), foreBind = bp[ifo].inverse.GetColumn(3);
+            Vector3 nLocal = bp[ih].MultiplyVector((handBind - foreBind).normalized).normalized;
+            Vector3 neutral = (hand.rotation * nLocal).normalized;
+            Vector3 actual = (hand.position - fore.position).normalized;
+            h.wristBend = Vector3.Angle(actual, neutral);
+            if (index && pinky) h.knuckleRake = Vector3.Angle(bore, pinky.position - index.position);
+            // from the wrist towards the elbow on screen (projected at the wrist: the elbow itself may be behind the eye)
+            Vector3 w = root.InverseTransformPoint(hand.position) + hip, e = root.InverseTransformPoint(fore.position) + hip;
+            Vector3 d = e - w;
+            float z = Mathf.Max(0.02f, w.z);
+            float du = (d.x - w.x / z * d.z) / z, dv = (d.y - w.y / z * d.z) / z;
+            h.fromLowerRight = du > -0.05f && dv < 0f;
+            h.note = $"wrist bend {h.wristBend:0.0} deg, knuckle line {h.knuckleRake:0.0} deg to the bore, forearm leaves the wrist towards ({du:0.00}, {dv:0.00}) on screen";
+            return h;
+        }
+
         /// <summary>Fallback: across the bore the points spread most in the plane of symmetry (guns are taller than wide).</summary>
         static Vector3 SpreadUp(List<Vector3> pts, Vector3 bore)
         {
@@ -801,6 +861,18 @@ namespace ZS.EditorTools
             vm.sightSlope = sightSlope;
             vm.holdCant = cant;
             vm.meshRoll = meshRoll;
+            // the grip-pose rule, as data per weapon (WPN003; seventh playtest: "the right hand holds too upright")
+            var hold = MeasureHold(go.transform, rig.transform, p.armsMaterial, bore, p.hip);
+            vm.wristBend = hold.wristBend;
+            vm.knuckleRake = hold.knuckleRake;
+            vm.forearmFromLowerRight = hold.fromLowerRight;
+            vm.rakeRange = p.rake;
+            vm.wristLimit = p.wristMax;
+            vm.handInView = p.handInView;
+            bool holdOk = hold.wristBend >= 0f && hold.wristBend <= p.wristMax && hold.knuckleRake >= p.rake.x - 0.5f && hold.knuckleRake <= p.rake.y + 0.5f && hold.fromLowerRight;
+            if (p.handInView && !holdOk)
+                Debug.LogError($"[Viewmodel] {p.id}: the grip pose breaks the rule ({hold.note}; allowed: wrist {p.wristMax:0} deg, knuckle line {p.rake.x:0}-{p.rake.y:0} deg, forearm from the lower right). Re-hold it with Tools/Blender/fp_hold.py");
+            else Debug.Log($"[Viewmodel] {p.id}: grip pose {hold.note}{(p.handInView ? "" : " (the hand is never on screen: not checked)")}");
             // the front sight as the gun carries it: aiming locks it onto the rigid Sight (the idle clip drifts the gun
             // a few millimetres and a degree off the pose the aim was measured in, enough to slide the front post out
             // of the rear notch: the Desert Eagle's sights didn't line up, sixth playtest)
@@ -901,6 +973,9 @@ namespace ZS.EditorTools
             // with every blow ("the left arm rises for no reason when I swing the wrench", sixth playtest)
             public bool hideLeft;
             public float idleSpeed = 1f;                  // the idle clip's pace
+            // the grip-pose rule for a fist round a handle (WPN003): the wrist bent no more than this in the ready pose
+            // (the torch was held along the forearm with the wrist bent 93 degrees, 2026-11-30)
+            public float wristMax = 25f;
         }
 
         static readonly MeleePack[] MeleePacks =
@@ -910,7 +985,10 @@ namespace ZS.EditorTools
                             clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
             // the torch pointed ahead, low on the right (Tools/Blender/fp_melee/torch.json): it was still the old box
             // hand (sixth playtest)
-            new MeleePack { id = "torch", fbx = "source/ArmTorch.fbx", report = "source/ArmTorch.json", hideLeft = true,
+            // Re-posed 2026-11-30 (WPN003): it was held pointing ahead along the forearm with the wrist bent 93 degrees.
+            // Now pointed ahead-left and up from a fist low on the right, the wrist bent 50: the rig's 20 cm upper arm
+            // can't bring a fist far enough out to hold a torch level with a straight wrist (the beam is the camera's)
+            new MeleePack { id = "torch", fbx = "source/ArmTorch.fbx", report = "source/ArmTorch.json", hideLeft = true, wristMax = 55f,
                             weapons = new[] { "flashlight" },
                             clips = new Dictionary<string, string> { { "Idle", "Idle" } } },
             // the boxing guard, calmed to 30% of its bounce in Blender and played slower: standing still, the hands
@@ -1059,6 +1137,16 @@ namespace ZS.EditorTools
             vm.animator = animator;
             vm.headCam = head;
             vm.reloadLength = 1f;
+            // the grip-pose rule: a fist round a handle keeps its wrist near straight (the fists' guard is only reported)
+            var hold = MeasureHold(go.transform, rig.transform, "arms", Vector3.forward, Vector3.zero);
+            vm.wristBend = hold.wristBend;
+            vm.forearmFromLowerRight = hold.fromLowerRight;
+            vm.wristLimit = mp.wristMax;
+            vm.rakeRange = Vector2.zero;
+            vm.handInView = !mp.fists;
+            if (!mp.fists && (hold.wristBend < 0f || hold.wristBend > mp.wristMax))
+                Debug.LogError($"[Viewmodel] {def.id}: the right wrist is bent {hold.wristBend:0} deg holding it (allowed {mp.wristMax:0}); re-pose it in Tools/Blender/fp_melee/{mp.id}.json");
+            else Debug.Log($"[Viewmodel] {def.id}: grip pose {hold.note}");
             // the arm from the shoulder, and the hand, which hangs on its IK controller under the rig's root
             if (mp.hideLeft) vm.foldAway = new[] { shL, FindDeep(rig.transform, "IK_Hand_Cntrl_L") }.Where(t => t).ToArray();
             ClipReport Rep(string take) => report?.clips?.FirstOrDefault(c => c.name == take);
