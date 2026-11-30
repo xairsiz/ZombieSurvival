@@ -902,8 +902,19 @@ namespace ZS.EditorTools
         {
             try
             {
+                int n = RebuildAll();
+                EditorApplication.Exit(n > 0 ? 0 : 1);
+            }
+            catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>Rebuilds the textured weapon models, every viewmodel and the use arms; returns how many viewmodels
+        /// were built (0 on a failure). The photo probe runs it before its photos in the same Unity session.</summary>
+        public static int RebuildAll()
+        {
+            {
                 var db = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Project/Data/ItemDatabase.asset");
-                if (!db) { Debug.LogError("[Viewmodel] no ItemDatabase"); EditorApplication.Exit(1); return; }
+                if (!db) { Debug.LogError("[Viewmodel] no ItemDatabase"); return 0; }
                 // the textured weapon models first (the melee arms hold the weapon's own prefab)
                 foreach (var w in db.items.OfType<WeaponDefinition>())
                 {
@@ -919,14 +930,14 @@ namespace ZS.EditorTools
                 BuildUse(db.items.OfType<ConsumableDefinition>());
                 AssetDatabase.SaveAssets();
                 Debug.Log($"[Viewmodel] batch: {n} viewmodels rebuilt");
-                EditorApplication.Exit(n > 0 ? 0 : 1);
+                return n;
             }
-            catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
         }
 
         /// <summary>Builds every package's viewmodel and points its weapon at it. Returns how many were built.</summary>
         public static int BuildAll(IEnumerable<WeaponDefinition> weapons)
         {
+            WeaponFxAssets.Ensure();                       // the blood decal and spray materials the hits use
             var byId = weapons.ToDictionary(w => w.id);
             int made = 0;
             foreach (var p in Packs)

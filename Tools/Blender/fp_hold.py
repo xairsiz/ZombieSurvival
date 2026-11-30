@@ -227,8 +227,13 @@ def measure(tag):
 FOREARM = cfg.get("forearm", {})                                     # per side: {"elev": degrees, "weight": per degree}
 
 
-def best_elbow(s, S, Wr, n, up):
-    """The elbow on its reach circle that lines the forearm up with n best, kept below the shoulder-wrist line."""
+PREV_ELBOW = {}                                                      # per side: the last frame's elbow (cleared per clip)
+
+
+def best_elbow(s, S, Wr, n, up, prev=None):
+    """The elbow on its reach circle that lines the forearm up with n best, kept below the shoulder-wrist line, and
+    near the last frame's elbow: two nearly equal answers (elbow low, elbow raised) made the first export flip between
+    them frame to frame, 47 times in the pistol's idle (2026-11-30)."""
     a, b = L_up[s], L_fore[s]
     d_vec = Wr - S
     d = min(d_vec.length, (a + b) * 0.995)
@@ -249,6 +254,8 @@ def best_elbow(s, S, Wr, n, up):
         cost += 60.0 * max(0.0, lift + 0.2)                        # elbows stay down
         out = (E - C).dot(cam_vec((1 if s == "R" else -1, 0, 0)))
         cost += 40.0 * max(0.0, -out / max(r, 1e-6) - 0.3)       # and not swung in across the chest
+        if prev is not None:
+            cost += 400.0 * (E - prev).length                       # a centimetre away costs 4 degrees of bend
         pref = FOREARM.get(s)
         if pref:
             # a long gun's firing hand: the forearm runs down and back from the grip (rises this many degrees from
@@ -297,8 +304,11 @@ def share_twist(s, base):
 def rebuild_arm(s):
     """The arm reaches the hand it should meet with the straightest wrist it can (twist bones kept in line)."""
     S, Wr = P(f"UpArm_{s}"), P(f"Hand_{s}")
-    E, _ = best_elbow(s, S, Wr, neutral(s), Vector((0, 0, 1)))
+    E, _ = best_elbow(s, S, Wr, neutral(s), Vector((0, 0, 1)), PREV_ELBOW.get(s))
+    PREV_ELBOW[s] = E.copy()
     aim_bone(f"UpArm_{s}", E)
+    if cfg.get("debug") and (P(f"Forearm_{s}") - E).length > 0.01:
+        print(f"DEBUG {s} frame {sc.frame_current}: elbow asked {r3(to_cam(E - CAM))}, got {r3(to_cam(P(f'Forearm_{s}') - CAM))}")
     aim_bone(f"Forearm_{s}", P(f"Hand_{s}"))
 
 
@@ -441,6 +451,8 @@ if cfg.get("out") or cfg.get("apply"):
     for a in ([idle] if cfg.get("preview") else keep):
         use(a)
         f0, f1 = int(a.frame_range[0]), int(a.frame_range[1])
+        PREV_ELBOW.clear()
+        jumps, last_el = 0, {}
         for f in (range(f0, f0 + 1) if cfg.get("preview") else range(f0, f1 + 1)):
             at(f)
             # the gun and both hands together, by the one rigid offset
@@ -467,7 +479,13 @@ if cfg.get("out") or cfg.get("apply"):
             for n in chain:
                 pb[n].keyframe_insert("rotation_quaternion", frame=f)
                 pb[n].keyframe_insert("location", frame=f)
-        print(f"CLIP {a.name}: {f1 - f0 + 1} frames re-posed")
+            # an elbow that leaps between frames is a pose flipping between two answers (seen as a flicker in play)
+            for s in arms:
+                el = P(f"Forearm_{s}")
+                if s in last_el and (el - last_el[s]).length > 0.03:
+                    jumps += 1
+                last_el[s] = el
+        print(f"CLIP {a.name}: {f1 - f0 + 1} frames re-posed; elbow jumps over 3 cm between frames: {jumps}")
     print("TWIST shared along the forearm, up to", {s: round(v) for s, v in twist_max.items()})
     for a in ([idle] if cfg.get("preview") else keep):
         use(a)

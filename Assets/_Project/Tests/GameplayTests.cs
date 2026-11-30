@@ -292,6 +292,35 @@ namespace ZS.Tests
                 // nose-down against the hidden slide it aims with, and its hands covered the sights; a tall rear
                 // sight tower reads a few degrees down on a sound gun, the SMG 5)
                 Assert.Greater(rig.sightSlope, -10f, $"{id}: the sights run down the bore: the gun is pitched in the hands");
+                // the grip-pose rule (seventh playtest: "the right hand looks odd, it holds the hand too upright"): the
+                // back of the hand follows the grip's rake, the wrist is near straight, the forearm comes in from the
+                // lower right; limits are data per weapon in the importer (the pistol read 90 deg and 43 deg before)
+                Debug.Log($"[Test] viewmodel {id} grip: wrist bend {rig.wristBend:0.0} deg (limit {rig.wristLimit:0}), knuckle line {rig.knuckleRake:0.0} deg to the bore ({rig.rakeRange.x:0}-{rig.rakeRange.y:0}), forearm from the lower right {rig.forearmFromLowerRight}{(rig.handInView ? "" : " (hand never on screen)")}");
+                // the re-held arms must not flicker: the first re-pose flipped the pistol's elbow between two answers 47
+                // times in its idle (each 7-10 cm); normal idle motion moves it millimetres a frame
+                Transform FindBone(Transform t, string n) { if (t.name == n) return t; foreach (Transform c in t) { var f = FindBone(c, n); if (f) return f; } return null; }
+                var elbowR = FindBone(rig.transform, "Forearm_R");
+                if (elbowR)
+                {
+                    var camE = Camera.main.transform;
+                    Vector3 lastE = camE.InverseTransformPoint(elbowR.position);
+                    float leap = 0f;
+                    for (float tE = 0f; tE < 0.6f; tE += Time.deltaTime)
+                    {
+                        yield return null;
+                        Vector3 nowE = camE.InverseTransformPoint(elbowR.position);
+                        leap = Mathf.Max(leap, (nowE - lastE).magnitude);
+                        lastE = nowE;
+                    }
+                    Debug.Log($"[Test] viewmodel {id} idle: the right elbow's biggest step between frames {leap * 100f:0.0} cm");
+                    Assert.Less(leap, 0.04f, $"{id}: the right elbow jumps between frames (the arm flips between two poses)");
+                }
+                if (rig.handInView)
+                {
+                    Assert.That(rig.wristBend, Is.InRange(0f, rig.wristLimit), $"{id}: the right wrist should be near straight");
+                    Assert.That(rig.knuckleRake, Is.InRange(rig.rakeRange.x - 0.5f, rig.rakeRange.y + 0.5f), $"{id}: the back of the hand should follow the grip's rake, not stand square to the bore");
+                    Assert.IsTrue(rig.forearmFromLowerRight, $"{id}: the forearm should come in from the lower right");
+                }
                 Capture($"viewmodel_{id}_idle");
                 // props that wait for the reload clip (the shotgun's spare shell, spare magazines) are parked near the
                 // camera between reloads; aiming once swung the shell into view
@@ -312,6 +341,7 @@ namespace ZS.Tests
                 Assert.IsNotNull(rig.sightOnGun, $"{id}: no front sight on the gun bone");
                 Vector3 fs = camT.InverseTransformPoint(rig.sightOnGun.position);
                 Debug.Log($"[Test] viewmodel {id} aimed: bore {boreOff:0.0} deg off the view, cant {cant:0.0} deg, front sight {fs.x * 100f:0.0} cm right, {fs.y * 100f:0.0} cm up, {fs.z:0.00} m ahead");
+                Debug.Log($"[Test] viewmodel {id} aimed arms (re-reach {rig.AimArms:0.00}, aim weight {rig.aimWeight:0.00}): {rig.ArmsReport(camT)}");
                 Capture($"viewmodel_{id}_ads");
                 // handguns are aimed along their sights (rear sight top to front sight top), long guns along the bore:
                 // the Desert Eagle squared up on its bore hid its front post behind the rear sight (sixth playtest)
@@ -413,7 +443,9 @@ namespace ZS.Tests
                 Bounds b = rends[0].bounds;
                 foreach (var r in rends) b.Encapsulate(r.bounds);
                 Vector3 vp = Camera.main.WorldToViewportPoint(b.center);
-                Debug.Log($"[Test] melee {id}: held, its middle at viewport {vp}");
+                Debug.Log($"[Test] melee {id}: held, its middle at viewport {vp}; right wrist bent {rig.wristBend:0.0} deg (limit {rig.wristLimit:0})");
+                // the grip-pose rule for a fist round a handle (the torch was held with the wrist bent 93 deg)
+                Assert.That(rig.wristBend, Is.InRange(0f, rig.wristLimit), $"{id}: the right wrist should be near straight round the handle");
                 Assert.That(vp.z, Is.GreaterThan(0.1f), $"{id}: the weapon should be in front of the eye");
                 Assert.That(vp.x, Is.InRange(0f, 1f), $"{id}: the weapon should be on screen");
                 Assert.That(vp.y, Is.InRange(0f, 1f), $"{id}: the weapon should be on screen");
@@ -496,6 +528,7 @@ namespace ZS.Tests
             var z = Zombie.Spawn(ZombieVariant.Walker, p + dir * 9f, Quaternion.LookRotation(-dir), null);
             z.clothChance = 1f;
             yield return null;
+            int freezesBefore = KillFreeze.Count, casesBefore = ShellCasing.Ejected;
             int shots = 0;
             float t = 0f;
             while (!z.IsDead && t < 6f)
@@ -503,11 +536,23 @@ namespace ZS.Tests
                 gm.Player.LookAt(z.transform.position + Vector3.up * 1.1f);
                 gm.Weapons.Fire();
                 shots++;
+                // the hit sequence for review: the spray a moment after the hit, the splatters behind and under
+                if (shots <= 2) { yield return new WaitForSeconds(0.05f); Capture($"play_blood_hit_{shots}"); }
                 yield return new WaitForSeconds(ak.fireInterval + 0.05f);
                 t += ak.fireInterval + 0.05f;
                 if (akStack.ammo == 0) akStack.ammo = ak.magSize;
             }
             Assert.IsTrue(z.IsDead, $"zombie survived {shots} shots, hp {z.health:0}: " + Describe(z, gm.Player.transform.position));
+            // the remaster's hit feedback (WC2, WC4): every hit that doesn't kill moves the zombie where it lands, the
+            // kill holds only that body still for a moment, the rifle throws out its cases
+            var flinch = z.GetComponent<HitFlinch>();
+            var zAnim = z.GetComponentInChildren<Animator>();
+            Debug.Log($"[Test] hit feedback: {shots} shots, flinches {(flinch ? flinch.Count : 0)} (last zone {(flinch ? flinch.LastZone.ToString() : "-")}), kill holds {KillFreeze.Count - freezesBefore}, cases {ShellCasing.Ejected - casesBefore}; blood: textured {(Effects.I && Effects.I.HasRealBlood)}, sprays {(Effects.I ? Effects.I.BloodSprays : 0)}, splatter decals {(Effects.I ? Effects.I.BloodSplatters : 0)}");
+            // the blood is the textured spray and decals, not the old flat meshes (the lead's review, remaster)
+            if (Effects.I && Effects.I.HasRealBlood) Assert.Greater(Effects.I.BloodSplatters, 0, "the hits should leave splatter decals");
+            if (shots > 1 && zAnim && zAnim.isHuman) Assert.IsTrue(flinch && flinch.Count > 0, "the hits before the kill should make the zombie flinch");
+            Assert.Greater(KillFreeze.Count, freezesBefore, "the kill should hold the body still for a moment");
+            Assert.GreaterOrEqual(ShellCasing.Ejected - casesBefore, shots, "the AK should throw out a case per shot");
             Vector3 diedAt = z.transform.position;
             Assert.Greater(gm.Mastery.GetXp(ak), gm.Mastery.config.xpPerKill - 1);
             Capture("play_ak_after_kill");
@@ -516,6 +561,8 @@ namespace ZS.Tests
             Assert.Greater(ragStart.Count, 5, "the dead zombie did not become a ragdoll");
             yield return new WaitForSeconds(0.9f);
             AssertCrumpled(z, ragStart, diedAt, "walker");
+            // the view kick and the shake are cosmetic and gone: the camera sits square in its pivot again
+            Assert.Less(Quaternion.Angle(gm.Player.cam.transform.localRotation, Quaternion.identity), 0.05f, "the view kick and shake should settle back to nothing");
             float hipsHeight = float.MaxValue;
             var hipsT = ZombieMecanim.Bone(z, "Hips");      // Quaternius "Hips" or the Mixamo avatar's hips
             foreach (var kv in ragStart) if (kv.Key && kv.Key.transform == hipsT) hipsHeight = kv.Key.worldCenterOfMass.y - diedAt.y;

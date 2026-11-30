@@ -66,6 +66,17 @@ namespace ZS.EditorTools
         /// clip 0.06 s in). Also logs the right hand's place on screen. Writes Logs/Shots/vmprobe_TAG_id_pose.png.
         /// Batch: -executeMethod ZS.EditorTools.ViewmodelProbe.Photos -tag before
         /// </summary>
+        /// <summary>Rebuilds every viewmodel (ViewmodelImporter.RebuildAll), then takes the photos, in one Unity session
+        /// (the shared job queue was long). -executeMethod ZS.EditorTools.ViewmodelProbe.RebuildAndPhotos -tag after</summary>
+        public static void RebuildAndPhotos()
+        {
+            int n = 0;
+            try { n = ViewmodelImporter.RebuildAll(); }
+            catch (System.Exception e) { Debug.LogException(e); }
+            if (n == 0) { EditorApplication.Exit(1); return; }
+            Photos();
+        }
+
         public static void Photos()
         {
             try
