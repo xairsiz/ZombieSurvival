@@ -695,7 +695,7 @@ namespace ZS.EditorTools.World
             }
             WallRun(new Vector2(x0, z0), new Vector2(-24f, z0)); WallRun(new Vector2(x0, z1), new Vector2(-24f, z1));
             WallRun(new Vector2(x0, z0), new Vector2(x0, z1));
-            Emit(gy, "Headstones", slate, mats["slateDark"], C.origin, true);
+            Emit(gy, "Headstones", slate, mats["stoneDark"], C.origin, true);
             Emit(gy, "Tombs", stone, mats["trimStone"], C.origin, true);
             Emit(gy, "GraveyardWall", wall, mats["stone"], C.origin, true);
         }

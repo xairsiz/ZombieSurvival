@@ -20,17 +20,18 @@ namespace ZS.EditorTools.World
             // the bus stop the evacuation was told to wait at, and the queue that formed along the pavement
             var stopSign = Sign("BusPickup", "CODI BWS - BUS PICK UP", new Color(0.9f, 0.88f, 0.82f), new Color(0.1f, 0.1f, 0.12f), 3f, true, "Evacuation buses 4pm - wait here");
             var sp = BuildKit.Node(rc, "BusSign", Vector3.zero).transform;
-            sp.position = W(-8.6f, 138f, 0.17f); sp.rotation = Quaternion.Euler(0, 90, 0);
+            sp.position = G(RoadX("Heol Fawr", 158f) - 5.4f, 158f, 0.19f); sp.rotation = Quaternion.Euler(0, 90, 0);
             Part(sp, "Post", Box(new Vector3(0.1f, 2.6f, 0.1f)), mats["galvanised"], new Vector3(0, 1.3f, 0));
             SignBoard(sp, new Vector3(0, 2.1f, 0.07f), 1.5f, 0.5f, stopSign, mats["galvanised"], 0.02f);
+            // the queue stands on the west pavement from the bus sign back towards the chapel gate
             for (int i = 0; i < 40; i++)
             {
-                float z = 132f - i * 1.15f + C.R(-0.3f, 0.3f);
-                if (z < ChapelZ + 12f && z > ChapelZ - 12f) z -= 26f;
-                var p = new Vector2(-8.6f + C.R(-0.5f, 0.5f), z);
+                float z = 155f - i * 1.1f + C.R(-0.3f, 0.3f);
+                if (z < ChapelZ + 11f) break;
+                var p = new Vector2(RoadX("Heol Fawr", z) - 4.9f + C.R(-0.35f, 0.35f), z);
                 if (InDoorLane(p)) continue;
                 int kind = C.Ri(0, 5);
-                var y = G(p.x, p.y, 0.17f);
+                var y = G(p.x, p.y, 0.19f);
                 if (kind <= 1) Suitcase(rc, y, C.R(0, 360), kind == 0);
                 else if (kind == 2) Model("trashbag", rc, y, C.R(0, 360), 0.55f);
                 else if (kind == 3) { var b = Model("wooden_crate_01", rc, y, C.R(0, 360), 0.4f); if (b && C.Chance(0.3f)) { Collide(b); Container(B, b, "lt_house", "Abandoned Box", 0, 2, null, 0.4f); } }
@@ -378,7 +379,7 @@ namespace ZS.EditorTools.World
         void SandboxAtmosphere()
         {
             if (!GameObject.Find("SandboxTerrain")) return;
-            RenderSettings.fogColor = new Color(0xC9 / 255f, 0xA9 / 255f, 0x82 / 255f) * 0.85f;
+            RenderSettings.fogColor = Color.Lerp(new Color(0xC9 / 255f, 0xA9 / 255f, 0x82 / 255f), new Color(0x9A / 255f, 0xA3 / 255f, 0xA8 / 255f), 0.4f) * 0.9f;
             RenderSettings.fogDensity = 0.0038f;
             RenderSettings.ambientSkyColor = new Color(0x7D / 255f, 0x8F / 255f, 0xA8 / 255f);
             RenderSettings.ambientEquatorColor = new Color(0x8A / 255f, 0x7B / 255f, 0x62 / 255f);

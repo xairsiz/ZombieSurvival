@@ -635,7 +635,10 @@ namespace ZS.EditorTools.World
 
         GameObject Tree(string kind, Vector3 pos)
         {
-            var list = treePrefabs.FindAll(p => p.name.Contains(kind));
+            // autumn crowns only now and then: it is late summer in the valley
+            bool autumn = C.rng.NextDouble() < 0.06;
+            var list = treePrefabs.FindAll(p => p.name.Contains(kind) && p.name.Contains("Autumn") == autumn && !p.name.StartsWith("Shrub"));
+            if (list.Count == 0) list = treePrefabs.FindAll(p => p.name.StartsWith("Tree") && !p.name.Contains("Autumn"));
             if (list.Count == 0) list = treePrefabs;
             if (list.Count == 0) return null;
             var p = list[C.rng.Next(list.Count)];

@@ -48,7 +48,7 @@ namespace ZS.EditorTools.World
                     tileSize = new Vector2(tile, tile), smoothness = 0f, metallic = 0f, normalScale = 1f, maskMapTexture = mask,
                 };
                 // pull the grasses towards a wet Welsh green (the first golden-hour photos read as dry, tan pasture)
-                if (id == "leafy_grass") { tl.diffuseRemapMin = Vector4.zero; tl.diffuseRemapMax = new Vector4(0.74f, 0.98f, 0.6f, 1f); }
+                if (id == "leafy_grass") { tl.diffuseRemapMin = Vector4.zero; tl.diffuseRemapMax = new Vector4(0.62f, 0.95f, 0.5f, 1f); }
                 if (id == "sparse_grass") { tl.diffuseRemapMin = Vector4.zero; tl.diffuseRemapMax = new Vector4(0.85f, 1.02f, 0.72f, 1f); }
                 string path = $"{C.genDir}/Terrain/{tl.name}.terrainlayer";
                 if (AssetDatabase.LoadAssetAtPath<TerrainLayer>(path)) AssetDatabase.DeleteAsset(path);
@@ -997,7 +997,7 @@ namespace ZS.EditorTools.World
                     if (tr) near++;
                     continue;
                 }
-                var list = treePrefabs.FindAll(p => p.name.Contains(kind));
+                var list = treePrefabs.FindAll(p => p.name.Contains(kind) && !p.name.Contains("Autumn") && !p.name.StartsWith("Shrub"));
                 if (list.Count == 0) list = treePrefabs;
                 if (list.Count == 0) { skipped[0]++; continue; }
                 var pre = list[rng.Next(list.Count)];
