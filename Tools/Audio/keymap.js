@@ -22,11 +22,14 @@ add('mech_revolver', { sets: ['mech_revolver'], bus: W, pitch: 0.05, voices: 2 }
 add('mech_rifle', { sets: ['mech_rifle_bolt'], bus: W, pitch: 0.05, voices: 3 });
 add('mech_smg', { sets: ['mech_smg_bolt'], bus: W, pitch: 0.05, voices: 3 });
 add('mech_shotgun', { sets: ['shotgun_pump'], bus: W, pitch: 0.04, voices: 1 });
+// Left out of the tails: the AKM heard from 55 m (a short distant report, 0.74 s, not an echo tail) and the AK burst in
+// stone catacombs (a vault, not the terrace rooms the game's interiors are); AUD12: outdoor street 1.2-1.8 s, rooms shorter
+const TAIL_OUT = ['tail_out_rifle/tail_out_rifle_01.wav'], TAIL_IN = ['tail_in_rifle/tail_in_rifle_02.wav'];
 for (const [ctx, out, inn] of [['pistol', 'tail_out_handgun', 'tail_in_handgun'], ['smg', 'tail_out_handgun', 'tail_in_handgun'],
   ['revolver', 'tail_out_magnum', 'tail_in_handgun'], ['deagle', 'tail_out_magnum', 'tail_in_handgun'],
   ['rifle', 'tail_out_rifle', 'tail_in_rifle'], ['shotgun', 'tail_out_shotgun', 'tail_in_shotgun']]) {
-  add('tail_out_' + ctx, { sets: [out], bus: W, pitch: 0.015, voices: 2 });
-  add('tail_in_' + ctx, { sets: [inn], bus: W, pitch: 0.015, voices: 2 });
+  add('tail_out_' + ctx, { sets: [out], exclude: TAIL_OUT, bus: W, pitch: 0.015, voices: 2 });
+  add('tail_in_' + ctx, { sets: [inn], exclude: TAIL_IN, bus: W, pitch: 0.015, voices: 2 });
 }
 // dry fire, jams, handling, reloads (per gun through "@context")
 add('dry', { sets: ['dry_fire'], bus: F, pitch: 0.05, voices: 2 });
