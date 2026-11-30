@@ -1310,6 +1310,75 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator Car_ZombieImpact_LightsAndDamage()
+        {
+            // vehicles remaster (research VD1/VD2): a zombie hit at speed is a launch (the body thrown with the car's
+            // speed, past the ragdoll's 5 m/s crumple cap), it leaves blood on the car and kicks the camera; the
+            // brake lights and the headlights light the car's own lens slots and beams
+            var p = Lane(60f, out var dir, true);
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            var car = OrdinaryCar(cars);
+            Assert.IsNotNull(car.Lights, $"{car.name}: no VehicleLights");
+            Assert.IsNotNull(car.Damage, $"{car.name}: no VehicleDamage");
+            Debug.Log($"[Test] car lamps {car.name}: {car.Lights.beams.Length} beams, {car.Lights.lenses.Length} lens slots; damage anchors front {car.Damage.front.Length}, windscreen {car.Damage.windscreen.Length}");
+            Assert.Greater(car.Lights.beams.Length, 0, "headlamp beams");
+            Assert.Greater(car.Lights.lenses.Length, 0, "lamp lens slots");
+            Assert.GreaterOrEqual(car.Damage.front.Length, 4, "blood anchors on the front");
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            yield return null;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "should be driving");
+            car.devManual = true; car.devGas = 1f;
+            float t0 = Time.time;
+            while (car.Velocity.magnitude < 11f && Time.time - t0 < 8f) yield return null;
+            Assert.Greater(car.Velocity.magnitude, 9f, "the car should get up to about 40 km/h");
+            var z = Zombie.Spawn(ZombieVariant.Walker, car.transform.position + car.transform.forward * (car.halfExtents.z + 11f), Quaternion.LookRotation(-car.transform.forward), null);
+            AlwaysAnimate(z);
+            float maxTrauma = 0f, maxBody = 0f;
+            t0 = Time.time;
+            while (car.LastImpactTier < 0 && Time.time - t0 < 4f) yield return null;
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+                maxTrauma = Mathf.Max(maxTrauma, car.Trauma);
+                foreach (var rb in z.GetComponentsInChildren<Rigidbody>()) maxBody = Mathf.Max(maxBody, rb.linearVelocity.magnitude);
+            }
+            Capture("car_zombie_launch");
+            Debug.Log($"[Test] car impact: tier {car.LastImpactTier} at {car.LastImpactSpeed * 3.6f:0} km/h, zombie dead {z.IsDead}, ragdoll up to {maxBody:0.0} m/s, trauma {maxTrauma:0.00}, blood splats {car.Damage.Splats}");
+            Assert.AreEqual(2, car.LastImpactTier, "over 25 km/h a zombie hit is a launch");
+            Assert.IsTrue(z.IsDead, "a launch at that speed kills a walker");
+            Assert.Greater(maxBody, 5.5f, "the body should be thrown with the car's speed, not crumple");
+            Assert.Greater(maxTrauma, 0.05f, "the camera should feel the hit");
+            Assert.Greater(car.Damage.Splats, 0, "blood on the car");
+
+            // brake lights, then headlights
+            car.devGas = 0f; car.devBrake = 1f;
+            yield return new WaitForSeconds(0.25f);
+            Assert.IsTrue(car.Lights.Braking, "braking lights the brake lamps");
+            // the lens materials must keep their emission keyword through Unity's material check (it strips _EMISSION
+            // from materials whose emission is black: the first run's lamps stayed dark)
+            foreach (var lens in car.Lights.lenses)
+            {
+                var m = lens.renderer ? lens.renderer.sharedMaterials[lens.index] : null;
+                Assert.IsTrue(m && m.IsKeywordEnabled("_EMISSION"), $"{car.name}: lamp material {(m ? m.name : "none")} lost its emission keyword");
+            }
+            car.Lights.ToggleHeadlights();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(car.Lights.HeadlightsOn && car.Lights.beams[0].enabled, "L turns the headlights on");
+            Assert.AreEqual(LightShadows.Soft, car.Lights.beams[0].shadows, "the main beam casts shadows");
+            Capture("car_headlights_brake");
+            car.devBrake = 0f; car.devManual = false;
+            car.Exit();
+            yield return null;
+            Assert.IsFalse(car.Lights.beams[0].enabled, "the lamps go out with the driver gone");
+        }
+
+        [UnityTest]
         public IEnumerator Crawler_LiesOnTheGround_NotInIt()
         {
             // third playtest: crawlers sank half into kerbs and slopes
@@ -2210,7 +2279,8 @@ namespace ZS.Tests
         /// (the tests' thresholds are set for an ordinary saloon; the low-poly saloon, estate and hatchback they used
         /// to pick by name left the streets when the real cars came, VEH004).</summary>
         static Vehicle OrdinaryCar(List<Vehicle> cars) =>
-            cars.Find(v => v.displayName != "Van" && v.displayName != "Police Car" && v.displayName != "Kessler 240 Diesel") ?? cars[0];
+            // (vehicles remaster: the drivable 4x4 and minibus, 1.85 t and more, are not ordinary cars either)
+            cars.Find(v => v.displayName != "Van" && v.displayName != "Police Car" && v.displayName != "Kessler 240 Diesel" && v.mass < 1800f) ?? cars[0];
 
         static void Capture(string name) => Capture(name, Camera.main);
 

@@ -1,0 +1,862 @@
+{
+ "name": "FocusPolice",
+ "length": 4.36,
+ "wheelRadius": 0.2918727048654722,
+ "interior": false,
+ "hasCockpit": false,
+ "cockpit": {},
+ "materials": [
+  {
+   "name": "Chrome_Metal",
+   "baseColor": [
+    0.556863009929657,
+    0.556863009929657,
+    0.556863009929657,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Color_005",
+   "baseColor": [
+    0.4470590054988861,
+    0.4470590054988861,
+    0.4470590054988861,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Color_006_1",
+   "baseColor": [
+    0.33725500106811523,
+    0.33725500106811523,
+    0.33725500106811523,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Color_007_6",
+   "baseColor": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.8346937894821167,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "Color_008",
+   "baseColor": [
+    0.11764699965715408,
+    0.11764699965715408,
+    0.11764699965715408,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Color_A01",
+   "baseColor": [
+    1.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Color_C1",
+   "baseColor": [
+    0.9686269760131836,
+    0.47843098640441895,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false,
+   "lamp": "indicator"
+  },
+  {
+   "name": "Color_I16",
+   "baseColor": [
+    0.0,
+    0.0,
+    0.4000000059604645,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "FarGlass_0",
+   "baseColor": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "FarGlass_13",
+   "baseColor": [
+    0.37647101283073425,
+    0.37647101283073425,
+    0.37647101283073425,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "FarGlass_16",
+   "baseColor": [
+    0.7098039984703064,
+    0.7098039984703064,
+    0.7098039984703064,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "FarGlass_8",
+   "baseColor": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "FarLamp_10",
+   "baseColor": [
+    0.800000011920929,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "FarLamp_9",
+   "baseColor": [
+    0.0784313976764679,
+    0.0784313976764679,
+    0.0784313976764679,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.6000000238418579,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "Far_1",
+   "baseColor": [
+    0.11764699965715408,
+    0.11764699965715408,
+    0.11764699965715408,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_11",
+   "baseColor": [
+    0.4470590054988861,
+    0.4470590054988861,
+    0.4470590054988861,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_12",
+   "baseColor": [
+    0.0,
+    0.0,
+    0.4000000059604645,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_14",
+   "baseColor": [
+    0.9686269760131836,
+    0.47843098640441895,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_15",
+   "baseColor": [
+    0.2885774075984955,
+    0.2693178951740265,
+    0.2673422694206238,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_2",
+   "baseColor": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_3",
+   "baseColor": [
+    1.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_4",
+   "baseColor": [
+    0.6265736818313599,
+    0.8517719507217407,
+    0.00680149020627141,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_5",
+   "baseColor": [
+    0.6431369781494141,
+    0.6980389952659607,
+    0.7333329916000366,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_6",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Far_7",
+   "baseColor": [
+    0.5411760210990906,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Fencing_Diamond_Mesh_1",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "glass",
+   "baseMap": "Real/FocusPolice/Image_2.png",
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "LightGray",
+   "baseColor": [
+    0.6627449989318848,
+    0.6627449989318848,
+    0.6627449989318848,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Metal_Aluminum_Corrugated",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": "Real/FocusPolice/Image_4.jpg",
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Rubber_Plastic",
+   "baseColor": [
+    0.05882349982857704,
+    0.05882349982857704,
+    0.05882349982857704,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "Translucent_Glass_Gray_3",
+   "baseColor": [
+    0.7098039984703064,
+    0.7098039984703064,
+    0.7098039984703064,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.4117650091648102,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "chrome1",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "detail_glass_cle2",
+   "baseColor": [
+    0.0784313976764679,
+    0.0784313976764679,
+    0.0784313976764679,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.749019980430603,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true,
+   "lamp": "head"
+  },
+  {
+   "name": "detail_glass_red2",
+   "baseColor": [
+    0.800000011920929,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.7882350087165833,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true,
+   "lamp": "tail"
+  },
+  {
+   "name": "edge_color198198198255",
+   "baseColor": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.053609319031238556,
+   "alpha": 0.0,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "edge_color25500255",
+   "baseColor": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.0,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "edge_color303030255",
+   "baseColor": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "glass4",
+   "baseColor": [
+    0.37647101283073425,
+    0.37647101283073425,
+    0.37647101283073425,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.5803920030593872,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true,
+   "lamp": "head"
+  },
+  {
+   "name": "material",
+   "baseColor": [
+    0.6431369781494141,
+    0.6980389952659607,
+    0.7333329916000366,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "material_114",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": "Real/FocusPolice/Image_3.png",
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "material_122",
+   "baseColor": [
+    0.0,
+    0.01904837042093277,
+    0.057825397700071335,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 0.9411759972572327,
+   "role": "glass",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "blend",
+   "transparent": true
+  },
+  {
+   "name": "material_79",
+   "baseColor": [
+    0.800000011920929,
+    0.800000011920929,
+    0.800000011920929,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": "Real/FocusPolice/Image_0.png",
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "misc2",
+   "baseColor": [
+    0.17647099494934082,
+    0.17647099494934082,
+    0.17647099494934082,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  },
+  {
+   "name": "reflector2",
+   "baseColor": [
+    0.5411760210990906,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6000000238418579,
+   "alpha": 1.0,
+   "role": "other",
+   "baseMap": null,
+   "normalMap": null,
+   "msMap": null,
+   "alphaMode": "opaque",
+   "transparent": false
+  }
+ ],
+ "lights": [
+  {
+   "kind": "reverse",
+   "pos": [
+    0.6616,
+    0.8745,
+    -1.9081
+   ],
+   "size": 0.0647
+  },
+  {
+   "kind": "head",
+   "pos": [
+    0.6557,
+    0.6639,
+    1.8688
+   ],
+   "size": 0.2605
+  },
+  {
+   "kind": "reverse",
+   "pos": [
+    -0.6482,
+    0.8744,
+    -1.9081
+   ],
+   "size": 0.0647
+  },
+  {
+   "kind": "head",
+   "pos": [
+    -0.6422,
+    0.6639,
+    1.8688
+   ],
+   "size": 0.2605
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    0.7325,
+    0.6682,
+    1.8
+   ],
+   "size": 0.0248
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    -0.7191,
+    0.6682,
+    1.8
+   ],
+   "size": 0.0248
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    0.7297,
+    0.8822,
+    -1.7469
+   ],
+   "size": 0.2001
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    -0.7162,
+    0.8822,
+    -1.7469
+   ],
+   "size": 0.2001
+  }
+ ]
+}

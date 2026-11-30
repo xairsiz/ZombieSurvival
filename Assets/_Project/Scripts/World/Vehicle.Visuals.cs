@@ -24,6 +24,26 @@ namespace ZS
 
         float spinFront, spinRear, steerShown, lastSteerAngle;
         bool lastHandbrake;
+        // suspension over bumps (remaster): the ground under each axle and side last frame, and the body's heave
+        float groundFront, groundRear, groundLeft, groundRight, heave, heaveVel;
+        bool groundPrimed;
+        Vector3 pivotRestPos;
+        /// <summary>Metres the body rides above (+) or below its rest height on its springs, for tests.</summary>
+        public float BodyHeave => heave;
+
+        /// <summary>A step in the ground under the axles this frame (metres): the body is kicked on its springs, nose
+        /// up when the front climbs a kerb, then the tail; a side that drops rolls it. Capped, so a teleport or a
+        /// wall-sized step can't throw it.</summary>
+        void Bump(float front, float rear, float left, float right, float dt)
+        {
+            if (!bodyPivot || dt <= 0f) return;
+            float Cap(float d) => Mathf.Clamp(d, -0.2f, 0.2f);
+            front = Cap(front); rear = Cap(rear); left = Cap(left); right = Cap(right);
+            // the wheels rise into the arches first: the body is left behind (down), then sprung back up
+            heaveVel -= (front + rear) * 0.5f * 9f;
+            // degrees per metre of step: the climbing axle lifts its end of the body
+            leanVel += new Vector2(-(front - rear) * 260f, (left - right) * 220f);
+        }
         Vector2 lean, leanVel;                      // x = pitch, y = roll, in degrees
         float lastVLong;
         Quaternion pivotRest = Quaternion.identity;
@@ -37,7 +57,7 @@ namespace ZS
 
         void InitVisuals()
         {
-            if (bodyPivot) pivotRest = bodyPivot.localRotation;
+            if (bodyPivot) { pivotRest = bodyPivot.localRotation; pivotRestPos = bodyPivot.localPosition; }
             visualsReady = wheelFL || wheelFR || wheelRL || wheelRR || bodyPivot;
         }
 
@@ -79,10 +99,15 @@ namespace ZS
                 {
                     leanVel += ((target - lean) * 55f - leanVel * 8.5f) * h;
                     lean += leanVel * h;
+                    // heave: about 1.6 Hz, damped a little more than the lean
+                    heaveVel += (-heave * 100f - heaveVel * 9f) * h;
+                    heave += heaveVel * h;
                 }
                 lean.x = Mathf.Clamp(lean.x, -maxPitch * 1.4f, maxPitch * 1.4f);
                 lean.y = Mathf.Clamp(lean.y, -maxRoll * 1.4f, maxRoll * 1.4f);
+                heave = Mathf.Clamp(heave, -0.07f, 0.05f);
                 bodyPivot.localRotation = pivotRest * Quaternion.Euler(lean.x, 0f, lean.y);
+                bodyPivot.localPosition = pivotRestPos + Vector3.up * heave;
             }
             lastVLong = vLong;
         }
@@ -91,9 +116,11 @@ namespace ZS
         void ResetVisuals()
         {
             lean = leanVel = Vector2.zero;
+            heave = heaveVel = 0f;
+            groundPrimed = false;
             lastSteerAngle = 0f;
             lastVLong = 0f;
-            if (bodyPivot) bodyPivot.localRotation = pivotRest;
+            if (bodyPivot) { bodyPivot.localRotation = pivotRest; bodyPivot.localPosition = pivotRestPos; }
         }
     }
 }

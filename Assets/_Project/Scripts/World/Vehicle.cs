@@ -73,6 +73,20 @@ namespace ZS
         Vector3 camVel;
         readonly RaycastHit[] hits = new RaycastHit[16];
         readonly Collider[] overlaps = new Collider[24];
+        VehicleLights lights;
+        VehicleDamage damage;
+        // camera feel (remaster): trauma 0..1 drives a rotation-only shake (Eiserloh's trauma squared); the field of
+        // view widens with speed. baseFov is the player's own, put back on getting out.
+        float trauma, baseFov = -1f, shownFovKick;
+        /// <summary>Zombies this car has already struck, and when: the speed loss and the thud happen once per body,
+        /// though the overlap test hits it on every frame it stays in front of the bumper.</summary>
+        readonly System.Collections.Generic.Dictionary<Zombie, float> struck = new System.Collections.Generic.Dictionary<Zombie, float>();
+        public VehicleLights Lights => lights;
+        public VehicleDamage Damage => damage;
+        /// <summary>Camera shake (0..1), for tests and the HUD.</summary>
+        public float Trauma => trauma;
+        /// <summary>Kicks the camera: crashes, zombie hits, kerbs.</summary>
+        public void AddTrauma(float amount) => trauma = Mathf.Clamp01(trauma + amount);
 
         const string PartsId = "engine_parts", FuelId = "fuel_can";
 
@@ -90,6 +104,8 @@ namespace ZS
             own = GetComponentsInChildren<Collider>(true);
             yaw = transform.eulerAngles.y;
             cockpit = GetComponent<Cockpit>();
+            lights = GetComponent<VehicleLights>();
+            damage = GetComponent<VehicleDamage>();
             InitVisuals();
         }
 
@@ -213,6 +229,9 @@ namespace ZS
             var cam = driver.cam.transform;
             camParent = cam.parent; camLocalPos = cam.localPosition; camLocalRot = cam.localRotation;
             camStartPos = cam.position; camStartRot = cam.rotation;
+            baseFov = driver.cam.fieldOfView;
+            trauma = 0f; shownFovKick = 0f; camSmoothSet = false; slideLook = 0f; groundPrimed = false;
+            struck.Clear();
             cam.SetParent(null, true);
             yaw = transform.eulerAngles.y;
             lookYaw = lookPitch = 0f;
@@ -258,6 +277,9 @@ namespace ZS
             var cam = player.cam.transform;
             cam.SetParent(camParent, false);
             cam.localPosition = camLocalPos; cam.localRotation = camLocalRot;
+            if (baseFov > 1f) player.cam.fieldOfView = baseFov;
+            baseFov = -1f;
+            if (damage) damage.Calm();
             player.SetDriving(false);
             player.Teleport(spot + Vector3.up * 0.1f, yaw);
             var gm = GameManager.I;
@@ -297,11 +319,32 @@ namespace ZS
         /// each a seamless loop. The idle carries the sound near idle revs, the working loop takes over with revs and
         /// throttle; each is pitched by how far the revs are from where it was recorded.
         /// </summary>
+        AudioLowPassFilter engineFilter;
+        VehicleEngineSynth engineSynth;
+        float load;
+        Transform engineAudio;
+
         void EnsureEngineAudio()
         {
+            // the engine's sources live on a child under the bonnet with its own low-pass (a filter acts on every
+            // source on its object, so the skid and the alarm stay on the car itself), plus a synthesized firing-pulse
+            // layer that follows the revs exactly (remaster: one recording pitched across the range sounded thin)
+            if (!engineAudio)
+            {
+                engineAudio = new GameObject("EngineAudio").transform;
+                engineAudio.SetParent(transform, false);
+                engineAudio.localPosition = new Vector3(0f, 0.6f, halfExtents.z * 0.6f);
+                var synthGo = new GameObject("EngineSynth");
+                synthGo.transform.SetParent(engineAudio, false);
+                var ss = synthGo.AddComponent<AudioSource>();
+                ss.playOnAwake = false; ss.loop = true; ss.spatialBlend = 0.4f; ss.dopplerLevel = 0f;
+                ss.minDistance = 4f; ss.maxDistance = 70f; ss.rolloffMode = AudioRolloffMode.Linear;
+                engineSynth = synthGo.AddComponent<VehicleEngineSynth>();
+            }
+            if (engineSynth) engineSynth.Begin();
             AudioSource Make(string group)
             {
-                var s = gameObject.AddComponent<AudioSource>();
+                var s = engineAudio.gameObject.AddComponent<AudioSource>();
                 s.loop = true; s.playOnAwake = false; s.spatialBlend = 0.4f;
                 s.minDistance = 4f; s.maxDistance = 90f; s.rolloffMode = AudioRolloffMode.Linear; s.dopplerLevel = 0f;
                 s.clip = AudioFX.Ensure() ? AudioFX.I.Resolve(group, out _) : null;
@@ -309,6 +352,13 @@ namespace ZS
             }
             if (!engine) engine = Make(diesel ? "car_engine_diesel" : "car_engine");
             if (!engineDrive) engineDrive = Make(diesel ? "car_engine_diesel_drive" : "car_engine_drive");
+            // the low-pass only after its object has a source: Unity refuses an audio filter on an object with none
+            // (every driving test failed on that refusal and the null that followed, 2026-11-30)
+            if (!engineFilter)
+            {
+                engineFilter = engineAudio.gameObject.AddComponent<AudioLowPassFilter>();
+                if (engineFilter) engineFilter.cutoffFrequency = 3000f;
+            }
             if (engine.clip && !engine.isPlaying) engine.Play();
             if (engineDrive.clip && !engineDrive.isPlaying) { engineDrive.volume = 0f; engineDrive.Play(); }
         }
@@ -317,6 +367,7 @@ namespace ZS
         {
             if (engine) engine.Stop();
             if (engineDrive) engineDrive.Stop();
+            if (engineSynth) engineSynth.End();
         }
 
         /// <summary>Zombies beating on the car while you sit in it.</summary>
@@ -324,7 +375,7 @@ namespace ZS
         {
             if (condition <= 0f) return;
             condition = Mathf.Max(0f, condition - damage * 0.0012f);   // fourth playtest: the car needed more health
-            if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.25f; AudioFX.Play("impact_metal", transform.position, 0.9f, 0.8f, 0.15f, 40f); }
+            if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.25f; AudioFX.Play("impact_metal", transform.position, 0.9f, 0.8f, 0.15f, 40f); AddTrauma(0.1f); }
             if (driver) driver.Punch(Random.Range(-2.5f, 2.5f));
             if (condition <= 0f) Die();
         }
@@ -363,6 +414,7 @@ namespace ZS
                 if (kb.leftCtrlKey.wasPressedThisFrame) ShiftDown();
                 if (kb.rKey.wasPressedThisFrame) Restart();
                 if (kb.hKey.wasPressedThisFrame) { AudioFX.Play("car_horn", transform.position, 1f, 1f, 0f, 120f); NoiseSystem.Emit(transform.position, 110f); }
+                if (kb.lKey.wasPressedThisFrame && lights) lights.ToggleHeadlights();
                 if (kb.vKey.wasPressedThisFrame && cockpit) { cockpitView = !cockpitView; PreferCockpit = cockpitView; }
                 if (kb.eKey.wasPressedThisFrame && TryExitByKey()) return;
             }
@@ -419,16 +471,24 @@ namespace ZS
             if (engine && engine.isPlaying)
             {
                 float master = AudioFX.I ? AudioFX.I.masterVolume : 1f;
+                // load (remaster, research E15-16): on load with the throttle in gear, off load when lifting at revs;
+                // a gear change cuts it for its fraction of a second, so the note dips with the shift
                 float gas = Mathf.Clamp01(Mathf.Abs(throttle));
-                float work = Mathf.Clamp01(Mathf.Max((Rpm - idleRpm * 1.15f) / (idleRpm * 1.6f), gas * 0.65f));
+                if (Shifting) gas = 0f;
+                load = Mathf.MoveTowards(load, gas, dt * (gas > load ? 6f : 3f));
+                float work = Mathf.Clamp01(Mathf.Max((Rpm - idleRpm * 1.15f) / (idleRpm * 1.6f), load * 0.65f));
                 engine.pitch = Mathf.Clamp(Rpm / idleRpm, 0.6f, 2.4f);
                 engine.volume = (1f - work) * 0.6f * master;
                 if (engineDrive && engineDrive.clip)
                 {
                     engineDrive.pitch = Mathf.Clamp(Rpm / (idleRpm * (diesel ? 1.5f : 1.25f)), 0.6f, 2.9f);
-                    engineDrive.volume = work * (0.5f + 0.25f * gas) * master;
+                    engineDrive.volume = work * (0.38f + 0.37f * load) * master;
                 }
                 else engine.volume = Mathf.Max(engine.volume, 0.45f * master);           // no working loop: the idle carries it
+                // off load the exhaust note is duller (a low-pass that opens with the throttle); the cockpit hears the
+                // engine through the bulkhead, so it is a little duller still
+                if (engineFilter) engineFilter.cutoffFrequency = Mathf.Lerp(InCockpit ? 1500f : 2200f, 16000f, Mathf.Clamp01(load * 0.85f + Rpm / redline * 0.3f));
+                if (engineSynth) engineSynth.Set(Rpm, load, diesel, master * (InCockpit ? 0.2f : 0.16f));
             }
             noiseTimer -= dt;
             if (noiseTimer <= 0f && power && !Stalled)
@@ -460,6 +520,7 @@ namespace ZS
                 Vector3 half = new Vector3(halfExtents.x * 0.9f, halfExtents.y * 0.6f, halfExtents.z * 0.95f);
                 float room = dist;
                 Vector3 wallNormal = Vector3.zero;
+                Collider wallCol = null;
                 int n = Physics.BoxCastNonAlloc(centre, half, dir, hits, Quaternion.Euler(0f, yaw, 0f), dist + 0.08f, Layers.WorldMask, QueryTriggerInteraction.Ignore);
                 bool blocked = false;
                 for (int i = 0; i < n; i++)
@@ -468,7 +529,7 @@ namespace ZS
                     if (!c || IsOwn(c) || c is TerrainCollider) continue;
                     if (hits[i].distance <= 0f) continue;              // already touching (e.g. parked against something): let it pull away
                     float gap = Mathf.Max(0f, hits[i].distance - 0.08f);
-                    if (gap < room) { room = gap; wallNormal = hits[i].normal; }
+                    if (gap < room) { room = gap; wallNormal = hits[i].normal; wallCol = c; }
                     blocked = true;
                 }
                 pos += dir * room;
@@ -477,8 +538,19 @@ namespace ZS
                     Vector3 nrm = new Vector3(wallNormal.x, 0f, wallNormal.z);
                     nrm = nrm.sqrMagnitude > 1e-4f ? nrm.normalized : -dir;
                     float impact = Mathf.Max(0f, -Vector3.Dot(vel, nrm));     // the part of the speed that went into the wall
+                    // a parked car that is rammed (or only nudged hard) sets its alarm off (remaster)
+                    if (impact > 1.2f && wallCol)
+                    {
+                        var other = wallCol.GetComponentInParent<VehicleLights>();
+                        if (other && other != lights) other.TriggerAlarm();
+                    }
+                    if (impact > 1.5f) AddTrauma(Mathf.Clamp01(impact * 0.06f));
                     if (impact > 3.5f)
                     {
+                        // the front takes it: a crack in the glass on a hard one, a headlight on a very hard one
+                        bool frontal = Vector3.Dot(dir, transform.forward) > 0.5f;
+                        if (damage && impact > 8f) damage.AddCrack();
+                        if (lights && frontal && impact > 6.5f) lights.BreakHeadlight();
                         AudioFX.Play("car_crash", pos, Mathf.Clamp01(impact / 10f), 1f, 0.1f, 80f);
                         NoiseSystem.Emit(pos, 60f);
                         condition = Mathf.Max(0f, condition - impact * 0.005f);
@@ -499,6 +571,19 @@ namespace ZS
             Vector3 fl = Ground(pos + flat * new Vector3(-hx, 0, hz)), fr = Ground(pos + flat * new Vector3(hx, 0, hz));
             Vector3 rl = Ground(pos + flat * new Vector3(-hx, 0, -hz)), rr = Ground(pos + flat * new Vector3(hx, 0, -hz));
             float y = (fl.y + fr.y + rl.y + rr.y) * 0.25f;
+            // the suspension's share (remaster): a sudden step under a wheel (a kerb, a pothole, a body) jolts the body
+            // on its springs and the camera; the chassis itself follows the ground as before
+            if (groundPrimed)
+            {
+                float dF = (fl.y + fr.y) * 0.5f - groundFront, dR = (rl.y + rr.y) * 0.5f - groundRear;
+                float dL = (fl.y + rl.y) * 0.5f - groundLeft, dRt = (fr.y + rr.y) * 0.5f - groundRight;
+                Bump(dF, dR, dL, dRt, dt);
+                float jolt = Mathf.Max(Mathf.Abs(dF), Mathf.Abs(dR));
+                if (jolt > 0.04f && vel.magnitude > 3f) AddTrauma(Mathf.Clamp01(jolt * 1.6f));
+            }
+            groundFront = (fl.y + fr.y) * 0.5f; groundRear = (rl.y + rr.y) * 0.5f;
+            groundLeft = (fl.y + rl.y) * 0.5f; groundRight = (fr.y + rr.y) * 0.5f;
+            groundPrimed = true;
             Vector3 f = (fl + fr) * 0.5f - (rl + rr) * 0.5f, r = (fr + rr) * 0.5f - (fl + rl) * 0.5f;
             Vector3 up = Vector3.Cross(f, r).normalized;
             if (up.y < 0.5f) up = Vector3.up;                           // nonsense sample (a wall, a drop): stay level
@@ -522,10 +607,19 @@ namespace ZS
         }
 
         /// <summary>Anything undead in front of a moving car gets hit; each one costs speed and bodywork.</summary>
+        /// <summary>Closing speeds (m/s) of the impact tiers (remaster, research VD1): under 9 km/h a push and a
+        /// stumble; 9-25 km/h a knock-down; over 25 km/h a launch over or off the bonnet.</summary>
+        public const float PushSpeed = 2.5f, LaunchSpeed = 6.95f;
+        /// <summary>The tier of the last zombie this car struck (0 push, 1 knock-down, 2 launch), for tests.</summary>
+        public int LastImpactTier { get; private set; } = -1;
+        public float LastImpactSpeed { get; private set; }
+
+        /// <summary>Anything undead in front of a moving car gets hit; each one costs speed and bodywork. The damage
+        /// is the game's (speed x 11 every frame the body is in front of the bumper); what is new is how it reads.</summary>
         void RunDown()
         {
             float v = vel.magnitude;
-            if (v < 2.5f) return;
+            if (v < 0.8f) return;
             Vector3 dir = new Vector3(vel.x, 0f, vel.z).normalized;
             Vector3 centre = transform.position + Vector3.up * 0.85f + dir * (halfExtents.z + 0.2f);
             int n = Physics.OverlapBoxNonAlloc(centre, new Vector3(halfExtents.x, 0.85f, 0.45f), overlaps, transform.rotation, 1 << Layers.Zombie, QueryTriggerInteraction.Ignore);
@@ -535,11 +629,82 @@ namespace ZS
                 var z = hz ? hz.owner : null;
                 if (!z || z.IsDead) continue;
                 bool huge = z.variant == ZombieVariant.Giant, big = z.variant == ZombieVariant.Brute;
-                z.TakeDamage(new DamageInfo { amount = v * 11f, point = z.transform.position + Vector3.up, direction = (dir + Vector3.up * 0.15f).normalized, melee = true, knockback = 2.5f });
-                vel *= huge ? 0.25f : big ? 0.6f : 0.86f;
+                var id = z;
+                bool first = !struck.TryGetValue(id, out float lastHit) || Time.time - lastHit > 0.6f;
+                Vector3 at = z.transform.position + Vector3.up;
+                if (v < PushSpeed)
+                {
+                    // walking pace: the bumper shoves it and it stumbles (no damage); it still slows the car
+                    if (!first) continue;
+                    struck[id] = Time.time;
+                    z.TakeDamage(new DamageInfo { amount = 0f, point = at, direction = dir, melee = true, knockback = 1.4f });
+                    vel *= huge ? 0.4f : big ? 0.8f : 0.96f;
+                    LastImpactTier = 0; LastImpactSpeed = v;
+                    if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.2f; AudioFX.Play("impact_metal", at, 0.45f, 0.75f, 0.1f, 25f); }
+                    continue;
+                }
+                bool killed = z.TakeDamage(new DamageInfo { amount = v * 11f, point = at, direction = (dir + Vector3.up * 0.15f).normalized, melee = true, knockback = 2.5f });
                 condition = Mathf.Max(0f, condition - (huge ? 0.02f : big ? 0.008f : 0.0025f));
-                if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.12f; AudioFX.Play("body_fall", z.transform.position, 1f, 0.85f, 0.1f, 40f); }
+                if (first)
+                {
+                    struck[id] = Time.time;
+                    // speed lost per body (research VD1): 3-6% for a common, 25-40% for a brute, a giant stops it
+                    vel *= huge ? 0.25f : big ? Random.Range(0.6f, 0.75f) : Random.Range(0.94f, 0.97f);
+                    LastImpactTier = v < LaunchSpeed ? 1 : 2; LastImpactSpeed = v;
+                    // the thud: flesh, and the bonnet's metal on a fast hit
+                    AudioFX.Play("body_fall", at, 1f, 0.85f, 0.1f, 40f);
+                    if (v >= LaunchSpeed) AudioFX.Play("impact_metal", at, Mathf.Clamp01(v / 14f), 0.7f, 0.1f, 45f);
+                    AddTrauma(Mathf.Clamp(0.12f + v * 0.025f, 0f, 0.45f) * (big || huge ? 1.6f : 1f));
+                    if (driver) driver.Punch(Random.Range(-1.5f, 1.5f) * Mathf.Clamp01(v / 8f));
+                    if (damage)
+                    {
+                        damage.AddBlood(at, v);
+                        if ((v >= LaunchSpeed && Random.value < 0.22f) || ((big || huge) && v > 4f)) damage.AddCrack();
+                    }
+                    if (lights && v > 9f && (big || huge || Random.value < 0.08f)) lights.BreakHeadlight();
+                }
+                if (killed) Launch(z, v, dir, big || huge);
                 if (condition <= 0f) { Die(); break; }
+            }
+            // forget bodies left behind a while ago
+            if (struck.Count > 32)
+            {
+                var old = new System.Collections.Generic.List<Zombie>();
+                foreach (var kv in struck) if (!kv.Key || Time.time - kv.Value > 2f) old.Add(kv.Key);
+                foreach (var k in old) struck.Remove(k);
+            }
+        }
+
+        /// <summary>
+        /// The killing hit throws the ragdoll with the car's speed (remaster, research VD1): 9-25 km/h knocks it down
+        /// (the car's velocity x 0.6 plus 2 m/s up); faster launches it, up over the bonnet or tumbling ahead and to the
+        /// side. The ragdoll's own speed cap (5 m/s, for bodies that only crumple) is lifted for these bodies, and they
+        /// never collide with this car (a kinematic body moved by setting its transform would only shove them into the
+        /// road).
+        /// </summary>
+        void Launch(Zombie z, float v, Vector3 dir, bool heavy)
+        {
+            var bodies = z.GetComponentsInChildren<Rigidbody>();
+            if (bodies.Length == 0) return;
+            Vector3 side = Vector3.Cross(Vector3.up, dir) * Random.Range(-1f, 1f);
+            Vector3 throwVel;
+            if (v < LaunchSpeed) throwVel = vel * 0.6f + Vector3.up * 2f;
+            else
+            {
+                // up and over: slower than the car along the road (it slides up the bonnet), a big lift, a little sideways
+                float lift = Mathf.Lerp(3f, 6.5f, Mathf.InverseLerp(LaunchSpeed, 22f, v)) * (heavy ? 0.6f : 1f);
+                throwVel = vel * Random.Range(0.7f, 0.95f) + Vector3.up * lift + side * v * 0.18f;
+            }
+            float cap = Mathf.Max(5f, throwVel.magnitude * 1.3f);
+            foreach (var c in z.GetComponentsInChildren<Collider>())
+                if (c.enabled) for (int k = 0; k < own.Length; k++) if (own[k] && own[k].enabled) Physics.IgnoreCollision(c, own[k], true);
+            foreach (var rb in bodies)
+            {
+                if (rb.isKinematic) continue;
+                rb.maxLinearVelocity = cap;
+                rb.maxAngularVelocity = 14f;
+                rb.linearVelocity = throwVel + Random.insideUnitSphere * 0.6f;
+                rb.angularVelocity = Random.insideUnitSphere * (v < LaunchSpeed ? 3f : 8f);
             }
         }
 
@@ -566,7 +731,7 @@ namespace ZS
                 lookPitch = Mathf.Lerp(lookPitch, 0f, k);
             }
             lookYaw = Mathf.Repeat(lookYaw + 180f, 360f) - 180f;
-            if (fp) { CockpitCamera(cam); return; }
+            if (fp) { CockpitCamera(cam); camSmoothRot = cam.rotation; CameraFeel(cam, true, dt); return; }
             lookPitch = Mathf.Clamp(lookPitch, -18f, 40f);
             Vector3 focus = transform.position + Vector3.up * (halfExtents.y * 2f + 0.5f);
             Quaternion orbit = Quaternion.Euler(12f + lookPitch, yaw + lookYaw, 0f);
@@ -576,8 +741,46 @@ namespace ZS
                 want = focus + to.normalized * Mathf.Max(1.2f, hit.distance - 0.2f);
             bool looking = lookIdle < 0.3f;   // follow the mouse tightly, the car softly
             cam.position = Vector3.SmoothDamp(cam.position, want, ref camVel, looking ? 0.03f : 0.12f);
-            Vector3 target = focus + Quaternion.Euler(0f, yaw + lookYaw, 0f) * Vector3.forward * 4f;
-            cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(target - cam.position), 1f - Mathf.Exp((looking ? -30f : -12f) * dt));
+            // in a slide the camera looks a third of the way towards where the car is going (research F18), so you can
+            // see your line while sideways
+            float slideYaw = Drifting && Speed > 0f ? Mathf.Clamp(SlipAngle, -45f, 45f) * 0.35f : 0f;
+            slideLook = Mathf.Lerp(slideLook, slideYaw, 1f - Mathf.Exp(-4f * dt));
+            Vector3 target = focus + Quaternion.Euler(0f, yaw + lookYaw - slideLook, 0f) * Vector3.forward * 4f;
+            if (!camSmoothSet) { camSmoothRot = cam.rotation; camSmoothSet = true; }
+            camSmoothRot = Quaternion.Slerp(camSmoothRot, Quaternion.LookRotation(target - cam.position), 1f - Mathf.Exp((looking ? -30f : -12f) * dt));
+            cam.rotation = camSmoothRot;
+            CameraFeel(cam, false, dt);
+        }
+
+        Quaternion camSmoothRot;
+        bool camSmoothSet;
+        float slideLook;
+
+        /// <summary>
+        /// Speed and impacts you can feel (remaster, research F18 and VD2): the field of view widens with speed (up to
+        /// +8 degrees in the chase view, +4 in the cockpit), trauma from crashes and zombie hits shakes the view in yaw
+        /// and pitch only (no roll, no movement: research warns roll and translation sicken and clip), and fast driving
+        /// adds a faint road buzz. Trauma decays in about a second.
+        /// </summary>
+        void CameraFeel(Transform cam, bool cockpitView, float dt)
+        {
+            var c = driver ? driver.cam : null;
+            if (!c) return;
+            if (baseFov < 1f) baseFov = c.fieldOfView;
+            float speed = vel.magnitude;
+            float kick = (cockpitView ? 4f : 8f) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(8f, 38f, speed));
+            shownFovKick = Mathf.Lerp(shownFovKick, kick, 1f - Mathf.Exp(-2.5f * dt));
+            c.fieldOfView = baseFov + shownFovKick;
+
+            trauma = Mathf.MoveTowards(trauma, 0f, dt * 1.1f);
+            float buzz = Mathf.InverseLerp(14f, 40f, speed) * 0.12f;
+            float shake = trauma * trauma + buzz * buzz;
+            if (shake < 0.0005f) return;
+            float t = Time.time * (cockpitView ? 22f : 18f);
+            float maxDeg = cockpitView ? 3.2f : 4.5f;
+            float yawS = (Mathf.PerlinNoise(t, 1.7f) * 2f - 1f) * maxDeg * shake;
+            float pitchS = (Mathf.PerlinNoise(4.1f, t) * 2f - 1f) * maxDeg * shake;
+            cam.rotation = cam.rotation * Quaternion.Euler(pitchS, yawS, 0f);
         }
 
         /// <summary>First person in the driver's seat (VEH005): the head rides the body's lean, the mouse looks round

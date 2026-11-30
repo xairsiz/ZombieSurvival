@@ -3,6 +3,8 @@
  "length": 4.72,
  "wheelRadius": 0.3150207971023792,
  "interior": true,
+ "hasCockpit": false,
+ "cockpit": {},
  "materials": [
   {
    "name": "FarGlass_5",
@@ -200,7 +202,8 @@
    "normalMap": "Real/W123/Image_2.png",
    "msMap": null,
    "alphaMode": "blend",
-   "transparent": true
+   "transparent": true,
+   "lamp": "head"
   },
   {
    "name": "metal",
@@ -290,7 +293,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "blend",
-   "transparent": true
+   "transparent": true,
+   "lamp": "tail"
   },
   {
    "name": "turn_signal",
@@ -308,7 +312,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "blend",
-   "transparent": true
+   "transparent": true,
+   "lamp": "indicator"
   },
   {
    "name": "tyre",
@@ -345,6 +350,98 @@
    "msMap": null,
    "alphaMode": "blend",
    "transparent": true
+  }
+ ],
+ "lights": [
+  {
+   "kind": "reverse",
+   "pos": [
+    0.5381,
+    0.6374,
+    -2.5236
+   ],
+   "size": 0.1033
+  },
+  {
+   "kind": "head",
+   "pos": [
+    0.5205,
+    0.632,
+    1.9861
+   ],
+   "size": 0.2998
+  },
+  {
+   "kind": "reverse",
+   "pos": [
+    -0.5378,
+    0.6374,
+    -2.5236
+   ],
+   "size": 0.1033
+  },
+  {
+   "kind": "head",
+   "pos": [
+    -0.5202,
+    0.632,
+    1.9861
+   ],
+   "size": 0.2998
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    0.8279,
+    0.6315,
+    -2.454
+   ],
+   "size": 0.1401
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    0.7974,
+    0.6307,
+    1.9457
+   ],
+   "size": 0.1585
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    -0.8277,
+    0.6315,
+    -2.454
+   ],
+   "size": 0.1401
+  },
+  {
+   "kind": "indicator",
+   "pos": [
+    -0.7971,
+    0.6307,
+    1.9457
+   ],
+   "size": 0.1585
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    0.619,
+    0.6372,
+    -2.5168
+   ],
+   "size": 0.2206
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    -0.6187,
+    0.6372,
+    -2.5168
+   ],
+   "size": 0.2206
   }
  ]
 }

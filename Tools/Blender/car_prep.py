@@ -23,6 +23,20 @@
 # Out: SourceAssets/Cars/Car_<Name>.fbx, Car_<Name>.materials.json, textures in SourceAssets/Cars/Real/<Name>/.
 # Names in "delete", "tyre" and "fixed" match parts of object or material names, any case. "fixed" parts sit by a
 # wheel but stay on the body (brake calipers: they don't spin).
+# Remaster additions (2026-11-30), all optional, absent = the old behaviour:
+#   "rotate": [rx, ry, rz]   degrees, applied first (a model exported lying on its nose: the ambulance)
+#   "split": [keys]          objects broken into their loose pieces first (four wheels baked into one mesh)
+#   "extract": [{"object": key, "box": [min xyz, max xyz], "name": "SteerRim"}]  loose pieces of an object lying
+#                            wholly inside a box (GLB coordinates) moved into their own object (a steering wheel
+#                            modelled into the dashboard mesh); its name can then go in "cockpit"/"steer" as "=SteerRim"
+#   "static": true           parked scenery (bus, fire engine, army truck): no wheels, no cockpit; nose to -Y, scaled
+#                            to "length", lowest point on z = 0, origin at the footprint centre
+#   "cockpit": {"dials": "auto"}  a speed and an rpm dial placed behind the steering wheel's top and snapped onto the
+#                            first dashboard surface along the line from the eye
+#   "lamps": {"head"|"tail"|"indicator"|"reverse": [material keys]}  lamp materials: each record gets "lamp": kind and
+#                            the JSON gets "lights": one entry per kind and side (Unity car coordinates)
+#   "lights": [{"kind": .., "pos": [GLB xyz], "size": r}]  lamps placed by hand (lamps painted into a texture atlas);
+#                            each is mirrored to the other side of the car
 import bpy, bmesh, sys, os, json, math, re
 from mathutils import Vector, Matrix
 
@@ -111,7 +125,35 @@ def clear_custom_normals(o):
 # "fix_normals": a model built with faces pointing inward (the W123's bonnet: 99% of its faces) looks right on
 # Sketchfab and in Blender, which draw both sides, and see-through in Unity, which draws only the front. Every
 # connected piece is turned to face out, and its normals rebuilt (smooth, edges over 35 degrees hard).
-if cfg.get("fix_normals"):
+if cfg.get("fix_normals") == "objects":
+    # "objects": whole parts built inside-out are turned round, nothing else. Models drawn double-sided (every face
+    # twice, back to back: half their area faces in) must keep both layers: recalculating them per connected piece
+    # made both layers face out and z-fight (the police car's camo pattern, remaster 2026-11-30). A part is turned
+    # when more than 75% of its area faces the car's centre.
+    allpts = [v.co for o in scene.objects if o.type == 'MESH' for v in o.data.vertices]
+    ctr = Vector((sum(p.x for p in allpts), sum(p.y for p in allpts), sum(p.z for p in allpts))) / max(1, len(allpts))
+    mn = Vector((min(p.x for p in allpts), min(p.y for p in allpts), min(p.z for p in allpts)))
+    mx = Vector((max(p.x for p in allpts), max(p.y for p in allpts), max(p.z for p in allpts)))
+    ctr = (mn + mx) / 2
+    turned = 0
+    for o in [o for o in scene.objects if o.type == 'MESH']:
+        a_in = a_all = 0.0
+        for f in o.data.polygons:
+            a_all += f.area
+            if f.normal.dot(f.center - ctr) < 0:
+                a_in += f.area
+        if a_all > 0 and a_in / a_all > 0.75:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(o.data)
+            bm.free()
+            clear_custom_normals(o)
+            o.data.shade_smooth()
+            o.data.set_sharp_from_angle(angle=math.radians(35))
+            turned += 1
+    print(f"NORMALS turned {turned} inside-out parts round (double-sided parts kept)")
+elif cfg.get("fix_normals"):
     flipped = 0
     for o in [o for o in scene.objects if o.type == 'MESH']:
         bm = bmesh.new()
@@ -127,6 +169,26 @@ if cfg.get("fix_normals"):
     print(f"NORMALS turned {flipped} faces to face out; normals rebuilt by angle")
 for o in [o for o in scene.objects if o.type != 'MESH']:
     bpy.data.objects.remove(o, do_unlink=True)
+static = bool(cfg.get("static"))
+
+
+def split_loose(o):
+    """o broken into one object per loose piece (Blender's own "separate by loose parts")."""
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.separate(type='LOOSE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+for key in cfg.get("split", []):
+    for o in [o for o in scene.objects if o.type == 'MESH' and (o.name == key[1:] if key.startswith("=") else
+                                                                   any(key.lower() in n.lower() for n in [o.name] + [m.name for m in o.data.materials if m]))]:
+        before = len(scene.objects)
+        split_loose(o)
+        print(f"SPLIT {o.name}: {len(scene.objects) - before + 1} pieces")
 
 
 def bbox(objs):
@@ -199,11 +261,113 @@ for c in cfg.get("cut", []):
     else:
         print(f"CUT: no object named {c['object']}")
 
+
+def extract_pieces(o, box, new_name):
+    """The loose pieces of o lying wholly inside box (GLB coordinates) moved into a new object new_name (a steering
+    wheel modelled into one dashboard mesh): the copy keeps only those faces, the original loses them."""
+    lo, hi = Vector(box[:3]), Vector(box[3:])
+    inside = lambda v: lo.x <= v.co.x <= hi.x and lo.y <= v.co.y <= hi.y and lo.z <= v.co.z <= hi.z
+    def islands(bm):
+        seen, out = set(), []
+        for f in bm.faces:
+            if f in seen:
+                continue
+            isl, stack = [], [f]
+            seen.add(f)
+            while stack:
+                g = stack.pop()
+                isl.append(g)
+                for v in g.verts:
+                    for h in v.link_faces:
+                        if h not in seen:
+                            seen.add(h)
+                            stack.append(h)
+            out.append(isl)
+        return out
+    copy = o.copy()
+    copy.data = o.data.copy()
+    copy.name = copy.data.name = new_name
+    scene.collection.objects.link(copy)
+    n = 0
+    for ob, keep_inside in ((copy, True), (o, False)):
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        doomed = []
+        for isl in islands(bm):
+            inside_all = all(inside(v) for g in isl for v in g.verts)
+            if inside_all != keep_inside:
+                doomed += isl
+            elif keep_inside:
+                n += len(isl)
+        if doomed:
+            bmesh.ops.delete(bm, geom=doomed, context='FACES')
+        bm.to_mesh(ob.data)
+        bm.free()
+    print(f"EXTRACT {o.name} -> {new_name}: {n} faces inside {box}")
+    return copy
+
+
+def make_steer(spec):
+    """A steering wheel for a model whose cabin has only the hub (GLB coordinates): a rim (torus) round the hub in the
+    plane across the column, with three spokes (three, nine and six o'clock), in one of the model's dark materials.
+    Its name ("SteerRim") goes in "cockpit"/"steer" as "=SteerRim"."""
+    hub, axis = Vector(spec["hub"]), Vector(spec["axis"]).normalized()
+    r, t = spec["radius"], spec.get("thick", spec["radius"] * 0.09)
+    bm = bmesh.new()
+    rot = axis.to_track_quat('Z', 'Y').to_matrix().to_4x4()          # local Z = the column
+    # sweep a small circle round the rim: a torus made by hand (bmesh has no torus primitive)
+    seg, sides = 40, 8
+    rows = []
+    for i in range(seg):
+        a = 2 * math.pi * i / seg
+        c, s = math.cos(a), math.sin(a)
+        rows.append([bm.verts.new(((r + t * math.cos(2 * math.pi * j / sides)) * c, (r + t * math.cos(2 * math.pi * j / sides)) * s,
+                                   t * math.sin(2 * math.pi * j / sides))) for j in range(sides)])
+    for i in range(seg):
+        for j in range(sides):
+            bm.faces.new((rows[i][j], rows[(i + 1) % seg][j], rows[(i + 1) % seg][(j + 1) % sides], rows[i][(j + 1) % sides]))
+    for ang in (0.0, math.pi, -math.pi / 2):                          # spokes: 3, 9 and 6 o'clock (local +Y is up)
+        d = Vector((math.cos(ang), math.sin(ang), 0))
+        res = bmesh.ops.create_cube(bm, size=1.0)
+        L = r * 0.78
+        sc = Matrix.Diagonal((L if abs(d.x) > 0.5 else t * 2.2, L if abs(d.y) > 0.5 else t * 2.2, t * 1.2, 1))
+        bmesh.ops.transform(bm, matrix=Matrix.Translation(d * (r * 0.22 + L / 2)) @ sc, verts=res["verts"])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("SteerRim")
+    bm.to_mesh(me)
+    bm.free()
+    me.transform(Matrix.Translation(hub + axis * spec.get("offset", 0.0)) @ rot)
+    o = bpy.data.objects.new("SteerRim", me)
+    scene.collection.objects.link(o)
+    mat = bpy.data.materials.get(spec.get("material", ""))
+    if mat:
+        me.materials.append(mat)
+    me.shade_smooth()
+    print(f"STEER made: rim r {r} at {tuple(round(v, 3) for v in hub)} column {tuple(round(v, 3) for v in axis)}, material {mat.name if mat else None}")
+    return o
+
+
+if cfg.get("make_steer"):
+    make_steer(cfg["make_steer"])
+
+for e in cfg.get("extract", []):
+    src = next((o for o in scene.objects if o.type == 'MESH' and (o.name == e["object"][1:] if e["object"].startswith("=") else e["object"].lower() in o.name.lower())), None)
+    if src:
+        extract_pieces(src, e["box"], e["name"])
+    else:
+        print(f"EXTRACT: no object matching {e['object']}")
+
 # ------------------------------------------------------------------ nose to -Y
 turn = {"-Y": 0, "+Y": 180, "-X": 90, "+X": -90}[cfg.get("nose", "-Y")]     # degrees about Z that bring the nose to -Y
 # every move of the model from here on is also kept in one matrix: the cockpit points in the config are given in the
 # GLB's own coordinates and follow the model through it
 chain = Matrix.Identity(4)
+if cfg.get("rotate"):
+    rx, ry, rz = (math.radians(a) for a in cfg["rotate"])
+    R0 = Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(ry, 4, 'Y') @ Matrix.Rotation(rx, 4, 'X')
+    for o in scene.objects:
+        o.data.transform(R0)
+    chain = R0 @ chain
 if turn:
     R = Matrix.Rotation(math.radians(turn), 4, 'Z')
     for o in scene.objects:
@@ -225,37 +389,44 @@ if cfg.get("mirror"):
     print("MIRRORED to right-hand drive")
 
 # ------------------------------------------------------------------ wheels from the tyres
-tyres = [o for o in scene.objects if matches(o, cfg["tyre"])]
-# a tyre is round seen from the side (Y/Z) and about as big as the biggest match: a rubber material name also
-# covers mirror seals and window rubbers (the W212's "gum")
-def _yz(o):
-    mn, mx = bbox([o])
-    return mx.y - mn.y, mx.z - mn.z
-big = max(max(_yz(o)) for o in tyres) if tyres else 0
-tyres = [o for o in tyres if max(_yz(o)) >= 0.6 * big and abs(_yz(o)[0] - _yz(o)[1]) <= 0.15 * max(_yz(o))]
-if len(tyres) < 4:
-    raise SystemExit(f"only {len(tyres)} tyre parts matched {cfg['tyre']}")
-mn_all, mx_all = bbox(list(scene.objects))
-centre_all = (mn_all + mx_all) / 2
-# road wheels sit at the car's sides; a spare in the boot sits near the middle and must not join a corner
-# (the W212's did, and pulled the rear axle 0.5 m forward)
-side = {o: abs((bbox([o])[0].x + bbox([o])[1].x) / 2 - centre_all.x) for o in tyres}
-spare = [o for o in tyres if side[o] < 0.6 * max(side.values())]
-if spare:
-    print(f"SPARE {len(spare)} tyre parts near the middle left out of the wheels: {', '.join(o.name for o in spare)}")
-tyres = [o for o in tyres if o not in spare]
-corners = {}
-for o in tyres:
-    mn, mx = bbox([o])
-    c = (mn + mx) / 2
-    key = ("F" if c.y < centre_all.y else "R") + ("L" if c.x > centre_all.x else "R")     # nose -Y, left +X
-    corners.setdefault(key, []).append((c, mx - mn))
-if sorted(corners) != ["FL", "FR", "RL", "RR"]:
-    raise SystemExit(f"tyres don't sit at four corners: {sorted(corners)}")
-for k, v in sorted(corners.items()):
-    print(f"TYRES {k}: " + "; ".join(f"({c.x:.2f}, {c.y:.2f}, {c.z:.2f}) size ({s.x:.2f}, {s.y:.2f}, {s.z:.2f})" for c, s in v))
-wheel_c = {k: sum((c for c, s in v), Vector()) / len(v) for k, v in corners.items()}
-wheel_r = {k: max(max(s.y, s.z) for c, s in v) / 2 for k, v in corners.items()}
+def find_wheels():
+    tyres = [o for o in scene.objects if matches(o, cfg["tyre"])]
+    # "tyre_max": the largest a tyre can be (model units): a rubber-coloured material shared with the seats
+    tyres = [o for o in tyres if max(bbox([o])[1] - bbox([o])[0]) <= cfg.get("tyre_max", 1e9)]
+    # a tyre is round seen from the side (Y/Z) and about as big as the biggest match: a rubber material name also
+    # covers mirror seals and window rubbers (the W212's "gum")
+    def _yz(o):
+        mn, mx = bbox([o])
+        return mx.y - mn.y, mx.z - mn.z
+    big = max(max(_yz(o)) for o in tyres) if tyres else 0
+    tyres = [o for o in tyres if max(_yz(o)) >= 0.6 * big and abs(_yz(o)[0] - _yz(o)[1]) <= 0.15 * max(_yz(o))]
+    if len(tyres) < 4:
+        raise SystemExit(f"only {len(tyres)} tyre parts matched {cfg['tyre']}")
+    mn_all, mx_all = bbox(list(scene.objects))
+    centre_all = (mn_all + mx_all) / 2
+    # road wheels sit at the car's sides; a spare in the boot sits near the middle and must not join a corner
+    # (the W212's did, and pulled the rear axle 0.5 m forward)
+    side = {o: abs((bbox([o])[0].x + bbox([o])[1].x) / 2 - centre_all.x) for o in tyres}
+    spare = [o for o in tyres if side[o] < 0.6 * max(side.values())]
+    if spare:
+        print(f"SPARE {len(spare)} tyre parts near the middle left out of the wheels: {', '.join(o.name for o in spare)}")
+    tyres = [o for o in tyres if o not in spare]
+    corners = {}
+    for o in tyres:
+        mn, mx = bbox([o])
+        c = (mn + mx) / 2
+        key = ("F" if c.y < centre_all.y else "R") + ("L" if c.x > centre_all.x else "R")     # nose -Y, left +X
+        corners.setdefault(key, []).append((c, mx - mn))
+    if sorted(corners) != ["FL", "FR", "RL", "RR"]:
+        raise SystemExit(f"tyres don't sit at four corners: {sorted(corners)}")
+    for k, v in sorted(corners.items()):
+        print(f"TYRES {k}: " + "; ".join(f"({c.x:.2f}, {c.y:.2f}, {c.z:.2f}) size ({s.x:.2f}, {s.y:.2f}, {s.z:.2f})" for c, s in v))
+    return ({k: sum((c for c, s in v), Vector()) / len(v) for k, v in corners.items()},
+            {k: max(max(s.y, s.z) for c, s in v) / 2 for k, v in corners.items()})
+
+
+# parked scenery ("static") has no wheels to find: it stands on its lowest point, centred on its footprint
+wheel_c, wheel_r = find_wheels() if not static else ({}, {})
 
 # ------------------------------------------------------------------ scale to the real length, tyres on the ground
 mn_all, mx_all = bbox(list(scene.objects))
@@ -265,15 +436,22 @@ for o in scene.objects:
     o.data.transform(S)
 wheel_c = {kk: v * k for kk, v in wheel_c.items()}
 wheel_r = {kk: v * k for kk, v in wheel_r.items()}
-ground = min(wheel_c[w].z - wheel_r[w] for w in wheel_c)
-mid = Vector(((wheel_c["FL"].x + wheel_c["FR"].x) / 2, (wheel_c["FL"].y + wheel_c["RL"].y) / 2, ground))
+if static:
+    mid = Vector(((mn_all.x + mx_all.x) / 2 * k, (mn_all.y + mx_all.y) / 2 * k, mn_all.z * k))
+else:
+    ground = min(wheel_c[w].z - wheel_r[w] for w in wheel_c)
+    mid = Vector(((wheel_c["FL"].x + wheel_c["FR"].x) / 2, (wheel_c["FL"].y + wheel_c["RL"].y) / 2, ground))
 T = Matrix.Translation(-mid)
 for o in scene.objects:
     o.data.transform(T)
 wheel_c = {kk: v - mid for kk, v in wheel_c.items()}
 chain = T @ S @ chain
-print(f"SCALE {k:.5f}; wheelbase {abs(wheel_c['FL'].y - wheel_c['RL'].y):.2f} m, track {abs(wheel_c['FL'].x - wheel_c['FR'].x):.2f} m, "
-      f"tyre radius {sum(wheel_r.values()) / 4:.3f} m")
+if static:
+    smn, smx = bbox(list(scene.objects))
+    print(f"SCALE {k:.5f}; static: size {smx.x - smn.x:.2f} x {smx.y - smn.y:.2f} x {smx.z - smn.z:.2f} m")
+else:
+    print(f"SCALE {k:.5f}; wheelbase {abs(wheel_c['FL'].y - wheel_c['RL'].y):.2f} m, track {abs(wheel_c['FL'].x - wheel_c['FR'].x):.2f} m, "
+          f"tyre radius {sum(wheel_r.values()) / 4:.3f} m")
 
 # ------------------------------------------------------------------ parts of each wheel
 wheel_parts = {w: [] for w in wheel_c}
@@ -418,7 +596,24 @@ if cockpit:
     pedals = P(cockpit["pedals"]) if "pedals" in cockpit else hub + Vector((0.0, -0.42, -0.55))
     lever = P(cockpit["lever"]) if "lever" in cockpit else hub + Vector((-0.36 if hub.x > 0 else 0.36, 0.15, -0.30))
     dials = []
-    for d in cockpit.get("dials", []):
+    if cockpit.get("dials") == "auto":
+        # no dial faces of its own (or none worth finding): a speed and an rpm dial seen through the top of the
+        # wheel, 0.16 m ahead of the hub along the column, 0.13 m up, 0.07 m either side; each snapped onto the first
+        # dashboard surface along the line from the eye (1 cm in front of it), so a face never sinks into the dash
+        # nor floats in front of it
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromObject(body_lods[0], bpy.context.evaluated_depsgraph_get())
+        upc = (Vector((0, 0, 1)) - axis * axis.z).normalized()
+        across = axis.cross(upc).normalized()
+        for kind, s in (("speed", 1.0), ("rpm", -1.0)):
+            c = hub - axis * 0.16 + upc * 0.13 + across * 0.07 * s
+            d = (c - eye).normalized()
+            hit, nrm, idx, dist = tree.ray_cast(eye, d, (c - eye).length + 0.4)
+            if hit is not None:
+                c = hit - d * 0.01
+            print(f"DIAL auto {kind}: {'on the dash' if hit is not None else 'free (nothing behind it)'} at {tuple(round(v, 3) for v in c)}")
+            dials.append({"kind": kind, "centre": to_unity(c), "radius": 0.045, "normal": to_unity((eye - c).normalized())})
+    for d in (cockpit.get("dials", []) if isinstance(cockpit.get("dials"), list) else []):
         c = P(d["centre"])
         dials.append({"kind": d["kind"], "centre": to_unity(c), "radius": d["radius"] * k,
                       "normal": to_unity((eye - c).normalized())})
@@ -481,7 +676,17 @@ import numpy as np
 LAMP = re.compile(r"light|lamp|head|tail|indicat|red|orange|amber|signal|turn", re.I)   # as CarImporter's lamp test
 
 
-def material_class(m):
+def lamp_kind(m):
+    """The lamp kind a material is named for in the config's "lamps" (None when it isn't a lamp)."""
+    for kind, keys in cfg.get("lamps", {}).items():
+        if m and any(m.name == key[1:] if key.startswith("=") else key.lower() in m.name.lower() for key in keys):
+            return kind
+    return None
+
+
+def material_class(m, lamp_split=True):
+    if lamp_split and lamp_kind(m):
+        return "lamp_" + lamp_kind(m)            # a lamp never merges with anything but the same kind of lamp
     if cfg.get("paint") and any(p.lower() in m.name.lower() for p in cfg["paint"]):
         return "paint"
     if getattr(m, "surface_render_method", "DITHERED") == 'BLENDED' or (cfg.get("glass") and any(g.lower() in m.name.lower() for g in cfg["glass"])):
@@ -565,13 +770,13 @@ def compact_slots(o, remap):
     me.polygons.foreach_set("material_index", mi)
 
 
-def merge_materials(objs, props, tol, mr_tol=0.2, make_new=False):
+def merge_materials(objs, props, tol, mr_tol=0.2, make_new=False, lamp_split=True):
     reps, remap = [], {}
     for o in objs:
         for m in o.data.materials:
             if not m or m in remap:
                 continue
-            cls = material_class(m)
+            cls = material_class(m, lamp_split)
             p = props(m)
             if p is None:
                 remap[m] = m
@@ -595,7 +800,7 @@ before = len({m for o in root.children_recursive if o.type == 'MESH' for m in o.
 near = [o for o in root.children_recursive if o.type == 'MESH' and not o.name.endswith("LOD2")]
 n_near = merge_materials(near, flat_props, 0.04)
 # past ~40 m only the broad colours read: coarse steps, shine ignored
-n_far = merge_materials([b for b in body_lods if b.name.endswith("LOD2")], far_props, 0.15, mr_tol=1.01, make_new=True)
+n_far = merge_materials([b for b in body_lods if b.name.endswith("LOD2")], far_props, 0.15, mr_tol=1.01, make_new=True, lamp_split=False)
 print(f"MERGED materials: {before} -> {n_near} near and mid, {n_far} on the far body")
 
 
@@ -664,6 +869,8 @@ for m in used:
     elif rec["transparent"] or cfg.get("glass") and any(g.lower() in m.name.lower() for g in cfg["glass"]):
         rec["role"] = "glass"
         rec["transparent"] = True
+    if lamp_kind(m):
+        rec["lamp"] = lamp_kind(m)
     mats[m.name] = rec
 
 
@@ -698,17 +905,99 @@ def repaint_sidewall(path, centre, tyre, radii, live=None):
     print(f"SIDEWALL {os.path.basename(path)}: ring {r0:.3f}-{r1:.3f} refilled with tone {np.round(tone, 3).tolist()}")
 
 
+def patch_circles(path, circles, live=None, mode="color"):
+    """Badges painted into a texture filled with the colour just around them: each circle (centre x, y as fractions
+    of the image, y from the top; radius as a fraction of the width) takes the median of the ring 1.0-1.35 radii
+    out, feathered over 2 px. For made-up maker emblems that read as real ones from a distance."""
+    import numpy as np
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    ys, xs = np.mgrid[0:h, 0:w]
+    for cx, cy, r in circles:
+        d = np.hypot(xs + 0.5 - cx * w, ys + 0.5 - (1 - cy) * h) / (r * w)
+        ring = (d >= 1.0) & (d <= 1.35)
+        ch = 4 if mode == "rgba" else 3                   # a metal/smoothness map keeps the emblem in its alpha
+        tone = np.array([0.5, 0.5, 1.0], dtype=np.float32) if mode == "normal" else np.median(px[ring][:, :ch], axis=0)
+        edge = np.clip((1.0 - d) * r * w / 2.0, 0, 1)[:, :, None]
+        px[:, :, :ch] = px[:, :, :ch] * (1 - edge) + tone[None, None, :] * edge
+        print(f"PATCH {os.path.basename(path)}: circle ({cx:.3f}, {cy:.3f}) r {r:.3f} filled with {np.round(tone, 3).tolist()}")
+    img.pixels[:] = px.ravel()
+    img.filepath_raw = path
+    img.file_format = 'PNG' if path.lower().endswith(".png") else 'JPEG'
+    img.save()
+    bpy.data.images.remove(img)
+    if live is not None and tuple(live.size) == (w, h):
+        live.pixels[:] = px.ravel()
+
+
+for mat_name, circles in cfg.get("patch", {}).items():
+    if mats.get(mat_name, {}).get("baseMap"):
+        m = bpy.data.materials[mat_name]
+        bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        patch_circles(os.path.join(out_dir, mats[mat_name]["baseMap"]), circles, socket_image(bsdf.inputs["Base Color"])[0])
+        # the emblem is embossed in the normal map and shines in the metal map too: flatten those the same way
+        for key, mode in (("normalMap", "normal"), ("msMap", "rgba")):
+            if mats[mat_name].get(key):
+                patch_circles(os.path.join(out_dir, mats[mat_name][key]), circles, mode=mode)
 for mat_name, rp in cfg.get("sidewall", {}).items():
     if mats.get(mat_name, {}).get("baseMap"):
         m = bpy.data.materials[mat_name]
         bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         repaint_sidewall(os.path.join(out_dir, mats[mat_name]["baseMap"]), rp["centre"], rp["tyre"], rp["r"],
                          socket_image(bsdf.inputs["Base Color"])[0])
+# ------------------------------------------------------------------ the lamps as points (headlights, brake lights...)
+# Each lamp kind's faces on the near body, one cluster per side (by the sign of x), area-weighted centre and the
+# radius of a disc of the same area, in Unity car coordinates; plus lamps placed by hand ("lights"), mirrored.
+lights_out = []
+if cfg.get("lamps") or cfg.get("lights"):
+    body0 = body_lods[0]
+    acc = {}
+    for p in body0.data.polygons:
+        m = body0.data.materials[p.material_index] if p.material_index < len(body0.data.materials) else None
+        kind = lamp_kind(m)
+        if not kind:
+            continue
+        c = p.center
+        key = (kind, 1 if c.x >= 0 else -1, 1 if c.y < 0 else -1)      # side, and front (nose -Y) or back
+        a = p.area
+        s = acc.setdefault(key, [Vector(), 0.0])
+        s[0] += c * a
+        s[1] += a
+    for (kind, sgn, end), (sum_c, area) in sorted(acc.items()):
+        if area <= 1e-6:
+            continue
+        c = sum_c / area
+        if kind == "head" and end < 0:
+            kind = "reverse"                     # clear lamp glass at the back: the reversing lights
+        elif kind == "tail" and end > 0:
+            kind = "indicator"                   # a lamp atlas shared front and back: the front ones are indicators
+        lights_out.append({"kind": kind, "pos": [round(v, 4) for v in to_unity(c)], "size": round(math.sqrt(area / math.pi), 4)})
+    for hand in cfg.get("lights", []):
+        if hand.get("unity"):                    # given in Unity car coordinates and metres already
+            u = Vector(hand["pos"])
+            c = Vector((-u.x, -u.z, u.y))
+        else:
+            c = chain @ Vector(hand["pos"])
+        for sgn in (1, -1):
+            cc = Vector((abs(c.x) * sgn, c.y, c.z))
+            size = hand.get("size", 0.08) * (1.0 if hand.get("unity") else k)
+            lights_out.append({"kind": hand["kind"], "pos": [round(v, 4) for v in to_unity(cc)], "size": round(size, 4)})
+    for l in lights_out:
+        print(f"LIGHT {l['kind']}: at {l['pos']} size {l['size']}")
+    missing = [kd for kd in ("head", "tail") if not any(l["kind"] == kd for l in lights_out)]
+    if missing:
+        print(f"LIGHT none found for {missing}")
+
 # a list, not a map: Unity's JsonUtility reads arrays of records but not dictionaries
-json.dump({"name": name, "length": cfg["length"], "wheelRadius": sum(wheel_r.values()) / 4,
-           "interior": cfg.get("interior", True), "hasCockpit": cockpit_out is not None, "cockpit": cockpit_out or {},
-           "materials": sorted(mats.values(), key=lambda r: r["name"])},
-          open(os.path.join(out_dir, f"Car_{name}.materials.json"), "w"), indent=1)
+out_json = {"name": name, "length": cfg["length"], "wheelRadius": sum(wheel_r.values()) / 4 if wheel_r else 0.0,
+            "interior": cfg.get("interior", True), "hasCockpit": cockpit_out is not None, "cockpit": cockpit_out or {},
+            "materials": sorted(mats.values(), key=lambda r: r["name"])}
+if static:
+    out_json["static"] = True
+if cfg.get("lamps") or cfg.get("lights"):
+    out_json["lights"] = lights_out
+json.dump(out_json, open(os.path.join(out_dir, f"Car_{name}.materials.json"), "w"), indent=1)
 print(f"MATERIALS {len(mats)}: paint {[n for n, r in mats.items() if r['role'] == 'paint']}, glass {[n for n, r in mats.items() if r['role'] == 'glass']}")
 
 # ------------------------------------------------------------------ export
@@ -746,14 +1035,18 @@ if cfg.get("preview"):
     scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in eng else "BLENDER_EEVEE"
     scene.render.resolution_x, scene.render.resolution_y = 640, 360
     base = os.path.splitext(cfg["preview"])[0]
-    fl = wheel_c["FL"]
+    fl = wheel_c["FL"] if wheel_c else Vector((0.9, -1.5, 0.35))
     bmn, bmx = bbox([body_lods[0]])
+    g = max(1.0, cfg["length"] / 4.6)                   # big vehicles: the cameras stand back
+    zc = (bmx.z * 0.4) if static else 0.6
     # the nose and tail close-ups are where badges hide (grille stars, boot lettering)
-    for tag, loc, at in (("front", (4.2, -6.0, 1.8), (0, 0, 0.6)), ("side", (8.0, 0.0, 1.2), (0, 0, 0.6)),
-                         ("rear", (-4.2, 6.0, 1.8), (0, 0, 0.6)),
-                         ("wheel", (fl.x + 1.6, fl.y - 0.6, 0.55), (fl.x, fl.y, fl.z)),
-                         ("nose", (0.6, bmn.y - 1.7, 1.15), (0, bmn.y, 0.7)),
-                         ("tail", (-0.6, bmx.y + 1.7, 1.25), (0, bmx.y, 0.8))):
+    shots = [("front", (4.2 * g, -6.0 * g, 1.8 * g), (0, 0, zc)), ("side", (8.0 * g, 0.0, 1.2 * g), (0, 0, zc)),
+             ("rear", (-4.2 * g, 6.0 * g, 1.8 * g), (0, 0, zc)),
+             ("nose", (0.6, bmn.y - 1.7 * g, 1.15 * g), (0, bmn.y, 0.7 * g)),
+             ("tail", (-0.6, bmx.y + 1.7 * g, 1.25 * g), (0, bmx.y, 0.8 * g))]
+    if not static:
+        shots.insert(3, ("wheel", (fl.x + 1.6, fl.y - 0.6, 0.55), (fl.x, fl.y, fl.z)))
+    for tag, loc, at in shots:
         cam.data.lens = 40
         cam.location = loc
         cam.rotation_euler = (Vector(at) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()

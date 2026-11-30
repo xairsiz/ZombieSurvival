@@ -450,7 +450,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "blend",
-   "transparent": true
+   "transparent": true,
+   "lamp": "head"
   },
   {
    "name": "detail_glass_red",
@@ -468,7 +469,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "blend",
-   "transparent": true
+   "transparent": true,
+   "lamp": "tail"
   },
   {
    "name": "digital_gauge",
@@ -540,7 +542,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "opaque",
-   "transparent": true
+   "transparent": true,
+   "lamp": "head"
   },
   {
    "name": "metal",
@@ -666,7 +669,8 @@
    "normalMap": null,
    "msMap": null,
    "alphaMode": "opaque",
-   "transparent": false
+   "transparent": false,
+   "lamp": "tail"
   },
   {
    "name": "texture_2_brakedisc",
@@ -775,6 +779,62 @@
    "msMap": null,
    "alphaMode": "blend",
    "transparent": true
+  }
+ ],
+ "lights": [
+  {
+   "kind": "reverse",
+   "pos": [
+    0.6079,
+    0.8178,
+    -2.3557
+   ],
+   "size": 0.1398
+  },
+  {
+   "kind": "head",
+   "pos": [
+    0.5666,
+    0.6119,
+    2.0556
+   ],
+   "size": 0.0687
+  },
+  {
+   "kind": "reverse",
+   "pos": [
+    -0.6162,
+    0.8178,
+    -2.3557
+   ],
+   "size": 0.1398
+  },
+  {
+   "kind": "head",
+   "pos": [
+    -0.5749,
+    0.6119,
+    2.0556
+   ],
+   "size": 0.0687
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    0.5675,
+    0.8034,
+    -2.2871
+   ],
+   "size": 0.1441
+  },
+  {
+   "kind": "tail",
+   "pos": [
+    -0.5758,
+    0.8034,
+    -2.2871
+   ],
+   "size": 0.1441
   }
  ]
 }
