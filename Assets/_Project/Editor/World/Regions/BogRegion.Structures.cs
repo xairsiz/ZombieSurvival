@@ -37,12 +37,13 @@ namespace ZS.EditorTools.World
 
         /// <summary>A wall from a to b (local, at floor level) with openings (x = centre along the wall, y = width,
         /// z = height, w = sill), timber frames round each opening, a collider per solid piece.</summary>
-        void LWall(Geo g, string mat, Matrix4x4 m, Vector3 a, Vector3 b, float h, float t, IList<Vector4> ops, string colName, string frameMat = "PlanksWet")
+        void LWall(Geo g, string mat, Matrix4x4 m, Vector3 a, Vector3 b, float h, float t, IList<Vector4> ops, string colName, string frameMat = "PlanksWet", bool grime = false)
         {
             var d = b - a; d.y = 0f;
             float len = d.magnitude;
             var dir = d / len;
             var rot = Quaternion.LookRotation(dir);
+            var outward = Vector3.Cross(dir, Vector3.up);   // walls run clockwise seen from above: the outside is on the left
             var list = new List<Vector4>(ops ?? new Vector4[0]);
             list.Sort((p, q) => p.x.CompareTo(q.x));
             void Piece(float s0, float s1, float y0, float y1)
@@ -54,6 +55,13 @@ namespace ZS.EditorTools.World
                 g.anchor = w;
                 g.Box(mat, w, m.rotation * rot, size, 1f, new Vector2(s0, y0), false);
                 Col(colliders, colName, w, m.rotation * rot, size);
+                if (grime)
+                {
+                    // the weathering overlay on the outside face: u in metres / 3 along the wall, v = height / wall height
+                    Vector3 Pt(float s, float y) => m.MultiplyPoint3x4(a + dir * s + Vector3.up * y + outward * (t * 0.5f + 0.012f));
+                    g.Quad("Grime", Pt(s1, y1), Pt(s0, y1), Pt(s0, y0), Pt(s1, y0),
+                        new Vector2(s1 / 3f, y1 / h), new Vector2(s0 / 3f, y1 / h), new Vector2(s0 / 3f, y0 / h), new Vector2(s1 / 3f, y0 / h));
+                }
             }
             float cur = 0f;
             foreach (var o in list)
@@ -243,10 +251,10 @@ namespace ZS.EditorTools.World
             for (int i = 0; i < 4; i++) { var c = new Vector3(-hw - 0.5f - i * 0.32f, F - 0.12f - i * 0.24f, 0f); LBox(g, "Concrete", m, c, new Vector3(0.6f, 0.24f, 2.6f)); LCol(m, "Step", c, new Vector3(0.6f, 0.24f, 2.6f)); }
             var fm = m * Matrix4x4.Translate(new Vector3(0f, F, 0f));
             // walls: west front (door, boarded windows), east over the fen (big windows, veranda door)
-            LWall(g, "Siding", fm, new Vector3(-hw, 0, -hd), new Vector3(-hw, 0, hd), H, 0.2f, new[] { new Vector4(10f, 1.8f, 2.2f, 0f), new Vector4(4f, 1.6f, 1.2f, 1.0f), new Vector4(16f, 1.6f, 1.2f, 1.0f) }, "Wall_board");
-            LWall(g, "Siding", fm, new Vector3(hw, 0, hd), new Vector3(hw, 0, -hd), H, 0.2f, new[] { new Vector4(14f, 1.0f, 2.1f, 0f), new Vector4(8f, 6f, 1.6f, 0.9f), new Vector4(2.5f, 3f, 1.6f, 0.9f) }, "Wall_board");
-            LWall(g, "Siding", fm, new Vector3(-hw + 0.1f, 0, hd - 0.1f), new Vector3(hw - 0.1f, 0, hd - 0.1f), H, 0.2f, new[] { new Vector4(6f, 2f, 1.2f, 1.0f) }, "Wall_board");
-            LWall(g, "Siding", fm, new Vector3(hw - 0.1f, 0, -hd + 0.1f), new Vector3(-hw + 0.1f, 0, -hd + 0.1f), H, 0.2f, null, "Wall_board");
+            LWall(g, "Siding", fm, new Vector3(-hw, 0, -hd), new Vector3(-hw, 0, hd), H, 0.2f, new[] { new Vector4(10f, 1.8f, 2.2f, 0f), new Vector4(4f, 1.6f, 1.2f, 1.0f), new Vector4(16f, 1.6f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(hw, 0, hd), new Vector3(hw, 0, -hd), H, 0.2f, new[] { new Vector4(14f, 1.0f, 2.1f, 0f), new Vector4(8f, 6f, 1.6f, 0.9f), new Vector4(2.5f, 3f, 1.6f, 0.9f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(-hw + 0.1f, 0, hd - 0.1f), new Vector3(hw - 0.1f, 0, hd - 0.1f), H, 0.2f, new[] { new Vector4(6f, 2f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(hw - 0.1f, 0, -hd + 0.1f), new Vector3(-hw + 0.1f, 0, -hd + 0.1f), H, 0.2f, null, "Wall_board", "PlanksWet", true);
             // office partition at the south end, with its own door
             LWall(g, "Siding", fm, new Vector3(-hw + 0.2f, 0, -hd + 6f), new Vector3(hw - 0.2f, 0, -hd + 6f), H, 0.12f, new[] { new Vector4(8.2f, 0.95f, 2.1f, 0f) }, "Wall_board");
             LBox(g, "Planks", fm, new Vector3(0f, H + 0.05f, 0f), new Vector3(W - 0.2f, 0.08f, D - 0.2f));
@@ -498,10 +506,10 @@ namespace ZS.EditorTools.World
                     g.Box("PlanksWet", pc, m.rotation, new Vector3(0.16f, pw.y - gy + 0.7f, 0.16f));
                 }
             // front: the long viewing slot; back: the door
-            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, D * 0.5f), H, 0.12f, new[] { new Vector4(W * 0.5f, W - 0.8f, 0.42f, 1.05f) }, "Wall_board");
-            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, -D * 0.5f), H - 0.4f, 0.12f, new[] { new Vector4(W * 0.5f, 0.9f, 1.9f, 0f) }, "Wall_board");
-            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null);
-            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, -D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null);
+            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, D * 0.5f), H, 0.12f, new[] { new Vector4(W * 0.5f, W - 0.8f, 0.42f, 1.05f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, -D * 0.5f), H - 0.4f, 0.12f, new[] { new Vector4(W * 0.5f, 0.9f, 1.9f, 0f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null, true);
+            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, -D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null, true);
             // flaps propped up over the slot, bench and shelf inside
             LBox(g, "PlanksWet", m, new Vector3(0f, 1.62f, D * 0.5f + 0.16f), new Vector3(W - 0.8f, 0.03f, 0.34f), new Vector3(-55f, 0f, 0f));
             LBox(g, "Planks", m, new Vector3(0f, 0.45f, D * 0.5f - 0.45f), new Vector3(W - 0.4f, 0.05f, 0.4f));
@@ -595,10 +603,10 @@ namespace ZS.EditorTools.World
             var ag = new Geo("Anglers", 64f);
             var m = Frame(P(Anglers.x, Anglers.y, 0.1f), 180f);
             LBox(ag, "Concrete", m, new Vector3(0f, -0.05f, 0f), new Vector3(3.6f, 0.2f, 4.6f));
-            LWall(ag, "Corrugated", m, new Vector3(-1.6f, 0f, 2.2f), new Vector3(1.6f, 0f, 2.2f), 2.3f, 0.06f, new[] { new Vector4(1.0f, 0.9f, 2.0f, 0f), new Vector4(2.4f, 0.8f, 0.6f, 1.1f) }, "Wall_shed");
-            LWall(ag, "Corrugated", m, new Vector3(1.6f, 0f, -2.2f), new Vector3(-1.6f, 0f, -2.2f), 2.1f, 0.06f, null, "Wall_shed", null);
-            LWall(ag, "Corrugated", m, new Vector3(-1.6f, 0f, -2.2f), new Vector3(-1.6f, 0f, 2.2f), 2.1f, 0.06f, null, "Wall_shed", null);
-            LWall(ag, "Corrugated", m, new Vector3(1.6f, 0f, 2.2f), new Vector3(1.6f, 0f, -2.2f), 2.1f, 0.06f, null, "Wall_shed", null);
+            LWall(ag, "Corrugated", m, new Vector3(-1.6f, 0f, 2.2f), new Vector3(1.6f, 0f, 2.2f), 2.3f, 0.06f, new[] { new Vector4(1.0f, 0.9f, 2.0f, 0f), new Vector4(2.4f, 0.8f, 0.6f, 1.1f) }, "Wall_shed", "PlanksWet", true);
+            LWall(ag, "Corrugated", m, new Vector3(1.6f, 0f, -2.2f), new Vector3(-1.6f, 0f, -2.2f), 2.1f, 0.06f, null, "Wall_shed", null, true);
+            LWall(ag, "Corrugated", m, new Vector3(-1.6f, 0f, -2.2f), new Vector3(-1.6f, 0f, 2.2f), 2.1f, 0.06f, null, "Wall_shed", null, true);
+            LWall(ag, "Corrugated", m, new Vector3(1.6f, 0f, 2.2f), new Vector3(1.6f, 0f, -2.2f), 2.1f, 0.06f, null, "Wall_shed", null, true);
             LBox(ag, "CorrugatedDark", m, new Vector3(0f, 2.25f, 0f), new Vector3(3.9f, 0.05f, 5.0f), new Vector3(-6f, 0f, 0f), 1f, true);
             LCol(m, "Roof", new Vector3(0f, 2.25f, 0f), new Vector3(3.9f, 0.1f, 5.0f), new Vector3(-6f, 0f, 0f), Layers.IgnoreRaycast);
             LBox(ag, "Planks", m, new Vector3(0f, 0.75f, -1.7f), new Vector3(3f, 0.05f, 0.6f));
@@ -735,10 +743,10 @@ namespace ZS.EditorTools.World
             LBox(g, "Concrete", m, new Vector3(0f, -0.3f, 0f), new Vector3(W + 6f, 0.6f, D + 6f));
             LCol(m, "Foundation", new Vector3(0f, -0.3f, 0f), new Vector3(W + 6f, 0.6f, D + 6f));
             // north: roller door half up; east: the personnel door; high windows all round
-            LWall(g, "Brick", m, new Vector3(-hw, 0, hd), new Vector3(hw, 0, hd), H, 0.35f, new[] { new Vector4(6f, 4f, 2.6f, 0f), new Vector4(12.5f, 1.6f, 1.4f, 3.6f) }, "Wall_brick", "Concrete");
-            LWall(g, "Brick", m, new Vector3(hw, 0, -hd), new Vector3(-hw, 0, -hd), H, 0.35f, new[] { new Vector4(3f, 1.6f, 1.4f, 3.6f), new Vector4(8f, 1.6f, 1.4f, 3.6f), new Vector4(13f, 1.6f, 1.4f, 3.6f) }, "Wall_brick", "Concrete");
-            LWall(g, "Brick", m, new Vector3(hw - 0.17f, 0, hd - 0.2f), new Vector3(hw - 0.17f, 0, -hd + 0.2f), H, 0.35f, new[] { new Vector4(3f, 1.0f, 2.1f, 0f), new Vector4(7f, 1.4f, 1.4f, 3.6f) }, "Wall_brick", "Concrete");
-            LWall(g, "Brick", m, new Vector3(-hw + 0.17f, 0, -hd + 0.2f), new Vector3(-hw + 0.17f, 0, hd - 0.2f), H, 0.35f, new[] { new Vector4(5f, 1.4f, 1.4f, 3.6f) }, "Wall_brick", "Concrete");
+            LWall(g, "Brick", m, new Vector3(-hw, 0, hd), new Vector3(hw, 0, hd), H, 0.35f, new[] { new Vector4(6f, 4f, 2.6f, 0f), new Vector4(12.5f, 1.6f, 1.4f, 3.6f) }, "Wall_brick", "Concrete", true);
+            LWall(g, "Brick", m, new Vector3(hw, 0, -hd), new Vector3(-hw, 0, -hd), H, 0.35f, new[] { new Vector4(3f, 1.6f, 1.4f, 3.6f), new Vector4(8f, 1.6f, 1.4f, 3.6f), new Vector4(13f, 1.6f, 1.4f, 3.6f) }, "Wall_brick", "Concrete", true);
+            LWall(g, "Brick", m, new Vector3(hw - 0.17f, 0, hd - 0.2f), new Vector3(hw - 0.17f, 0, -hd + 0.2f), H, 0.35f, new[] { new Vector4(3f, 1.0f, 2.1f, 0f), new Vector4(7f, 1.4f, 1.4f, 3.6f) }, "Wall_brick", "Concrete", true);
+            LWall(g, "Brick", m, new Vector3(-hw + 0.17f, 0, -hd + 0.2f), new Vector3(-hw + 0.17f, 0, hd - 0.2f), H, 0.35f, new[] { new Vector4(5f, 1.4f, 1.4f, 3.6f) }, "Wall_brick", "Concrete", true);
             LBox(g, "Rust", m, new Vector3(-hw + 6f, 3.9f, hd + 0.05f), new Vector3(4f, 2.6f, 0.08f));
             LBox(g, "SteelDark", m, new Vector3(-hw + 6f, 5.3f, hd + 0.25f), new Vector3(4.4f, 0.5f, 0.5f));
             for (int i = 0; i < 6; i++) LBox(g, "Glass", m, new Vector3(-hw + 3f + i * 2.4f, 4.3f, (i % 2 == 0 ? -1 : 1) * (hd + 0.2f)), new Vector3(0.6f, 0.5f, 0.02f), new Vector3(0f, 0f, i * 23f));
@@ -1029,8 +1037,9 @@ namespace ZS.EditorTools.World
         {
             var b = P(at.x, at.y, 0f);
             g.anchor = b;
-            g.Tube("TankPaint", new[] { b, b + Vector3.up * 3f }, new[] { 2.6f, 2.6f }, 24, 0.5f);
-            g.Tube("TankPaint", new[] { b + Vector3.up * 3f, b + Vector3.up * 44f, b + Vector3.up * 45.5f, b + Vector3.up * 46.2f }, new[] { 2.2f, 2.2f, 1.6f, 0.3f }, 24, 0.5f);
+            g.Tube("SkylinePaint", new[] { b, b + Vector3.up * 3f }, new[] { 2.6f, 2.6f }, 24, 0.5f);
+            g.Tube("SkylinePaint", new[] { b + Vector3.up * 3f, b + Vector3.up * 44f, b + Vector3.up * 45.5f, b + Vector3.up * 46.2f }, new[] { 2.2f, 2.2f, 1.6f, 0.3f }, 24, 0.5f);
+            g.Box("AviationRed", b + Vector3.up * 46.5f, Quaternion.identity, new Vector3(0.45f, 0.45f, 0.45f));
             for (float y = 9f; y < 44f; y += 9f)
             {
                 g.Disc("SteelDark", b + Vector3.up * y, 2.2f, 3.4f, 0f, 0f, 24, 1f);
@@ -1057,29 +1066,38 @@ namespace ZS.EditorTools.World
             for (int i = 0; i < 3; i++)
             {
                 g.anchor = Leg(i, 0f);
-                g.Tube("SteelDark", new[] { Leg(i, 0f), Leg(i, H - 4f) }, new[] { 0.32f, 0.2f }, 8, 1f);
+                g.Tube("SkylineDark", new[] { Leg(i, 0f), Leg(i, H - 4f) }, new[] { 0.32f, 0.2f }, 8, 1f);
                 g.Box("Concrete", Leg(i, 0f) + Vector3.up * 0.3f, Quaternion.identity, new Vector3(1.6f, 1.2f, 1.6f));
                 Col(colliders, "Pole_flare", Leg(i, 0f) + Vector3.up * 3f, Quaternion.identity, new Vector3(0.8f, 6f, 0.8f));
                 for (float y = 0f; y < H - 8f; y += 8f)
                 {
                     int j = (i + 1) % 3;
                     g.anchor = Leg(i, y);
-                    g.Beam("SteelDark", Leg(i, y), Leg(j, y + 8f), 0.12f, 0.12f);
-                    g.Beam("SteelDark", Leg(j, y), Leg(i, y + 8f), 0.12f, 0.12f);
-                    g.Beam("SteelDark", Leg(i, y + 8f), Leg(j, y + 8f), 0.14f, 0.14f);
+                    g.Beam("SkylineDark", Leg(i, y), Leg(j, y + 8f), 0.12f, 0.12f);
+                    g.Beam("SkylineDark", Leg(j, y), Leg(i, y + 8f), 0.12f, 0.12f);
+                    g.Beam("SkylineDark", Leg(i, y + 8f), Leg(j, y + 8f), 0.14f, 0.14f);
                 }
             }
             g.anchor = b;
-            g.Tube("Rust", new[] { b, b + Vector3.up * (H + 1f) }, new[] { 0.6f, 0.5f }, 12, 1f);
-            g.Tube("SteelDark", new[] { b + Vector3.up * (H + 1f), b + Vector3.up * (H + 2.2f) }, new[] { 0.75f, 0.7f }, 12, 1f, true);
-            for (float y = 20f; y < H; y += 25f) g.Disc("SteelDark", b + Vector3.up * y, 0.6f, 2.4f, 0f, 0f, 12, 1f);
-            // the flame: two nested emissive teardrops, leaning with the wind
+            g.Tube("SkylineDark", new[] { b, b + Vector3.up * (H + 1f) }, new[] { 0.6f, 0.5f }, 12, 1f);
+            g.Tube("SkylineDark", new[] { b + Vector3.up * (H + 1f), b + Vector3.up * (H + 2.2f) }, new[] { 0.75f, 0.7f }, 12, 1f, true);
+            for (float y = 20f; y < H; y += 25f) g.Disc("SkylineDark", b + Vector3.up * y, 0.6f, 2.4f, 0f, 0f, 12, 1f);
+            // the flame: nested emissive teardrops on the beacon material (fog scaled to 0.1), leaning with the wind,
+            // big enough to read as a flame from the far side of the fen
             var f0 = b + Vector3.up * (H + 2.2f);
-            var lean = new Vector3(1.2f, 0f, 0.6f);
-            g.Tube("Flame", new[] { f0, f0 + Vector3.up * 1.5f + lean * 0.2f, f0 + Vector3.up * 3.5f + lean * 0.5f, f0 + Vector3.up * 6f + lean, f0 + Vector3.up * 7.5f + lean * 1.4f }, new[] { 0.5f, 1.2f, 1.1f, 0.6f, 0.05f }, 12, 1f);
-            g.Tube("Flame", new[] { f0 + Vector3.up * 2f + lean * 0.4f, f0 + Vector3.up * 4.5f + lean * 1.1f, f0 + Vector3.up * 9f + lean * 2.1f }, new[] { 0.9f, 0.7f, 0.05f }, 10, 1f);
-            g.Box("RedLamp", b + Vector3.up * (H - 3.6f) + legs[0] * 1.4f, Quaternion.identity, new Vector3(0.35f, 0.35f, 0.35f));
-            var fl = PointLight("FlareStack_Fire", f0 + Vector3.up * 4f, new Color(1f, 0.49f, 0.08f), 9f, 110f);
+            var lean = new Vector3(1.6f, 0f, 0.8f);
+            g.Tube("Beacon", new[] { f0, f0 + Vector3.up * 2f + lean * 0.2f, f0 + Vector3.up * 4.5f + lean * 0.5f, f0 + Vector3.up * 8f + lean, f0 + Vector3.up * 10.5f + lean * 1.5f }, new[] { 0.7f, 1.8f, 1.6f, 0.9f, 0.05f }, 12, 1f);
+            g.Tube("Beacon", new[] { f0 + Vector3.up * 2.5f + lean * 0.4f, f0 + Vector3.up * 6f + lean * 1.2f, f0 + Vector3.up * 13f + lean * 2.6f }, new[] { 1.3f, 1.0f, 0.05f }, 10, 1f);
+            g.Tube("Beacon", new[] { f0 + Vector3.up * 1f - lean * 0.2f, f0 + Vector3.up * 3.5f + lean * 0.1f, f0 + Vector3.up * 7f + lean * 0.4f }, new[] { 0.9f, 0.8f, 0.05f }, 8, 1f);
+            // aviation warning lamps: the stack top and half way up
+            foreach (var (y, s) in new[] { (H + 0.4f, 0.55f), (H * 0.5f, 0.45f) })
+            {
+                var lp = b + Vector3.up * y + legs[0] * Mathf.Lerp(7.5f, 1.3f, y / (H - 4f)) * (y > H - 4f ? 0f : 1f) + (y > H - 4f ? Vector3.right * 0.8f : Vector3.zero);
+                g.anchor = lp;
+                g.Box("AviationRed", lp, Quaternion.identity, new Vector3(s, s, s));
+            }
+            PointLight("FlareStack_AviationLamp", b + Vector3.up * (H + 0.6f) + Vector3.right * 1.2f, new Color(1f, 0.08f, 0.04f), 3f, 14f);
+            var fl = PointLight("FlareStack_Fire", f0 + Vector3.up * 5f, new Color(1f, 0.49f, 0.08f), 12f, 130f);
             fl.gameObject.name = "FlareStack_Fire (1800 K, flicker in the integration pass)";
             KeepOut(at, 9f);
         }
@@ -1131,10 +1149,10 @@ namespace ZS.EditorTools.World
                 for (int c = 0; c < 4; c++)
                 {
                     int n = (c + 1) % 4;
-                    LBeam(g, "Steel", m, Corner(c, y0), Corner(c, y1), 0.2f, 0.2f);
-                    LBeam(g, "Steel", m, Corner(c, y1), Corner(n, y1), 0.1f, 0.1f);
-                    LBeam(g, "Steel", m, Corner(c, y0), Corner(n, y1), 0.07f, 0.07f);
-                    LBeam(g, "Steel", m, Corner(n, y0), Corner(c, y1), 0.07f, 0.07f);
+                    LBeam(g, "PylonSteel", m, Corner(c, y0), Corner(c, y1), 0.2f, 0.2f);
+                    LBeam(g, "PylonSteel", m, Corner(c, y1), Corner(n, y1), 0.1f, 0.1f);
+                    LBeam(g, "PylonSteel", m, Corner(c, y0), Corner(n, y1), 0.07f, 0.07f);
+                    LBeam(g, "PylonSteel", m, Corner(n, y0), Corner(c, y1), 0.07f, 0.07f);
                 }
             }
             foreach (int c in new[] { 0, 1, 2, 3 }) LBox(g, "Concrete", m, Corner(c, 0f) + Vector3.up * 0.2f, new Vector3(1.4f, 0.9f, 1.4f));
@@ -1146,15 +1164,15 @@ namespace ZS.EditorTools.World
                 {
                     float y = arms[a], h = Half(y);
                     var tip = new Vector3(s * (h + reach[a]), y, 0f);
-                    LBeam(g, "Steel", m, new Vector3(s * h, y, -h), tip, 0.12f, 0.12f);
-                    LBeam(g, "Steel", m, new Vector3(s * h, y, h), tip, 0.12f, 0.12f);
-                    LBeam(g, "Steel", m, new Vector3(s * Half(y + 3f), y + 3f, 0f), tip, 0.08f, 0.08f);
+                    LBeam(g, "PylonSteel", m, new Vector3(s * h, y, -h), tip, 0.12f, 0.12f);
+                    LBeam(g, "PylonSteel", m, new Vector3(s * h, y, h), tip, 0.12f, 0.12f);
+                    LBeam(g, "PylonSteel", m, new Vector3(s * Half(y + 3f), y + 3f, 0f), tip, 0.08f, 0.08f);
                     // insulator string
                     LTube(g, "SteelDark", m, tip, tip - Vector3.up * 2.6f, 0.13f, 8, false);
                     pts.Add(m.MultiplyPoint3x4(tip - Vector3.up * 2.7f));
                 }
-            LBeam(g, "Steel", m, new Vector3(0f, 44f, -0.7f), new Vector3(0f, 46f, 0f), 0.1f, 0.1f);
-            LBeam(g, "Steel", m, new Vector3(0f, 44f, 0.7f), new Vector3(0f, 46f, 0f), 0.1f, 0.1f);
+            LBeam(g, "PylonSteel", m, new Vector3(0f, 44f, -0.7f), new Vector3(0f, 46f, 0f), 0.1f, 0.1f);
+            LBeam(g, "PylonSteel", m, new Vector3(0f, 44f, 0.7f), new Vector3(0f, 46f, 0f), 0.1f, 0.1f);
             pts.Add(m.MultiplyPoint3x4(new Vector3(0f, 46f, 0f)));
             return pts.ToArray();
         }
@@ -1443,6 +1461,172 @@ namespace ZS.EditorTools.World
             link.bidirectional = false;
             link.autoUpdate = false;
             Node(go.transform, "Landing", end, 0f);
+        }
+
+        // ==================================================================== small story beats (research WR2)
+        /// <summary>
+        /// A small point of interest every 150-250 m along the walks: the warden's quad that tried the boardwalk, a body
+        /// with its torch still burning, the collapsed bird-ringing net, a fisherman's abandoned camp, a Land Rover
+        /// stuck to the axles, a car drowned in a pool, a railway signal, more warnings.
+        /// </summary>
+        void BuildStoryBeats()
+        {
+            var g = new Geo("StoryBeats", 64f);
+            var ink = new Color(0.08f, 0.08f, 0.08f);
+
+            // the warden's quad bike: tried to ride the east walk, went off the edge and over into the reeds
+            {
+                var at = new Vector2(152f, -21.5f);
+                var m = Frame(L(at.x, at.y, FenWater + 0.25f), 75f, 8f, 105f);
+                LBox(g, "Olive", m, new Vector3(0f, 0.55f, 0f), new Vector3(0.9f, 0.35f, 1.6f));
+                LBox(g, "Black", m, new Vector3(0f, 0.8f, -0.2f), new Vector3(0.45f, 0.14f, 0.75f));
+                LBox(g, "Olive", m, new Vector3(0f, 0.85f, 0.45f), new Vector3(0.5f, 0.25f, 0.4f));
+                LBeam(g, "SteelDark", m, new Vector3(-0.4f, 1.05f, 0.55f), new Vector3(0.4f, 1.05f, 0.55f), 0.04f, 0.04f);
+                foreach (float z in new[] { -0.75f, 0.85f }) LBox(g, "SteelDark", m, new Vector3(0f, 0.85f, z), new Vector3(1.0f, 0.04f, 0.45f));
+                foreach (int s in new[] { -1, 1 }) foreach (float z in new[] { -0.6f, 0.65f })
+                    LTube(g, "Rubber", m, new Vector3(s * 0.5f, 0.3f, z), new Vector3(s * 0.75f, 0.3f, z), 0.3f, 14);
+                LCol(m, "Quad_engine", new Vector3(0f, 0.55f, 0f), new Vector3(1.3f, 0.9f, 1.9f));
+                Loot(L(150f, -17.5f, Deck + 0.1f), "lt_hardware", 0.6f);
+                KeepOut(at, 3f);
+            }
+
+            // a body on the south walk, face down, its torch still lit along the planks
+            {
+                var p = new Vector2(27f, -116f);
+                Drowned(g, L(p.x, p.y, Deck + 0.13f), 195f, 2);
+                var torchAt = L(p.x + 0.7f, p.y - 1.1f, Deck + 0.06f);
+                var tm = Frame(torchAt, 160f, 0f, 90f);
+                LTube(g, "SteelDark", tm, new Vector3(0f, -0.11f, 0f), new Vector3(0f, 0.11f, 0f), 0.025f, 10);
+                LTube(g, "TorchLens", tm, new Vector3(0f, 0.11f, 0f), new Vector3(0f, 0.115f, 0f), 0.034f, 10);
+                var lgo = new GameObject("Torch_Spot");
+                lgo.transform.SetParent(root, false);
+                lgo.transform.position = torchAt + Quaternion.Euler(0f, 160f, 0f) * Vector3.forward * 0.15f;
+                lgo.transform.rotation = Quaternion.Euler(4f, 160f, 0f);
+                var sl = lgo.AddComponent<Light>();
+                sl.type = LightType.Spot; sl.spotAngle = 38f; sl.innerSpotAngle = 14f; sl.range = 14f; sl.intensity = 4f;
+                sl.color = new Color(1f, 0.92f, 0.78f); sl.shadows = LightShadows.None;
+                Loot(L(p.x - 0.6f, p.y + 0.8f, Deck + 0.08f), "lt_police", 0.5f);
+                Corpse(L(p.x + 3f, p.y - 9f, FenWater + 0.05f), 40f);
+            }
+
+            // the bird-ringing station: mist net poles down, the net slumped into the reeds
+            {
+                var p = new Vector2(-31f, 138f);
+                var m = Frame(P(p.x, p.y), 20f);
+                LTube(g, "Steel", m, new Vector3(-6f, -0.3f, 0f), new Vector3(-6f, 2.8f, 0f), 0.025f, 6);
+                LTube(g, "Steel", m, new Vector3(0f, -0.3f, 0f), new Vector3(0.6f, 2.5f, 0.2f), 0.025f, 6);
+                LTube(g, "Steel", m, new Vector3(5f, 0.05f, 0.4f), new Vector3(8f, 0.15f, 1.6f), 0.025f, 6);   // fallen
+                g.anchor = m.MultiplyPoint3x4(Vector3.zero);
+                g.Quad("MistNet", m.MultiplyPoint3x4(new Vector3(-6f, 2.7f, 0f)), m.MultiplyPoint3x4(new Vector3(0.6f, 2.4f, 0.2f)), m.MultiplyPoint3x4(new Vector3(0.4f, 0.3f, 0.6f)), m.MultiplyPoint3x4(new Vector3(-6f, 0.4f, 0.1f)),
+                    new Vector2(0f, 2.4f), new Vector2(6.6f, 2.4f), new Vector2(6.6f, 0f), new Vector2(0f, 0f));
+                g.Quad("MistNet", m.MultiplyPoint3x4(new Vector3(0.6f, 2.4f, 0.2f)), m.MultiplyPoint3x4(new Vector3(7.8f, 0.3f, 1.5f)), m.MultiplyPoint3x4(new Vector3(6f, 0.05f, 0.2f)), m.MultiplyPoint3x4(new Vector3(0.4f, 0.3f, 0.6f)),
+                    new Vector2(0f, 2.4f), new Vector2(7f, 2.4f), new Vector2(7f, 0f), new Vector2(0f, 0f));
+                // the ringers' folding table with bird bags, a ring box and a clipboard
+                var tm = Frame(P(p.x + 3f, p.y - 4f), -15f);
+                LBox(g, "Planks", tm, new Vector3(0f, 0.74f, 0f), new Vector3(1.2f, 0.04f, 0.6f));
+                foreach (int sx in new[] { -1, 1 }) LBeam(g, "Steel", tm, new Vector3(sx * 0.5f, 0f, -0.25f), new Vector3(sx * 0.5f, 0.72f, 0.25f), 0.03f, 0.03f);
+                for (int i = 0; i < 4; i++) LBox(g, "Cloth", tm, new Vector3(-0.4f + i * 0.25f, 0.82f, 0.05f), new Vector3(0.18f, 0.14f, 0.24f), new Vector3(0f, i * 23f, 8f));
+                LBox(g, "SignGreen", tm, new Vector3(0.35f, 0.79f, -0.12f), new Vector3(0.25f, 0.08f, 0.18f));
+                LCol(tm, "Table", new Vector3(0f, 0.38f, 0f), new Vector3(1.2f, 0.76f, 0.6f));
+                Loot(tm.MultiplyPoint3x4(new Vector3(-0.2f, 0.8f, 0f)), "lt_camp", 0.6f);
+                KeepOut(p, 6f);
+            }
+
+            // a fisherman's camp on the island by the drain walk: brolly shelter, rods still out, chair, stove
+            {
+                var p = new Vector2(196f, -118f);
+                var m = Frame(P(p.x, p.y), 250f);
+                var c = m.MultiplyPoint3x4(Vector3.zero);
+                g.anchor = c;
+                g.Disc("Canvas", c + Vector3.up * 1.05f, 1.9f, 0.08f, 0f, 0.95f, 16, 1f);
+                for (int i = 0; i < 10; i++)
+                {
+                    float a = (0.15f + i / 10f * 0.7f) * Mathf.PI * 2f;
+                    var e = c + new Vector3(Mathf.Cos(a) * 1.85f, 0f, Mathf.Sin(a) * 1.85f);
+                    g.Beam("Canvas", e + Vector3.up * 1.05f, e + Vector3.up * 0.02f + (e - c).normalized * 0.15f, 1.2f, 0.02f);
+                }
+                LTube(g, "SteelDark", m, Vector3.zero, new Vector3(0f, 2.05f, 0f), 0.025f, 6);
+                LTube(g, "Cloth", m, new Vector3(-0.8f, 0.15f, -0.4f), new Vector3(0.9f, 0.15f, -0.2f), 0.22f, 10, true);   // sleeping bag
+                foreach (int k in new[] { -1, 0, 1 })
+                {
+                    // rods on their pod, pointing at the water
+                    LBeam(g, "Black", m, new Vector3(k * 0.35f, 0.35f, 2.6f), new Vector3(k * 0.6f, 1.6f, 6.2f), 0.025f, 0.025f);
+                    LTube(g, "SteelDark", m, new Vector3(k * 0.35f, 0.4f, 2.7f), new Vector3(k * 0.35f, 0.4f, 2.8f), 0.05f, 8);
+                }
+                LBeam(g, "SteelDark", m, new Vector3(-0.5f, 0.3f, 2.6f), new Vector3(0.5f, 0.3f, 2.6f), 0.03f, 0.03f);
+                var ch = new Vector3(1.6f, 0f, 1.6f);
+                LBox(g, "Olive", m, ch + new Vector3(0f, 0.42f, 0f), new Vector3(0.55f, 0.06f, 0.5f));
+                LBox(g, "Olive", m, ch + new Vector3(0f, 0.75f, -0.26f), new Vector3(0.55f, 0.6f, 0.06f), new Vector3(-12f, 0f, 0f));
+                foreach (int sx in new[] { -1, 1 }) LBeam(g, "SteelDark", m, ch + new Vector3(sx * 0.25f, 0f, 0.25f), ch + new Vector3(sx * 0.25f, 0.42f, -0.25f), 0.02f, 0.02f);
+                LBox(g, "SignWhite", m, new Vector3(-1.4f, 0.22f, 1.7f), new Vector3(0.6f, 0.42f, 0.38f));      // cool box
+                LTube(g, "SteelDark", m, new Vector3(0.4f, 0f, 2.0f), new Vector3(0.4f, 0.12f, 2.0f), 0.12f, 10);
+                LTube(g, "Steel", m, new Vector3(0.4f, 0.12f, 2.0f), new Vector3(0.4f, 0.3f, 2.0f), 0.09f, 10);   // kettle on the stove
+                var lant = Prop("wooden_lantern_01", props, m.MultiplyPoint3x4(new Vector3(-1.2f, 0.44f, 1.7f)), 30f, 1f, false);
+                LCol(m, "Tent_cloth", new Vector3(0f, 0.5f, 0f), new Vector3(3.4f, 1f, 3.4f));
+                Loot(m.MultiplyPoint3x4(new Vector3(-1.4f, 0.48f, 1.7f)), "lt_kitchen", 0.7f);
+                Loot(m.MultiplyPoint3x4(new Vector3(0.2f, 0.1f, -0.6f)), "lt_camp", 0.7f);
+                KeepOut(p, 6f);
+            }
+
+            // a Land Rover bogged to the axles at the fen's edge, both doors open: they ran
+            {
+                var p = new Vector2(-206f, -158f);
+                float gy = GroundOff(p.x, p.y);
+                var m = Frame(L(p.x, p.y, gy - 0.38f), 62f, -5f, 7f);
+                LBox(g, "Olive", m, new Vector3(0f, 0.95f, 0.2f), new Vector3(1.8f, 0.75f, 4.0f));
+                LBox(g, "Olive", m, new Vector3(0f, 1.25f, 1.55f), new Vector3(1.75f, 0.12f, 1.3f));            // bonnet
+                LBox(g, "Olive", m, new Vector3(0f, 1.75f, -0.6f), new Vector3(1.75f, 0.85f, 2.4f));            // cab and back
+                LBox(g, "SignWhite", m, new Vector3(0f, 2.21f, -0.6f), new Vector3(1.78f, 0.06f, 2.42f));        // white roof
+                LBox(g, "Glass", m, new Vector3(0f, 1.75f, 0.62f), new Vector3(1.5f, 0.6f, 0.03f), new Vector3(-8f, 0f, 0f));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    LBox(g, "Glass", m, new Vector3(s * 0.885f, 1.8f, -1.2f), new Vector3(0.02f, 0.45f, 1.2f));
+                    // the front doors hang open
+                    var hinge = new Vector3(s * 0.9f, 1.25f, 0.55f);
+                    var dm = m * Matrix4x4.TRS(hinge, Quaternion.Euler(0f, s * 65f, 0f), Vector3.one);
+                    LBox(g, "Olive", dm, new Vector3(0f, 0f, -0.48f), new Vector3(0.06f, 1.05f, 0.95f));
+                    LBox(g, "Glass", dm, new Vector3(s * 0.035f, 0.35f, -0.48f), new Vector3(0.02f, 0.4f, 0.8f));
+                    foreach (float z in new[] { -1.25f, 1.45f }) LTube(g, "Rubber", m, new Vector3(s * 0.72f, 0.4f, z), new Vector3(s * 1.0f, 0.4f, z), 0.4f, 16);
+                }
+                LTube(g, "Rubber", m, new Vector3(0f, 1.32f, 1.4f), new Vector3(0f, 1.52f, 1.4f), 0.38f, 16, true);   // spare on the bonnet
+                LBox(g, "SteelDark", m, new Vector3(0f, 0.7f, 2.25f), new Vector3(1.9f, 0.18f, 0.12f));
+                LCol(m, "Truck_container", new Vector3(0f, 1.2f, 0.2f), new Vector3(1.9f, 1.9f, 4.2f));
+                Loot(m.MultiplyPoint3x4(new Vector3(0f, 1.0f, -1.6f)), "lt_car", 0.75f);
+                Loot(L(p.x + 3f, p.y + 2f, gy + 0.05f), "lt_camp", 0.5f);
+                KeepOut(p, 4f);
+            }
+
+            // a hatchback drowned in the south pool, roof and glass just above the black water
+            {
+                var p = new Vector2(-52f, -128f);
+                var m = Frame(L(p.x, p.y, FenWater - 0.85f), 130f, 6f, -4f);
+                LBox(g, "CarPaint", m, new Vector3(0f, 0.55f, 0f), new Vector3(1.75f, 0.7f, 4.1f));
+                LBox(g, "CarPaint", m, new Vector3(0f, 1.2f, -0.3f), new Vector3(1.6f, 0.62f, 2.3f));
+                LBox(g, "Glass", m, new Vector3(0f, 1.2f, 0.86f), new Vector3(1.45f, 0.5f, 0.03f), new Vector3(-30f, 0f, 0f));
+                foreach (int s in new[] { -1, 1 }) LBox(g, "Glass", m, new Vector3(s * 0.805f, 1.22f, -0.3f), new Vector3(0.02f, 0.4f, 2.0f));
+                LCol(m, "Car_container", new Vector3(0f, 0.8f, 0f), new Vector3(1.8f, 1.6f, 4.1f));
+                Corpse(L(p.x + 2.5f, p.y - 1f, FenWater - 0.4f), 90f);
+                KeepOut(p, 4f);
+            }
+
+            // a railway signal and its relay cabinet on the embankment, dark
+            {
+                var sm = Frame(new Vector3(ctx.origin.x - 180f, RailY(-180f) + 0.2f, ctx.origin.z + RailZ - 4.2f), 90f);
+                LTube(g, "SteelDark", sm, Vector3.zero, new Vector3(0f, 5.5f, 0f), 0.1f, 8);
+                LBox(g, "Black", sm, new Vector3(0f, 5.2f, 0.12f), new Vector3(0.5f, 1.2f, 0.25f));
+                for (int i = 0; i < 3; i++) LTube(g, "Glass", sm, new Vector3(0f, 4.8f + i * 0.35f, 0.25f), new Vector3(0f, 4.8f + i * 0.35f, 0.3f), 0.09f, 10);
+                LBox(g, "Steel", sm, new Vector3(0f, 0.75f, 1.6f), new Vector3(1.2f, 1.5f, 0.7f));
+                LCol(sm, "Pole_signal", new Vector3(0f, 2.75f, 0f), new Vector3(0.3f, 5.5f, 0.3f));
+                LCol(sm, "Cabinet_metal", new Vector3(0f, 0.75f, 1.6f), new Vector3(1.2f, 1.5f, 0.7f));
+            }
+
+            // more warnings, where people would have needed them
+            SignBoard(g, new Vector2(14f, -82f), 180f, 1.8f, 0.9f, Deck + 0.9f, "SignYellow", "DEEP WATER", "DWR DWFN", ink, 0.17f);
+            SignBoard(g, new Vector2(137f, -36f), 165f, 1.8f, 0.9f, Deck + 0.9f, "SignYellow", "SOFT MUD", "MWD MEDDAL", ink, 0.17f);
+            SignBoard(g, new Vector2(-205f, -246.5f), 180f, 1.8f, 0.9f, 1.1f, "SignRed", "NO SWIMMING", "DIM NOFIO", new Color(0.88f, 0.86f, 0.8f), 0.15f);
+            SignBoard(g, new Vector2(268f, -205f), 270f, 2.0f, 1.0f, 1.1f, "SignYellow", "HIGH PRESSURE", "GAS MAIN", ink, 0.17f);
+            SignBoard(g, new Vector2(-150f, 322f), 0f, 2.0f, 0.9f, 1.0f, "SignRed", "DANGER", "LIVE RAILWAY", new Color(0.88f, 0.86f, 0.8f), 0.16f);
+            Shadows(g.Emit(root, Mat, true), true);
         }
 
         void BuildHordeEntries()

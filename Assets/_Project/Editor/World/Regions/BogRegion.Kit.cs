@@ -381,6 +381,48 @@ namespace ZS.EditorTools.World
             return Tex(outPath, TexKind.Linear, 1024);
         }
 
+        /// <summary>
+        /// A recoloured copy of a set's diffuse (saturation, tint, gain), made once next to it: some photo sets are
+        /// the right material in the wrong colour (the gravel is orange quarry stone; Welsh path and ballast are grey).
+        /// </summary>
+        static Texture2D Recoloured(string set, string suffix, float sat, Color tint, float gain)
+        {
+            string dir = $"{Art}/Textures/{set}", outPath = $"{dir}/{set}_diff_{suffix}.png";
+            if (!File.Exists(outPath))
+            {
+                var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                src.LoadImage(File.ReadAllBytes($"{dir}/{set}_diff_2k.jpg"));
+                int n = Mathf.Min(1024, src.width);
+                var dst = new Texture2D(n, n, TextureFormat.RGB24, false);
+                var sp = src.GetPixels32();
+                var dp = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var s = (Color)sp[(y * src.height / n) * src.width + x * src.width / n];
+                    float l = s.r * 0.3f + s.g * 0.59f + s.b * 0.11f;
+                    var c = Color.Lerp(new Color(l, l, l), s, sat) * tint * gain;
+                    dp[y * n + x] = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1f);
+                }
+                dst.SetPixels32(dp);
+                File.WriteAllBytes(outPath, dst.EncodeToPNG());
+                Object.DestroyImmediate(src); Object.DestroyImmediate(dst);
+                AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceSynchronousImport);
+            }
+            return Tex(outPath, TexKind.Color, 1024);
+        }
+
+        /// <summary>A landmark or beacon material on ZS/BogSkyline (fog scaled down, optional HDR emission).</summary>
+        Material Skyline(string key, string set, float tile, Color tint, float fogScale, Color emission = default)
+        {
+            var m = new Material(Shader.Find("ZS/BogSkyline")) { name = "Bog_" + key };
+            if (set != null) { m.SetTexture("_BaseMap", Tex($"{Art}/Textures/{set}/{set}_diff_2k.jpg", TexKind.Color)); m.SetTextureScale("_BaseMap", Vector2.one / tile); }
+            m.SetColor("_BaseColor", tint);
+            m.SetColor("_EmissionColor", emission);
+            m.SetFloat("_FogScale", fogScale);
+            return SaveMat(m);
+        }
+
         public static Shader LitShader => Shader.Find("Universal Render Pipeline/Lit");
 
         Material SaveMat(Material m)
@@ -393,11 +435,11 @@ namespace ZS.EditorTools.World
         }
 
         /// <summary>URP Lit from a downloaded set: tile = metres one texture repeat covers.</summary>
-        Material LitSet(string key, string set, float tile, Color tint, float smooth = 1f, float normal = 1f, string res = "2k")
+        Material LitSet(string key, string set, float tile, Color tint, float smooth = 1f, float normal = 1f, string res = "2k", Texture2D diffOverride = null)
         {
             string dir = $"{Art}/Textures/{set}";
             var m = new Material(LitShader) { name = "Bog_" + key };
-            var diff = Tex($"{dir}/{set}_diff_{res}.jpg", TexKind.Color);
+            var diff = diffOverride ? diffOverride : Tex($"{dir}/{set}_diff_{res}.jpg", TexKind.Color);
             var nrm = Tex($"{dir}/{set}_nor_gl_{res}.jpg", TexKind.Normal);
             var mask = PackedMask(dir, set, res);
             if (!diff) Debug.LogError($"[Bog] texture set {set} missing in {dir}");

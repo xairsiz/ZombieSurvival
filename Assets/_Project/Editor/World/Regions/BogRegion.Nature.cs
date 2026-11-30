@@ -31,7 +31,9 @@ namespace ZS.EditorTools.World
             LitSet("Stone", "mossy_stone_wall", 2.6f, new Color(0.8f, 0.8f, 0.76f), 1f);
             LitSet("Bark", "bark_willow", 1.4f, new Color(0.62f, 0.6f, 0.56f), 0.8f, 1.3f);
             Variant("BarkDead", "Bark", new Color(0.78f, 0.77f, 0.72f));
-            LitSet("Ballast", "rocky_gravel", 2.2f, new Color(0.72f, 0.7f, 0.66f), 0.9f);
+            // the gravel set is orange quarry stone: ballast and paths are recoloured to grey limestone
+            var greyGravel = Recoloured("rocky_gravel", "grey", 0.18f, new Color(0.96f, 0.98f, 1.02f), 1.05f);
+            LitSet("Ballast", "rocky_gravel", 2.2f, new Color(0.8f, 0.8f, 0.78f), 0.9f, 1f, "2k", greyGravel);
             LitSet("Steel", "metal_plate", 2.0f, new Color(0.62f, 0.64f, 0.62f), 0.9f);
             Variant("SteelDark", "Steel", new Color(0.3f, 0.31f, 0.3f));
             Variant("Olive", "Steel", new Color(0.34f, 0.37f, 0.25f), 0.45f);
@@ -48,13 +50,27 @@ namespace ZS.EditorTools.World
             LitColor("SignGreen", new Color(0.12f, 0.26f, 0.16f), 0.35f);
             LitColor("Black", new Color(0.07f, 0.07f, 0.07f), 0.3f);
             LitColor("Cloth", new Color(0.42f, 0.4f, 0.34f), 0.1f);
-            LitColor("Canvas", new Color(0.3f, 0.32f, 0.22f), 0.12f);
+            // army canvas: hessian weave in olive drab (the flat colour read as plastic)
+            LitSet("Canvas", "hessian_230", 1.1f, new Color(0.5f, 0.54f, 0.36f), 0.35f, 1.2f);
+            // landmarks on the skyline rule (art bible WR3): fog scaled to about 0.3, beacons further
+            Skyline("PylonSteel", "metal_plate", 2f, new Color(0.42f, 0.43f, 0.42f), 0.38f);
+            Skyline("SkylineDark", "rusty_metal_02", 2f, new Color(0.36f, 0.35f, 0.33f), 0.32f);
+            Skyline("SkylinePaint", "rusty_painted_metal", 4f, new Color(0.7f, 0.7f, 0.67f), 0.4f);
+            // at x18 the flame tonemapped to white: x5 keeps it orange and still blooms
+            Skyline("Beacon", null, 1f, new Color(1f, 0.45f, 0.1f), 0.1f, new Color(1f, 0.28f, 0.03f) * 3.2f);
+            Skyline("AviationRed", null, 1f, new Color(0.6f, 0.05f, 0.04f), 0.08f, new Color(1f, 0.04f, 0.02f) * 14f);
+            Skyline("TorchLens", null, 1f, new Color(1f, 0.95f, 0.85f), 0.6f, new Color(1f, 0.92f, 0.75f) * 8f);
+            GrimeMaterial();
             LitColor("Lamp", new Color(0.9f, 0.8f, 0.6f), 0.5f, 0f, new Color(1f, 0.72f, 0.42f) * 5f);
             LitColor("Flame", new Color(1f, 0.6f, 0.2f), 0f, 0f, new Color(1f, 0.45f, 0.12f) * 14f);
             LitColor("RedLamp", new Color(0.6f, 0.1f, 0.08f), 0.5f, 0f, new Color(1f, 0.08f, 0.04f) * 6f);
             LitColor("Sodium", new Color(0.9f, 0.7f, 0.4f), 0.5f, 0f, new Color(1f, 0.55f, 0.2f) * 6f);
             WaterMaterial();
             ChainLinkMaterial();
+            var net = Variant("MistNet", "ChainLink", new Color(0.16f, 0.16f, 0.15f), 0.2f);    // the ringers' fine black mist net
+            net.SetTextureScale("_BaseMap", Vector2.one / 0.04f);
+            net.SetFloat("_Metallic", 0f);
+            Variant("CarPaint", "TankPaint", new Color(0.26f, 0.32f, 0.4f), 0.55f);
             if (File.Exists($"{Art}/Textures/canvas/canvas_diff_2k.jpg"))
                 mats["Bog_Canvas"] = LitSet("Canvas2", "canvas", 1.5f, new Color(0.5f, 0.52f, 0.4f), 0.5f);
 
@@ -169,6 +185,69 @@ namespace ZS.EditorTools.World
             SaveMat(m);
         }
 
+        /// <summary>
+        /// Weathering without decals (art bible A7): a transparent overlay laid 1 cm off every outside wall, its v
+        /// running from the floor (0) to the eaves (1). The texture carries a damp splash band at the foot, green
+        /// algae low down, and leak streaks running down from the top.
+        /// </summary>
+        void GrimeMaterial()
+        {
+            string path = ctx.genDir + "/Textures/BogGrime.png";
+            PrototypeBuilder.EnsureFolder(ctx.genDir + "/Textures");
+            const int W = 512, H = 512;
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            var r = new System.Random(17);
+            var streakX = new float[24]; var streakLen = new float[24]; var streakW = new float[24];
+            for (int i = 0; i < streakX.Length; i++) { streakX[i] = (float)r.NextDouble() * W; streakLen[i] = 0.15f + (float)r.NextDouble() * 0.55f; streakW[i] = 2f + (float)r.NextDouble() * 7f; }
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float v = y / (float)(H - 1);
+                float n = Mathf.PerlinNoise(x * 0.03f, y * 0.05f) * 0.6f + Mathf.PerlinNoise(x * 0.12f + 7f, y * 0.12f) * 0.4f;
+                // splash band: strongest at the foot, ragged top edge
+                float band = Mathf.Clamp01(1f - v / (0.16f + n * 0.1f));
+                band = band * band * 0.9f;
+                // leak streaks from the top edge, thinning as they run down
+                float streak = 0f;
+                for (int i = 0; i < streakX.Length; i++)
+                {
+                    float dx = Mathf.Abs(Mathf.Repeat(x - streakX[i] + W * 0.5f, W) - W * 0.5f);
+                    float run = 1f - v;   // distance from the top
+                    if (run > streakLen[i]) continue;
+                    float k = Mathf.Clamp01(1f - dx / (streakW[i] * (1f - run / streakLen[i] * 0.6f)));
+                    streak = Mathf.Max(streak, k * (1f - run / streakLen[i]) * 0.55f);
+                }
+                streak *= 0.6f + n * 0.6f;
+                float a = Mathf.Clamp01(Mathf.Max(band, streak) + n * 0.06f);
+                var c = Color.Lerp(new Color(0.16f, 0.15f, 0.11f), new Color(0.2f, 0.24f, 0.13f), Mathf.Clamp01(band * 1.2f - v * 2f) * n);
+                c.a = a;
+                t.SetPixel(x, y, c);
+            }
+            File.WriteAllBytes(path, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            ti.alphaIsTransparency = true; ti.wrapModeU = TextureWrapMode.Repeat; ti.wrapModeV = TextureWrapMode.Clamp; ti.SaveAndReimport();
+            var m = new Material(LitShader) { name = "Bog_Grime" };
+            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            // no reflections or highlights: URP keeps them on a transparent surface where its alpha is zero, which
+            // washed every grimed wall out to pale grey (first polish run)
+            m.SetFloat("_Smoothness", 0.2f);
+            m.SetFloat("_SpecularHighlights", 0f); m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            m.SetFloat("_EnvironmentReflections", 0f); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            m.SetFloat("_BlendModePreserveSpecular", 0f); m.DisableKeyword("_BLENDMODE_PRESERVE_SPECULAR_LIGHTING");
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            m.renderQueue = (int)RenderQueue.Transparent - 10;
+            SaveMat(m);
+        }
+
         // ==================================================================== ground paint
         Terrain FindTerrain()
         {
@@ -180,13 +259,13 @@ namespace ZS.EditorTools.World
             return Terrain.activeTerrain;
         }
 
-        TerrainLayer TLayer(string name, string set, float tile, float smooth, float normal = 1f)
+        TerrainLayer TLayer(string name, string set, float tile, float smooth, float normal = 1f, Texture2D diffOverride = null)
         {
             string dir = $"{Art}/Textures/{set}";
             var tl = new TerrainLayer
             {
                 name = name,
-                diffuseTexture = Tex($"{dir}/{set}_diff_2k.jpg", TexKind.Color),
+                diffuseTexture = diffOverride ? diffOverride : Tex($"{dir}/{set}_diff_2k.jpg", TexKind.Color),
                 normalMapTexture = Tex($"{dir}/{set}_nor_gl_2k.jpg", TexKind.Normal),
                 tileSize = new Vector2(tile, tile),
                 smoothness = smooth,
@@ -214,12 +293,15 @@ namespace ZS.EditorTools.World
             layerBase = keep.Count;
             // wet but not glassy: at 0.6 the mud caught the low sun as white sparkle that read as frost
             keep.Add(TLayer("Bog_Mud", "mud_forest", 3.2f, 0.34f, 1.1f));
-            keep.Add(TLayer("Bog_Fen", "withered_grass", 3.6f, 0.1f));
-            keep.Add(TLayer("Bog_Litter", "forest_leaves_02", 3.0f, 0.18f));
-            // grey limestone gravel (the brick-red road gravel read as a running track along the canal)
-            keep.Add(TLayer("Bog_Gravel", "rocky_gravel", 2.6f, 0.14f));
+            // the fen's dead grass held near the bible's dead-sedge value (#8C7F55); the raw set read pale from the air
+            var fenGrass = Recoloured("withered_grass", "fen", 0.85f, new Color(1f, 0.97f, 0.9f), 0.78f);
+            keep.Add(TLayer("Bog_Fen", "withered_grass", 3.6f, 0.1f, 1f, fenGrass));
+            // carr floor: dark peaty ground with twigs (the orange leaf litter read as pale sand discs from the air)
+            keep.Add(TLayer("Bog_Litter", "forest_ground_04", 3.2f, 0.2f, 1f, Recoloured("forest_ground_04", "carr", 0.7f, new Color(0.92f, 0.95f, 0.88f), 0.85f)));
+            // grey limestone gravel: the set's orange quarry stone recoloured (it read as a running track along the canal)
+            keep.Add(TLayer("Bog_Gravel", "rocky_gravel", 2.6f, 0.14f, 1f, Recoloured("rocky_gravel", "grey", 0.18f, new Color(0.96f, 0.98f, 1.02f), 1.05f)));
             // the dry ground: the fen's withered grass at a larger scale (sparse_grass is red earth: it read as a desert)
-            keep.Add(TLayer("Bog_Dry", "withered_grass", 5.4f, 0.06f));
+            keep.Add(TLayer("Bog_Dry", "withered_grass", 5.4f, 0.06f, 1f, fenGrass));
             keep.Add(TLayer("Bog_SoftMud", "brown_mud_02", 3.0f, 0.28f));
             data.terrainLayers = keep.ToArray();
             int res = data.alphamapResolution;
@@ -256,8 +338,13 @@ namespace ZS.EditorTools.World
             w[0] = wet;
             w[5] = (1f - wet) * fen * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.72f, n1)) * (1f - island);
             w[1] = (1f - wet) * fen * (1f - island) * (0.6f + n2 * 0.6f);
-            w[2] = island * (0.55f + n1 * 0.6f) + (1f - fen) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 0.75f, n2)) * 0.5f;
-            w[4] = (1f - fen) * (1f - wet) * (0.7f + n3 * 0.3f) + island * 0.25f;
+            // islands: patchy carr floor broken by fen grass and soft mud, so they don't read as clean discs
+            float patchy = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.7f, n1 * 0.7f + n3 * 0.3f));
+            // (straw grass on the islands read as pale discs from the air: the carr floor and soft mud carry them)
+            w[2] = island * (0.55f + patchy * 0.6f) + (1f - fen) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 0.75f, n2)) * 0.5f;
+            w[1] += island * (1f - patchy) * 0.25f;
+            w[5] += island * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.75f, n2)) * 0.6f;
+            w[4] = (1f - fen) * (1f - wet) * (0.7f + n3 * 0.3f);
             float gravel = 0f;
             foreach (var path in Paths)
             {

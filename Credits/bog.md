@@ -13,9 +13,9 @@ Every asset below is **CC0 1.0** (public domain) from **Poly Haven** (licence: h
 |---|---|---|---|---|---|
 | Mud Forest | eye-candy.xyz | https://polyhaven.com/a/mud_forest | CC0 | mud_forest_{diff,nor_gl,arm,disp}_2k.jpg | Terrain layer Bog_Mud (wet black mud, shores, canal bed), drained lock floor |
 | Withered Grass | Charlotte Baglioni | https://polyhaven.com/a/withered_grass | CC0 | withered_grass_{diff,nor_gl,arm,disp}_2k.jpg | Terrain layer Bog_Fen (the fen's dead winter grass) |
-| Forest Leaves 02 | Rob Tuytel | https://polyhaven.com/a/forest_leaves_02 | CC0 | forest_leaves_02_*_2k.jpg | Terrain layer Bog_Litter (carr islands' leaf litter) |
-| Gravel Road | Amal Kumar | https://polyhaven.com/a/gravel_road | CC0 | gravel_road_*_2k.jpg | Terrain layer Bog_Gravel (towpath, paths, refinery yard) |
-| Sparse Grass | Amal Kumar | https://polyhaven.com/a/sparse_grass | CC0 | sparse_grass_*_2k.jpg | Terrain layer Bog_Dry (dry rough ground, embankment) |
+| Forest Leaves 02 | Rob Tuytel | https://polyhaven.com/a/forest_leaves_02 | CC0 | forest_leaves_02_*_2k.jpg | First carr-floor layer; replaced by Forest Ground 04 in the polish pass (kept, unused) |
+| Gravel Road | Amal Kumar | https://polyhaven.com/a/gravel_road | CC0 | gravel_road_*_2k.jpg | Geo "Gravel" material (the first terrain gravel; replaced on the terrain by recoloured Rocky Gravel) |
+| Sparse Grass | Amal Kumar | https://polyhaven.com/a/sparse_grass | CC0 | sparse_grass_*_2k.jpg | First dry-ground layer; replaced (red earth in game light), kept, unused |
 | Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 | brown_mud_02_*_2k.jpg | Terrain layer Bog_SoftMud (mud patches in the fen) |
 | Worn Asphalt | Amal Kumar | https://polyhaven.com/a/worn_asphalt | CC0 | worn_asphalt_*_2k.jpg | Access road and car park |
 | Weathered Brown Planks | Dimitrios Savva, Rico Cilliers | https://polyhaven.com/a/weathered_brown_planks | CC0 | weathered_brown_planks_*_2k.jpg | Boardwalk planks, posts, rails, lock gates, interiors |
@@ -29,8 +29,12 @@ Every asset below is **CC0 1.0** (public domain) from **Poly Haven** (licence: h
 | Dirty Concrete | Rob Tuytel | https://polyhaven.com/a/dirty_concrete | CC0 | dirty_concrete_*_2k.jpg | Plinths, footings, sleepers, refinery road and hut |
 | Mossy Stone Wall | Amal Kumar | https://polyhaven.com/a/mossy_stone_wall | CC0 | mossy_stone_wall_*_2k.jpg | Canal walls, lock chamber, railway abutments |
 | Bark Willow | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/bark_willow | CC0 | bark_willow_*_2k.jpg | Bare alder and willow carr, drowned snags |
-| Rocky Gravel | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/rocky_gravel | CC0 | rocky_gravel_*_2k.jpg | Railway ballast |
-| Metal Plate | Rob Tuytel | https://polyhaven.com/a/metal_plate | CC0 | metal_plate_*_2k.jpg | Pylons (galvanised), steelwork, landing mat, painted metal variants |
+| Rocky Gravel | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/rocky_gravel | CC0 | rocky_gravel_*_2k.jpg (+ generated `_diff_grey.png`) | Railway ballast, towpath and path gravel (recoloured grey) |
+| Metal Plate | Rob Tuytel | https://polyhaven.com/a/metal_plate | CC0 | metal_plate_*_2k.jpg | Pylons (galvanised, on the skyline shader), steelwork, landing mat, painted metal variants |
+| Hessian 230 | colormass, Rico Cilliers | https://polyhaven.com/a/hessian_230 | CC0 | hessian_230_*_2k.jpg | Army tents and sandbags, the fisherman's brolly (tinted olive) |
+| Forest Ground 04 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/forest_ground_04 | CC0 | forest_ground_04_*_2k.jpg (+ generated `_diff_carr.png`) | Terrain layer Bog_Litter (carr islands' peaty floor), replacing Forest Leaves 02 |
+
+Recoloured copies made by `BogRegion.Recoloured` (derived from the same CC0 sets): `rocky_gravel_diff_grey.png` (grey limestone for paths and ballast; the original is orange quarry stone) and `forest_ground_04_diff_carr.png` (darker, less saturated carr floor).
 
 ## Models (glTF, 1K textures)
 

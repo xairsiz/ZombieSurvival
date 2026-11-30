@@ -149,6 +149,7 @@ namespace ZS.EditorTools.World
             BuildRailway();
             BuildEvacuation();
             BuildSignsAndDressing();
+            BuildStoryBeats();
             PlantCarr();
             PlantReeds();
             PlantDetails();
@@ -270,6 +271,10 @@ namespace ZS.EditorTools.World
             yield return ("10_railway_bridge", Eye(-36f, 296f, Deck), L(-22f, 336f, 4.5f));
             yield return ("11_reeds_closeup", Eye(-90f, -9f, Deck), L(-60f, -40f, 0.8f));
             yield return ("14_drowned_trees", Eye(-48f, 205f, Deck), L(-90f, 240f, 2f));
+            yield return ("15_torch_on_the_walk", Eye(23f, -104f, Deck), L(28f, -117f, Deck + 0.2f));
+            yield return ("16_fishermans_camp", P(187f, -108f, 1.7f), P(196f, -118f, 0.7f));
+            yield return ("17_land_rover", P(-236f, -150f, 1.7f), P(-206f, -158f, 1.2f));
+            yield return ("18_quad_and_flare", Eye(132f, -9f, Deck), L(152f, -21f, 0.4f));
             // review aerials: in the sandbox only, the fog is thinned while they are taken so the layout reads
             bool sandbox = GameObject.Find("SandboxTerrain");
             float fog = RenderSettings.fogDensity;
@@ -277,6 +282,29 @@ namespace ZS.EditorTools.World
             yield return ("12_aerial_southwest", L(-330f, -290f, 105f), L(-60f, 0f, 0f));
             yield return ("13_aerial_east", L(330f, 150f, 85f), L(40f, -40f, 0f));
             if (sandbox) RenderSettings.fogDensity = fog;
+            if (!sandbox) yield break;
+            // dusk review shots (sandbox only): the sun almost down, the fog greying, so the practicals and the flare
+            // carry the frame as the night column of the art bible asks
+            var sun = RenderSettings.sun;
+            var keep = (sun ? sun.color : Color.white, sun ? sun.intensity : 1f, sun ? sun.transform.rotation : Quaternion.identity,
+                        RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor, RenderSettings.fogColor);
+            var sky = RenderSettings.skybox;
+            float skyExp = sky && sky.HasProperty("_Exposure") ? sky.GetFloat("_Exposure") : 1f;
+            if (sun) { sun.color = new Color(1f, 0.68f, 0.5f); sun.intensity = 0.18f; sun.transform.rotation = Quaternion.Euler(3f, -60f, 0f); }
+            RenderSettings.ambientSkyColor = new Color(0.2f, 0.22f, 0.26f);
+            RenderSettings.ambientEquatorColor = new Color(0.15f, 0.15f, 0.15f);
+            RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.045f);
+            RenderSettings.fogColor = new Color(0.27f, 0.29f, 0.29f);
+            if (sky && sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", skyExp * 0.32f);
+            DynamicGI.UpdateEnvironment();   // the ambient probe only follows RenderSettings when it is rebuilt
+            yield return ("19_dusk_flare", Eye(108f, 146f, Deck), L(342f, 300f, 60f));
+            yield return ("20_dusk_reserve_centre", Eye(-190f, 30f, Deck), L(-228f, 30f, 2.5f));
+            yield return ("21_dusk_torch", Eye(23f, -104f, Deck), L(28f, -117f, Deck + 0.2f));
+            if (sun) { sun.color = keep.Item1; sun.intensity = keep.Item2; sun.transform.rotation = keep.Item3; }
+            RenderSettings.ambientSkyColor = keep.Item4; RenderSettings.ambientEquatorColor = keep.Item5; RenderSettings.ambientGroundColor = keep.Item6;
+            RenderSettings.fogColor = keep.Item7;
+            if (sky && sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", skyExp);
+            DynamicGI.UpdateEnvironment();
         }
     }
 
@@ -325,7 +353,8 @@ namespace ZS.EditorTools.World
                 }
                 foreach (var isl in BogRegion.Islands)
                 {
-                    float e = Ellipse(p, isl.c, isl.r, isl.rot) + (n1 - 0.5f) * 0.3f;
+                    // ragged shores: a smooth ellipse read as a disc from the air
+                    float e = Ellipse(p, isl.c, isl.r, isl.rot) + (n1 - 0.5f) * 0.3f + (n2 - 0.5f) * 0.55f + (n3 - 0.5f) * 0.15f;
                     if (e < 1.25f) h = Mathf.Max(h, Mathf.Lerp(isl.top + (n3 - 0.5f) * 0.12f, h, Smooth(0.55f, 1.2f, e)));
                 }
             }
