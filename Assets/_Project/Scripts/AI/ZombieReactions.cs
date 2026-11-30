@@ -32,6 +32,10 @@ namespace ZS
         public readonly HashSet<Transform> Torn = new HashSet<Transform>();
         public int WoundCount => wounds.Count;
         public float LastFlinch { get; private set; }
+        /// <summary>Where the last hit landed (Zombie.React: legs give way, the head snaps; rework 2).</summary>
+        public Region LastRegion { get; private set; } = Region.Torso;
+        /// <summary>Wounds by kind so far: slashes (blades), bruises (blunt), holes (bullets).</summary>
+        public int Slashes { get; private set; }
 
         // --------------------------------------------------------- frame aggregation
         float frameDamage; int framePellets; Vector3 frameDir; Vector3 framePoint; WeaponDefinition frameWeapon;
@@ -125,6 +129,7 @@ namespace ZS
             dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : -transform.forward;
             int part = NearestPart(info.point, out var region, out var onAxis, out float radius);
             if (info.headshot) region = Region.Head;
+            LastRegion = region;
 
             // the wound: on the side facing the shot, at the bone's skin
             var gore = ZombieGore.I;
@@ -144,7 +149,25 @@ namespace ZS
                 {
                     Vector3 at = onAxis + n * r * 0.92f;
                     if (wounds.Count >= MaxWounds) { if (wounds[0]) Destroy(wounds[0]); wounds.RemoveAt(0); }
-                    wounds.Add(gore.WoundBlob(bone, at, n, size, size * 0.42f));
+                    // the wound's shape follows the weapon (rework 2; L4D2 and Dead Island scale wounds by weapon): a blade
+                    // leaves a long gash across the swing, blunt a wide dark bruise, a bullet a small hole
+                    bool blade = info.melee && info.weapon && info.weapon.id == "machete";
+                    var w = gore.WoundBlob(bone, at, n, size, size * 0.42f);
+                    if (blade)
+                    {
+                        Vector3 along = Vector3.Cross(n, Vector3.up);
+                        if (along.sqrMagnitude < 1e-3f) along = Vector3.Cross(n, transform.right);
+                        w.transform.rotation = Quaternion.LookRotation(along.normalized, n);
+                        var s = w.transform.localScale;
+                        w.transform.localScale = new Vector3(s.x * 0.45f, s.y, s.z * 2.6f);
+                        Slashes++;
+                    }
+                    else if (info.melee)
+                    {
+                        var s = w.transform.localScale;
+                        w.transform.localScale = new Vector3(s.x * 1.25f, s.y * 0.6f, s.z * 1.25f);
+                    }
+                    wounds.Add(w);
                 }
                 if (heavy) gore.Mist(info.point, -dir * 0.6f + Vector3.up * 0.2f, 0.28f, 2);
                 // the exit spray carries on along the shot
@@ -162,6 +185,16 @@ namespace ZS
             frameKnock = Mathf.Max(frameKnock, info.knockback);
             frameHead |= info.headshot;
             if (region == Region.ArmL || region == Region.ArmR) { frameArmPellets++; if (frameArmPart < 0 && part >= 0) frameArmPart = part; }
+            // limb zones (rework 2, gore research G3): damage adds up per limb until it comes off
+            int zone = Zone(region);
+            if (zone >= 0 && !lethal)
+            {
+                zoneDamage[zone] += info.amount;
+                frameZone[zone] += info.amount;
+                if (part >= 0) zonePart[zone] = part;
+                // the forearm and the shin: where a magnum or rifle round takes the limb off at once
+                if (part >= 0 && profile.parts[part].parent != null && IsLower(profile.parts[part].bone)) frameLower[zone] = Mathf.Max(frameLower[zone], info.amount);
+            }
 
             if (lethal || (zombie && zombie.KnockedDown)) return;      // lying on the ground the fall clip owns the body
             // the flinch
@@ -241,15 +274,53 @@ namespace ZS
                 if (shotgun && framePellets >= 4 && dist < 7f && frameDamage >= 45f) down = Random.value < 0.7f;
                 else if (frameMelee && frameKnock - resist >= 0.95f) down = Random.value < 0.3f;
             }
-            // a heavy hit on an arm can take the arm off (a living zombie keeps coming)
-            if (frameArmPart >= 0 && profile && profile.weightedSkin)
-            {
-                bool heavyArm = (shotgun && frameArmPellets >= 3 && dist < 6f)
-                                || (frameWeapon && frameWeapon.IsMelee && frameWeapon.id == "machete")
-                                || (!shotgun && frameDamage >= 45f && !frameMelee);
-                if (heavyArm && Random.value < 0.35f) ZombieRagdoll.TearLimbAlive(zombie, profile, profile.parts[frameArmPart], dir);
-            }
-            if (down) zombie.Knockdown(dir, Mathf.Clamp(frameDamage / 60f, 0.6f, 2f));
+            // rework 2 (gore research G3): a limb comes off when its zone's damage reaches the zone's health (60 on a
+            // walker, 120 on a brute), or at once to a sharp blow of 60, a shotgun blast of 70 on that limb within 8 m, or
+            // a magnum or rifle round of 45 on a forearm or shin. Blunt weapons never cut. Losing an arm weakens its
+            // attacks (both: it can't grab); losing a leg drops it to crawl.
+            bool blunt = frameMelee && !(frameWeapon && frameWeapon.id == "machete");
+            bool sharp = frameMelee && !blunt;
+            bool lost = false;
+            if (profile && profile.weightedSkin && !blunt && ZombieGore.Level != GoreLevel.Off)
+                for (int z = 0; z < 4 && !lost; z++)
+                {
+                    if (frameZone[z] <= 0f || zonePart[z] < 0) continue;
+                    bool cut = zoneDamage[z] >= zombie.LimbHealth
+                               || (sharp && frameZone[z] >= 60f)
+                               || (shotgun && dist < 8f && frameZone[z] >= 70f)
+                               || (!shotgun && !frameMelee && frameLower[z] >= 45f);
+                    if (!cut) continue;
+                    var p = profile.parts[zonePart[z]];
+                    if (Torn.Contains(p.bone)) continue;
+                    bool leg = z >= 2;
+                    if (leg && !zombie.CanLoseLeg) continue;
+                    if (ZombieRagdoll.TearLimbAlive(zombie, profile, p, dir))
+                    {
+                        lost = true;
+                        LimbsLost++;
+                        if (leg) zombie.LoseLeg(dir);
+                        else zombie.LoseArm();
+                    }
+                }
+            for (int z = 0; z < 4; z++) { frameZone[z] = 0f; frameLower[z] = 0f; }
+            if (down && !lost) zombie.Knockdown(dir, Mathf.Clamp(frameDamage / 60f, 0.6f, 2f));
+        }
+
+        // ------------------------------------------------------------------ limb zones (rework 2)
+        readonly float[] zoneDamage = new float[4], frameZone = new float[4], frameLower = new float[4];
+        readonly int[] zonePart = { -1, -1, -1, -1 };
+        /// <summary>Limbs taken off this zombie while it lived.</summary>
+        public int LimbsLost { get; private set; }
+        /// <summary>Damage so far to a limb: 0 left arm, 1 right arm, 2 left leg, 3 right leg.</summary>
+        public float ZoneDamage(int zone) => zoneDamage[Mathf.Clamp(zone, 0, 3)];
+
+        static int Zone(Region r) => r == Region.ArmL ? 0 : r == Region.ArmR ? 1 : r == Region.LegL ? 2 : r == Region.LegR ? 3 : -1;
+
+        bool IsLower(Transform bone)
+        {
+            Transform B(HumanBodyBones hb) => ZombieMecanim.Bone(this, hb);
+            return bone == B(HumanBodyBones.LeftLowerArm) || bone == B(HumanBodyBones.RightLowerArm)
+                   || bone == B(HumanBodyBones.LeftLowerLeg) || bone == B(HumanBodyBones.RightLowerLeg);
         }
 
         void Spring()

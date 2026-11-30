@@ -109,32 +109,32 @@ namespace ZS.EditorTools
             {
                 w.damage = 26; w.fireInterval = 0.13f; w.magSize = 17; w.reloadTime = 1.6f; w.ammo = a9; w.hipSpread = 2.0f; w.adsSpreadMultiplier = 0.3f; w.moveSpread = 2.2f;
                 w.spreadPerShot = 0.55f; w.spreadRecovery = 7f; w.recoilVertical = 1.1f; w.recoilHorizontal = 0.45f; w.recoilRecovery = 7f; w.adsFov = 52f; w.adsTime = 0.14f;
-                w.noiseRadius = 45f; w.range = 90f; w.durabilityPerUse = 0.0014f; w.headshotMultiplier = 2.4f;
+                w.noiseRadius = 100f; w.range = 90f; w.durabilityPerUse = 0.0014f; w.headshotMultiplier = 2.4f;
             });
             // six shots of .357: nearly Deagle damage with less kick and great accuracy, paid for with a slow reload
             var revolver = Weapon("revolver", ".357 Revolver", WeaponClass.Pistol, WeaponModelKind.Revolver, "Six rounds of .357 Magnum. Accurate, punishing and it never jams, but reloading it is slow work.", w =>
             {
                 w.damage = 48; w.fireInterval = 0.28f; w.magSize = 6; w.reloadTime = 2.6f; w.ammo = a357; w.hipSpread = 2.0f; w.adsSpreadMultiplier = 0.22f; w.moveSpread = 2.4f;
                 w.spreadPerShot = 1.1f; w.spreadRecovery = 6f; w.recoilVertical = 3.0f; w.recoilHorizontal = 0.9f; w.recoilRecovery = 5.5f; w.adsFov = 50f; w.adsTime = 0.16f;
-                w.noiseRadius = 65f; w.range = 110f; w.durabilityPerUse = 0.00125f; w.headshotMultiplier = 2.5f; w.penetration = 1;
+                w.noiseRadius = 120f; w.range = 110f; w.durabilityPerUse = 0.00125f; w.headshotMultiplier = 2.5f; w.penetration = 1;
             });
             var deagle = Weapon("deagle", ".50 Hand Cannon", WeaponClass.Pistol, WeaponModelKind.Deagle, "Absurd power and absurd recoil. Mastery tames it, mostly.", w =>
             {
                 w.damage = 64; w.fireInterval = 0.36f; w.magSize = 7; w.reloadTime = 2.1f; w.ammo = a50; w.hipSpread = 2.6f; w.adsSpreadMultiplier = 0.3f; w.moveSpread = 3f;
                 w.spreadPerShot = 1.6f; w.spreadRecovery = 5f; w.recoilVertical = 4.6f; w.recoilHorizontal = 1.4f; w.recoilRecovery = 5f; w.adsFov = 50f; w.adsTime = 0.17f;
-                w.noiseRadius = 75f; w.range = 110f; w.durabilityPerUse = 0.0022f; w.headshotMultiplier = 2.5f; w.penetration = 2;
+                w.noiseRadius = 130f; w.range = 110f; w.durabilityPerUse = 0.0022f; w.headshotMultiplier = 2.5f; w.penetration = 2;
             });
             var uzi = Weapon("uzi", "Machine Pistol", WeaponClass.SMG, WeaponModelKind.Uzi, "Sprays 9mm at a frightening rate. Hard to keep on target until you know it.", w =>
             {
                 w.damage = 18; w.fireInterval = 0.075f; w.automatic = true; w.magSize = 32; w.reloadTime = 2.0f; w.ammo = a9; w.hipSpread = 3.4f; w.adsSpreadMultiplier = 0.45f; w.moveSpread = 2f;
                 w.spreadPerShot = 0.35f; w.spreadRecovery = 8f; w.recoilVertical = 0.75f; w.recoilHorizontal = 0.75f; w.recoilRecovery = 9f; w.adsFov = 55f; w.adsTime = 0.16f;
-                w.noiseRadius = 55f; w.range = 70f; w.durabilityPerUse = 0.001f; w.headshotMultiplier = 2f;
+                w.noiseRadius = 110f; w.range = 70f; w.durabilityPerUse = 0.001f; w.headshotMultiplier = 2f;
             });
             var ak = Weapon("ak47", "Assault Rifle", WeaponClass.Rifle, WeaponModelKind.AK47, "Hits hard at any range and tells the whole valley where you are. Kicks like a mule until you master it.", w =>
             {
                 w.damage = 35; w.fireInterval = 0.1f; w.automatic = true; w.magSize = 30; w.reloadTime = 2.5f; w.ammo = a762; w.hipSpread = 2.8f; w.adsSpreadMultiplier = 0.22f; w.moveSpread = 3f;
                 w.spreadPerShot = 0.45f; w.spreadRecovery = 6f; w.recoilVertical = 1.45f; w.recoilHorizontal = 0.7f; w.recoilRecovery = 6f; w.adsFov = 44f; w.adsTime = 0.22f;
-                w.noiseRadius = 85f; w.range = 220f; w.durabilityPerUse = 0.00075f; w.headshotMultiplier = 2.2f; w.penetration = 2;
+                w.noiseRadius = 150f; w.range = 220f; w.durabilityPerUse = 0.00075f; w.headshotMultiplier = 2.2f; w.penetration = 2;
             });
             var shotgun = Weapon("pump_shotgun", "Pump Shotgun", WeaponClass.Shotgun, WeaponModelKind.PumpShotgun, "A farmer's pump-action. Devastating across a room, useless across a street.", w =>
             {
@@ -142,7 +142,7 @@ namespace ZS.EditorTools
                 // (0.5 s pushed the hands through the loading cycle at nearly three times its speed, sixth playtest)
                 w.damage = 14; w.pellets = 9; w.fireInterval = 0.9f; w.magSize = 6; w.reloadTime = 4.2f; w.ammo = a12; w.hipSpread = 5.5f; w.adsSpreadMultiplier = 0.65f; w.moveSpread = 1.5f;
                 w.spreadPerShot = 2f; w.spreadRecovery = 4f; w.recoilVertical = 5.5f; w.recoilHorizontal = 1.6f; w.recoilRecovery = 4f; w.adsFov = 55f; w.adsTime = 0.2f;
-                w.noiseRadius = 80f; w.range = 40f; w.durabilityPerUse = 0.0025f; w.headshotMultiplier = 1.6f;
+                w.noiseRadius = 200f; w.range = 40f; w.durabilityPerUse = 0.0025f; w.headshotMultiplier = 1.6f;
             });
 
             // ---------------------------------------------------------------- consumables

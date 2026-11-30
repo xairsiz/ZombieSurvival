@@ -27,10 +27,21 @@ namespace ZS
         public float giantWeight = 0.012f;
         public float houndWeight = 0.035f;
 
+        [Header("Rework 2: no refill behind your back (roster research ZR9)")]
+        [Tooltip("Killed zombies are not replaced while you are around; the area grows back only while you are this far away")]
+        public float regrowDistance = 150f;
+        [Tooltip("Share of the area's population that grows back per game hour while you are away: day, night")]
+        public Vector2 regrowPerHour = new Vector2(0.05f, 0.25f);
+
         readonly List<Zombie> alive = new List<Zombie>();
         float nextSpawn;
         float nextCheck;
         bool filledOnce;
+        /// <summary>Zombies killed here that have not grown back yet.</summary>
+        public float Deficit { get; private set; }
+        float lastGameHours = -1f;
+
+        static float GameHours => DayNightCycle.I ? DayNightCycle.I.Day * 24f + DayNightCycle.I.Hour : Time.time / 60f;
 
         void Update()
         {
@@ -47,16 +58,25 @@ namespace ZS
             for (int i = alive.Count - 1; i >= 0; i--)
             {
                 var z = alive[i];
-                if (Vector3.Distance(z.transform.position, player) > despawnRange && !z.IsChasing)
+                if (Vector3.Distance(z.transform.position, player) > despawnRange && !z.IsHunting && !z.Drifting)
                 {
                     alive.RemoveAt(i);
                     z.Despawn();
                 }
             }
 
+            // the dead grow back only while you are far away, slowly by day and faster at night
+            float gh = GameHours;
+            if (lastGameHours >= 0f && dist > regrowDistance && Deficit > 0f)
+            {
+                float night = DayNightCycle.I ? DayNightCycle.I.NightFactor : 0f;
+                Deficit = Mathf.Max(0f, Deficit - maxAlive * Mathf.Lerp(regrowPerHour.x, regrowPerHour.y, night) * Mathf.Max(0f, gh - lastGameHours));
+            }
+            lastGameHours = gh;
+
             if (dist > activationRange + radius) { filledOnce = false; return; }
             var director = ZombieDirector.I;
-            int cap = Mathf.RoundToInt(maxAlive * (director ? director.SpawnerMultiplier : 1f));
+            int cap = Mathf.RoundToInt(maxAlive * (director ? director.SpawnerMultiplier : 1f)) - Mathf.CeilToInt(Deficit);
             if (alive.Count >= cap) return;
             if (director && !director.CanSpawn) return;
             if (!filledOnce)
@@ -158,6 +178,7 @@ namespace ZS
         public void OnZombieDied(Zombie z)
         {
             alive.Remove(z);
+            Deficit = Mathf.Min(maxAlive * 2f, Deficit + 1f);
             // killing zombies buys you a breather before replacements wander in
             nextSpawn = Mathf.Max(nextSpawn, Time.time + (ZombieDirector.I ? ZombieDirector.I.NextInterval() * 2f : respawnDelay));
         }

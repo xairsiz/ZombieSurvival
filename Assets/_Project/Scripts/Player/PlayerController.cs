@@ -125,7 +125,7 @@ namespace ZS
                 if (kb.aKey.isPressed) move.x -= 1;
                 wantCrouch = kb.leftCtrlKey.isPressed || kb.cKey.isPressed;
                 wantSprint = kb.leftShiftKey.isPressed;
-                wantJump = kb.spaceKey.wasPressedThisFrame;
+                wantJump = kb.spaceKey.wasPressedThisFrame && !PlayerGrab.BlocksJump;     // held by a zombie, Space shoves (PlayerGrab)
             }
             move = Vector2.ClampMagnitude(move, 1f);
             if (noclip)
@@ -176,7 +176,7 @@ namespace ZS
                 {
                     landingDip = Mathf.Clamp(-lastVerticalVel * 0.012f, 0.03f, 0.15f);
                     AudioFX.Play2D("step1", 0.9f, 0.8f);
-                    NoiseSystem.Emit(transform.position, 7f);
+                    NoiseSystem.Emit(transform.position, 10f, NoiseKind.Impact);
                 }
                 if (lastVerticalVel < -13f && stats != null)
                     stats.TakeDamage((-lastVerticalVel - 13f) * 6f, transform.position + Vector3.down, 0f);
@@ -210,8 +210,10 @@ namespace ZS
                 if (noiseTimer <= 0f)
                 {
                     noiseTimer = 0.5f;
-                    float radius = IsCrouching ? 1.5f : IsSprinting ? 14f : 5f;
-                    NoiseSystem.Emit(transform.position, radius);
+                    // rework 2 (Project Zomboid's footstep radii): sneaking 3.5 m, walking 7 m, sprinting 14 m; each zombie
+                    // in range rolls to hear a step (ZombieNoise)
+                    float radius = IsCrouching ? 3.5f : IsSprinting ? 14f : 7f;
+                    NoiseSystem.Emit(transform.position, radius, IsCrouching ? NoiseKind.FootstepSneak : NoiseKind.Footstep);
                 }
             }
             landingDip = Mathf.MoveTowards(landingDip, 0f, dt * 0.6f);

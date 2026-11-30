@@ -652,6 +652,12 @@ namespace ZS.EditorTools
             loco.speedParameterActive = true;
             loco.speedParameter = "MoveMul";
             sm.defaultState = loco;
+            // rework 2: a leg lost, it crawls on (Zombie.LoseLeg). Every standing attack and hit is barred once legless
+            if (mv.upright)
+            {
+                ac.AddParameter("Legless", AnimatorControllerParameterType.Bool);
+                ac.AddParameter("LegOff", AnimatorControllerParameterType.Trigger);
+            }
 
             for (int i = 0; i < mv.attacks.Length; i++)
             {
@@ -662,6 +668,7 @@ namespace ZS.EditorTools
                 var t = sm.AddAnyStateTransition(st);
                 t.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
                 t.AddCondition(AnimatorConditionMode.Equals, i, "AttackIndex");
+                if (mv.upright) t.AddCondition(AnimatorConditionMode.IfNot, 0f, "Legless");
                 t.hasExitTime = false; t.hasFixedDuration = true; t.duration = c.pose ? 0.15f : 0.08f;
                 t.canTransitionToSelf = true;
                 var back = st.AddTransition(loco);
@@ -679,6 +686,7 @@ namespace ZS.EditorTools
                 var t = sm.AddAnyStateTransition(st);
                 t.AddCondition(AnimatorConditionMode.If, 0f, "Hit");
                 t.AddCondition(AnimatorConditionMode.Equals, i, "HitIndex");
+                if (mv.upright) t.AddCondition(AnimatorConditionMode.IfNot, 0f, "Legless");
                 t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f;
                 t.canTransitionToSelf = true;
                 var back = st.AddTransition(loco);
@@ -704,6 +712,26 @@ namespace ZS.EditorTools
                 var tg = getUp.AddTransition(loco);
                 tg.hasExitTime = true; tg.exitTime = knock.getUpEnd / Mathf.Max(0.01f, gc.clip.length);
                 tg.hasFixedDuration = true; tg.duration = 0.3f;
+                t.AddCondition(AnimatorConditionMode.IfNot, 0f, "Legless");
+            }
+            if (mv.upright)
+            {
+                // legless: it collapses forward from whatever it was doing into the belly crawl, and reaches from there
+                var cc = clips["Crawl"]; var rc = clips["CrawlReach"];
+                var crawl = sm.AddState("Legless_Crawl", new Vector3(-300, 240, 0));
+                crawl.motion = cc.clip;
+                crawl.speedParameterActive = true; crawl.speedParameter = "MoveMul";
+                var reach = sm.AddState("Legless_Reach", new Vector3(-300, 320, 0));
+                reach.motion = rc.clip;
+                var tl = sm.AddAnyStateTransition(crawl);
+                tl.AddCondition(AnimatorConditionMode.If, 0f, "LegOff");
+                tl.hasExitTime = false; tl.hasFixedDuration = true; tl.duration = 0.45f; tl.canTransitionToSelf = false;
+                var tr = sm.AddAnyStateTransition(reach);
+                tr.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                tr.AddCondition(AnimatorConditionMode.If, 0f, "Legless");
+                tr.hasExitTime = false; tr.hasFixedDuration = true; tr.duration = 0.15f; tr.canTransitionToSelf = true;
+                var back = reach.AddTransition(crawl);
+                back.hasExitTime = true; back.exitTime = 10f; back.hasFixedDuration = true; back.duration = 0.3f;     // a one-frame pose: held a third of a second
             }
             if (mv.upright)
             {
@@ -839,7 +867,10 @@ namespace ZS.EditorTools
             drv.hasKnockdown = look.moves.upright && knock != null;
             drv.hasFeed = look.moves.upright;
             if (knock != null) { drv.downTime = knock.downTime + 0.15f; drv.fallsBackward = knock.backward; drv.downYaw = knock.yaw; }
-            if (crawl)
+            // rework 2: a standing zombie that loses a leg crawls on its own Animator (MakeController's Legless states)
+            drv.hasLegless = look.moves.upright;
+            drv.legCrawlReference = clips["Crawl"].speed;
+            if (crawl || look.moves.upright)
             {
                 var touch = new List<Transform>();
                 foreach (var hb in new[] { HumanBodyBones.Hips, HumanBodyBones.Chest, HumanBodyBones.Head, HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm,
@@ -849,8 +880,8 @@ namespace ZS.EditorTools
                     var t = HumanBone(inst.transform, ch.avatar, hb);
                     if (t) touch.Add(t);
                 }
-                drv.groundBones = touch.ToArray();
-                drv.groundClearance = 0.07f * k;
+                if (crawl) { drv.groundBones = touch.ToArray(); drv.groundClearance = 0.07f * k; }
+                else drv.legGroundBones = touch.ToArray();
             }
 
             // gameplay components (as the Quaternius zombies have them)

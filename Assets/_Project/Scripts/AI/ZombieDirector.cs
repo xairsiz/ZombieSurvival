@@ -578,7 +578,7 @@ namespace ZS
             var cam = Camera.main;
             foreach (var z in Zombie.All)
             {
-                if (z.IsDead || z.IsChasing || z.isBoss) continue;
+                if (z.IsDead || z.IsHunting || z.isBoss) continue;
                 var p = z.transform.position;
                 if (Vector3.Distance(p, player) < 60f) continue;
                 if (cam)

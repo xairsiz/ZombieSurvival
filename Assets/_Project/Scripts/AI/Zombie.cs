@@ -8,13 +8,27 @@ namespace ZS
     /// Zombie brain: wander -> hear/see -> chase -> attack. Runs on NavMesh.
     /// Stats are editable on the prefabs in Assets/_Project/Prefabs/Zombies.
     /// When killed the body stays and can be searched (50% chance of cloth).
+    /// Rework 2 (Project Zomboid senses with Left 4 Dead drama): senses, hearing and memory in Zombie.Senses.cs; the
+    /// lunge, grab and bite in Zombie.Grab.cs; thumping and vaulting in Zombie.Obstacles.cs; stability, escalating hit
+    /// reactions and leg hits here in TakeDamage.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class Zombie : MonoBehaviour, IDamageable
+    public partial class Zombie : MonoBehaviour, IDamageable
     {
         public static readonly List<Zombie> All = new List<Zombie>();
 
-        public enum State { Idle, Wander, Investigate, Chase, Attack, Stagger, Dead }
+        public enum State { Idle, Wander, Investigate, Chase, Attack, Stagger, Dead, Grab, Thump, Vault }
+
+        // ------------------------------------------------------------------ hooks for other systems (rework 2)
+        /// <summary>Where a zombie that wants the player should go instead (true + a point), e.g. an anchor outside the car the player sits in.</summary>
+        public delegate bool GoalProvider(Zombie z, out Vector3 point);
+        /// <summary>
+        /// For the vehicles stream (VehicleZombies): asked before every chase step. Return true with a point and the zombie
+        /// goes there instead of to the player, and swings when it is in reach of that point. Null: the player.
+        /// </summary>
+        public static GoalProvider GoalOverride;
+        /// <summary>For the vehicles stream: called at the moment a swing lands; return true if it was handled (the car took it).</summary>
+        public static System.Func<Zombie, bool> StrikeOverride;
 
         [Header("Stats")]
         public ZombieVariant variant;
@@ -32,6 +46,10 @@ namespace ZS
         public float lungeRange = 3.5f;
         [Range(0, 1)] public float bleedChance = 0.2f;
         public float staggerResist = 0.3f;
+        [Tooltip("Rework 2 (Dead Island 2's Stability): each hit drains its force; at zero it goes down (or a heavy one staggers). Refills at 30/s after 1 s without hits")]
+        public float maxStability = 60f;
+        [Tooltip("Rework 2 (Unturned's stun): one hit of at least this much damage staggers it for a second (commons 25, brute 90, giant 250)")]
+        public float staggerThreshold = 25f;
         [Tooltip("Extra loot roll on the body (from the GameManager's zombie loot table)")]
         [Range(0, 1)] public float lootChance = 0.12f;
         [Range(0, 1)] public float clothChance = 0.5f;
@@ -42,7 +60,9 @@ namespace ZS
 
         public State CurrentState { get; private set; } = State.Idle;
         public bool IsDead => CurrentState == State.Dead;
-        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack;
+        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab;
+        /// <summary>After you in any way: chasing, holding, thumping its way to you, climbing over, or searching from memory.</summary>
+        public bool IsHunting => IsChasing || CurrentState == State.Thump || CurrentState == State.Vault || Searching;
         public float AttackAnim { get; private set; } = -1f;
         public float StaggerAnim { get; private set; }
         public CharacterRig Rig => rig;
@@ -56,7 +76,8 @@ namespace ZS
         LootContainer corpseLoot;
 
         float thinkTimer, stateTimer, attackTimer, lostSight, groanTimer, repathTimer, nextAttackTime, deathTime;
-        bool attackHitDone;
+        bool attackHitDone, staggerResumeInvestigate;
+        Vector3 staggerGoal;
         Vector3 lastKnown, knockVel;
         float fallSign = 1f;
         const float AttackDuration = 0.9f;
@@ -87,7 +108,7 @@ namespace ZS
         IdleAct idleAct;
         Transform idleTarget;
         Vector3 idleSpot, idleFace, lastPathTarget;
-        float nextBang, nextInterrupt, nextCue, bangSoundAt = -1f, downTurnUntil;
+        float nextBang, nextCue, bangSoundAt = -1f, downTurnUntil;
         Quaternion downFacing = Quaternion.identity;
 
         // ------------------------------------------------------------------ creation
@@ -101,6 +122,8 @@ namespace ZS
             {
                 var go = Instantiate(prefab, position, rotation);
                 z = go.GetComponent<Zombie>();
+                // the rules live in code (rework 2): a prefab baked before a rule change still gets today's numbers
+                z.ApplyVariantDefaults();
                 HitchLog.Note("spawned " + v);
             }
             else
@@ -110,20 +133,39 @@ namespace ZS
                 z.ApplyVariantDefaults();
             }
             z.Spawner = spawner;
-            // small per-zombie variation so a horde doesn't move in lockstep
-            z.chaseSpeed *= Random.Range(0.9f, 1.1f);
+            // small per-zombie variation so a horde doesn't move in lockstep (walkers already rolled their own band)
+            if (v != ZombieVariant.Walker) z.chaseSpeed *= Random.Range(0.94f, 1.06f);
+            z.wanderSpeed *= Random.Range(0.85f, 1.15f);
             if (DayNightCycle.I) z.ApplyDayScaling(DayNightCycle.I.Day);
             return z;
         }
 
-        /// <summary>Each day zombies are a little tougher, hit a little harder and move a little faster (see <see cref="Progression"/>).</summary>
+        /// <summary>
+        /// Each day zombies are a little tougher, hit a little harder and move a little faster (see <see cref="Progression"/>).
+        /// Rework 2's speed rule holds on every day: by day nothing common outruns your sprint (5.3 m/s) and walkers stay
+        /// under your walk (3.3 m/s); only runners at night are faster than a sprint (roster research ZR1).
+        /// </summary>
         public void ApplyDayScaling(int day)
         {
             maxHealth *= Progression.HealthScale(day);
             health = maxHealth;
             damage *= Progression.DamageScale(day);
             chaseSpeed *= Progression.SpeedScale(day);
+            if (IsWalkerLike) chaseSpeed = Mathf.Min(chaseSpeed, 3.2f);
+            if (variant == ZombieVariant.Runner) chaseSpeed = Mathf.Min(chaseSpeed, RunnerDaySpeedCap);
         }
+
+        public const float PlayerSprint = 5.3f, PlayerWalk = 3.3f, RunnerDaySpeedCap = 5.15f, RunnerNightBoost = 1.12f;
+        /// <summary>Walkers and the uniformed walkers (police, soldiers, firefighters): never faster than your walk.</summary>
+        bool IsWalkerLike => variant == ZombieVariant.Walker || variant == ZombieVariant.Police || variant == ZombieVariant.Soldier || variant == ZombieVariant.Firefighter;
+        /// <summary>Recently turned (the "fresh" look): the faster walkers (2.8-3.1 m/s), one in five.</summary>
+        public bool Fresh { get; private set; }
+
+        /// <summary>
+        /// Its chase speed now: runners are 5.0 m/s by day (94% of your sprint) and about 5.6 at night (106%), Left 4 Dead
+        /// at night, Project Zomboid by day; everyone else as rolled.
+        /// </summary>
+        public float ChaseSpeedNow => variant == ZombieVariant.Runner && DayNightCycle.I ? chaseSpeed * Mathf.Lerp(1f, RunnerNightBoost, DayNightCycle.I.NightFactor) : chaseSpeed;
 
         // ------------------------------------------------------------------ bosses
         /// <summary>The boss currently alive, if any (the HUD shows its health bar).</summary>
@@ -206,47 +248,76 @@ namespace ZS
             // than a walk, but lunge in the last few metres, hit hard and slow you when they connect, so the danger
             // is being cornered or surrounded rather than being outrun. Only the rare runner is faster than you.
             hearing = 1f; blind = false; lungeBoost = 1.3f; lungeRange = 3.5f; attackRange = 1.6f;
+            grabs = true; grabHold = 1.3f;
+            // rework 2 (roster research ZR1): day plays like Project Zomboid, night like Left 4 Dead. Walkers roll their
+            // own speed: the rotten ones 2.0-2.4 m/s, the fresh ones (recently turned, the "fresh" look) 2.8-3.1, just
+            // under your walk; runners 5.0 by day and about 5.6 at night (ChaseSpeedNow)
+            var look = GetComponent<ZombieLook>();
+            Fresh = look && look.looks > 1 ? look.current == 0 : Random.value < 0.25f;
+            float walkerChase = Fresh ? Random.Range(2.8f, 3.1f) : Random.Range(2.0f, 2.4f);
+            float walkerWander = Fresh ? Random.Range(0.6f, 0.9f) : Random.Range(0.5f, 0.8f);
+            staggerThreshold = 25f;
             switch (variant)
             {
                 case ZombieVariant.Walker:
-                    maxHealth = 100f; wanderSpeed = 0.55f; chaseSpeed = 2.4f; damage = 15f; attackCooldown = 1.3f; sightRange = 26f; bleedChance = 0.25f; staggerResist = 0.3f; lootChance = 0.12f;
+                    maxHealth = 100f; wanderSpeed = walkerWander; chaseSpeed = walkerChase; damage = 15f; attackCooldown = 1.3f; sightRange = 26f; bleedChance = 0.25f; staggerResist = 0.3f; lootChance = 0.12f;
                     break;
                 case ZombieVariant.Runner:
                     // rare, fast and fragile: the one you have to shoot first
-                    maxHealth = 55f; wanderSpeed = 0.9f; chaseSpeed = 5.7f; damage = 9f; attackCooldown = 0.95f; sightRange = 34f; bleedChance = 0.25f; staggerResist = 0.15f; lootChance = 0.1f; lungeBoost = 1.05f;
+                    maxHealth = 55f; wanderSpeed = 0.9f; chaseSpeed = 5.0f; damage = 9f; attackCooldown = 0.95f; sightRange = 34f; bleedChance = 0.25f; staggerResist = 0.15f; lootChance = 0.1f; lungeBoost = 1.05f;
                     break;
                 case ZombieVariant.Brute:
-                    maxHealth = 300f; wanderSpeed = 0.5f; chaseSpeed = 2.1f; damage = 28f; attackCooldown = 1.8f; sightRange = 24f; bleedChance = 0.35f; staggerResist = 1.4f; lootChance = 0.3f; attackRange = 1.9f; lungeBoost = 1.2f;
+                    maxHealth = 300f; wanderSpeed = 0.6f; chaseSpeed = 2.1f; damage = 28f; attackCooldown = 1.8f; sightRange = 24f; bleedChance = 0.35f; staggerResist = 1.4f; lootChance = 0.3f; attackRange = 1.9f; lungeBoost = 1.2f;
+                    staggerThreshold = 90f;
                     break;
                 case ZombieVariant.Soldier:
-                    maxHealth = 150f; wanderSpeed = 0.6f; chaseSpeed = 2.7f; damage = 17f; attackCooldown = 1.2f; sightRange = 30f; bleedChance = 0.25f; staggerResist = 0.5f; lootChance = 0.4f;
+                    maxHealth = 150f; wanderSpeed = walkerWander; chaseSpeed = 2.7f; damage = 17f; attackCooldown = 1.2f; sightRange = 30f; bleedChance = 0.25f; staggerResist = 0.5f; lootChance = 0.4f;
                     break;
                 case ZombieVariant.Police:
-                    maxHealth = 125f; wanderSpeed = 0.6f; chaseSpeed = 2.6f; damage = 15f; attackCooldown = 1.2f; sightRange = 30f; bleedChance = 0.2f; staggerResist = 0.4f; lootChance = 0.35f;
+                    maxHealth = 125f; wanderSpeed = walkerWander; chaseSpeed = walkerChase; damage = 15f; attackCooldown = 1.2f; sightRange = 30f; bleedChance = 0.2f; staggerResist = 0.4f; lootChance = 0.35f;
                     break;
                 case ZombieVariant.Firefighter:
-                    maxHealth = 170f; wanderSpeed = 0.5f; chaseSpeed = 2.3f; damage = 18f; attackCooldown = 1.4f; sightRange = 26f; bleedChance = 0.2f; staggerResist = 0.7f; lootChance = 0.3f;
+                    maxHealth = 170f; wanderSpeed = walkerWander; chaseSpeed = 2.3f; damage = 18f; attackCooldown = 1.4f; sightRange = 26f; bleedChance = 0.2f; staggerResist = 0.7f; lootChance = 0.3f;
                     break;
                 case ZombieVariant.Crawler:
                     // drags itself along: slow, low to the ground, easy to miss in long grass. The belly crawl clip
-                    // covers 0.43 m/s; 0.8 m/s is as fast as it can be played (1.9x) without the body sliding (ZOM002)
-                    maxHealth = 60f; wanderSpeed = 0.25f; chaseSpeed = 0.8f; damage = 12f; attackCooldown = 1.1f; sightRange = 18f; bleedChance = 0.35f; staggerResist = 0.5f; lootChance = 0.1f; attackRange = 1.3f; lungeBoost = 1.5f;
+                    // covers 0.43 m/s; 0.8 m/s is as fast as it can be played (1.9x) without the body sliding (ZOM002).
+                    // It goes for your legs, and its scratches make you bleed (Unturned's crawler rule)
+                    maxHealth = 60f; wanderSpeed = 0.3f; chaseSpeed = 0.8f; damage = 12f; attackCooldown = 1.1f; sightRange = 18f; bleedChance = 0.9f; staggerResist = 0.5f; lootChance = 0.1f; attackRange = 1.3f; lungeBoost = 1.5f;
                     break;
                 case ZombieVariant.Blind:
                     // eyeless: stands listening, then comes fast for whatever made a noise. Crouch past it.
-                    maxHealth = 85f; wanderSpeed = 0.35f; chaseSpeed = 4.4f; damage = 18f; attackCooldown = 1.0f; sightRange = 0f; bleedChance = 0.3f; staggerResist = 0.3f; lootChance = 0.15f;
+                    maxHealth = 85f; wanderSpeed = 0.6f; chaseSpeed = 4.4f; damage = 18f; attackCooldown = 1.0f; sightRange = 0f; bleedChance = 0.3f; staggerResist = 0.3f; lootChance = 0.15f;
                     blind = true; hearing = 2.2f; lungeBoost = 1.1f;
                     break;
                 case ZombieVariant.Hound:
                     // infected dog: the fast, weak one. Low to the ground, hard to hit, goes down in a couple of shots.
-                    maxHealth = 40f; wanderSpeed = 1.0f; chaseSpeed = 6.2f; damage = 8f; attackCooldown = 0.85f; sightRange = 30f; bleedChance = 0.4f; staggerResist = 0.1f; lootChance = 0f;
+                    maxHealth = 40f; wanderSpeed = 1.5f; chaseSpeed = 6.2f; damage = 8f; attackCooldown = 0.85f; sightRange = 30f; bleedChance = 0.4f; staggerResist = 0.1f; lootChance = 0f;
                     hearing = 1.5f; lungeBoost = 1f; attackRange = 1.4f; clothChance = 0f;
+                    staggerThreshold = 20f;
                     break;
                 case ZombieVariant.Giant:
                     // very rare, huge and nearly unstoppable: run, or spend a lot of ammunition
-                    maxHealth = 750f; wanderSpeed = 0.45f; chaseSpeed = 2.0f; damage = 42f; attackCooldown = 2.1f; sightRange = 26f; bleedChance = 0.5f; staggerResist = 3f; lootChance = 0.8f; attackRange = 2.3f; lungeBoost = 1.25f;
+                    maxHealth = 750f; wanderSpeed = 0.5f; chaseSpeed = 2.0f; damage = 42f; attackCooldown = 2.1f; sightRange = 26f; bleedChance = 0.5f; staggerResist = 3f; lootChance = 0.8f; attackRange = 2.3f; lungeBoost = 1.25f;
+                    staggerThreshold = 250f;
                     break;
             }
+            // rework 2: Stability (Dead Island 2): walker 60, runner 45, crawler 30, brute 250 (melee research spec 8)
+            maxStability = variant switch
+            {
+                ZombieVariant.Runner => 45f,
+                ZombieVariant.Crawler => 30f,
+                ZombieVariant.Brute => 250f,
+                ZombieVariant.Giant => 600f,
+                ZombieVariant.Soldier => 80f,
+                ZombieVariant.Police => 70f,
+                ZombieVariant.Firefighter => 100f,
+                ZombieVariant.Hound => 40f,
+                ZombieVariant.Blind => 50f,
+                _ => 60f,
+            };
+            stability = maxStability;
+            grabs = variant != ZombieVariant.Brute && variant != ZombieVariant.Giant && variant != ZombieVariant.Hound;
             health = maxHealth;
         }
 
@@ -257,19 +328,29 @@ namespace ZS
             health = maxHealth;
             reactions = GetComponent<ZombieReactions>();
             if (!reactions) reactions = gameObject.AddComponent<ZombieReactions>();
+            RollSenses();
+            // links (canal edges, horde entries, fence crossings) are climbed in code, not glided across
+            if (agent) agent.autoTraverseOffMeshLink = false;
         }
 
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
-        void OnDisable() => All.Remove(this);
+        void OnDisable()
+        {
+            All.Remove(this);
+            PlayerGrab.Remove(this);
+            if (thumpTarget) thumpTarget.Leave(this);
+        }
 
         void Start()
         {
-            groanTimer = Random.Range(2f, 10f);
+            groanTimer = Random.Range(4f, 16f);          // the first sound 4-16 s after it appears (ZR3)
             thinkTimer = Random.Range(0f, 0.3f);
             agent.avoidancePriority = Random.Range(30, 70);
             nextCue = Time.time + Random.Range(1.5f, 4f);     // a special announces itself soon after it arrives
             HordeCrowd.Ensure();
-            EnterIdle(Random.Range(0.5f, 4f));
+            wanderHeading = Random.Range(0f, 360f);
+            // a zombie told where to go before its first frame (a director's horde, a rush) keeps that order
+            if (CurrentState == State.Idle && stateTimer <= 0f) EnterIdle(Random.Range(0.5f, 4f));
         }
 
         // ------------------------------------------------------------------ update
@@ -293,11 +374,14 @@ namespace ZS
                 playerController = gm.Player;
             }
 
+            // voices (roster research ZR3, Unturned's cadence): idle, a one-in-five chance every 4-8 s; chasing every
+            // 2.5-4 s; brutes and giants every 2-4 s
             groanTimer -= dt;
             if (groanTimer <= 0f)
             {
-                groanTimer = Random.Range(IsChasing ? 3f : 6f, IsChasing ? 6f : 15f);
-                ZombieVoice(IsChasing ? "zombie_chase" : "zombie_idle", IsChasing ? 0.8f : 0.55f);
+                bool big = variant == ZombieVariant.Brute || variant == ZombieVariant.Giant;
+                groanTimer = big ? Random.Range(2f, 4f) : IsChasing ? Random.Range(2.5f, 4f) : Random.Range(4f, 8f);
+                if (IsChasing || big || Random.value < 0.2f) ZombieVoice(IsChasing ? "zombie_chase" : "zombie_idle", IsChasing ? 0.8f : 0.55f);
             }
 
             thinkTimer -= dt;
@@ -308,13 +392,18 @@ namespace ZS
             }
 
             UpdateCue();
+            RegenStability(dt);
+            if (CurrentState == State.Vault) { UpdateVault(); return; }
             if (!agent.isOnNavMesh) return;
+            // a link under its feet (canal edge, horde entry, fence crossing): climb it
+            if (agent.isOnOffMeshLink && CurrentState != State.Stagger) { StartLinkVault(); return; }
 
             switch (CurrentState)
             {
                 case State.Idle:
                     stateTimer -= dt;
                     if (idleAct != IdleAct.None) UpdateIdleAct(dt);
+                    else LookAround(dt);
                     if (stateTimer <= 0f) StartWander();
                     break;
                 case State.Wander:
@@ -322,7 +411,8 @@ namespace ZS
                     if (!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.3f)
                     {
                         if (CurrentState == State.Wander && idleAct != IdleAct.None) BeginIdleAct();
-                        else EnterIdle(CurrentState == State.Investigate ? Random.Range(2f, 4f) : Random.Range(2f, 7f));
+                        else if (CurrentState == State.Investigate && (JoinThumpNear() || SearchOn())) { }
+                        else EnterIdle(CurrentState == State.Investigate ? Random.Range(3f, 6f) : Random.Range(3f, 10f));
                     }
                     break;
                 case State.Chase:
@@ -332,20 +422,27 @@ namespace ZS
                         float pd = FlatDistance(player.position);
                         // near ones re-plan often, far ones (a rush 60 m out) a few times a second at most (AI research #1)
                         repathTimer = pd < 10f ? 0.25f : pd < 35f ? 0.5f : 1f;
-                        // the blind only know where they last heard or touched you
+                        // the blind only know where they last heard or touched you; the rest go for you while they
+                        // see you (and a moment after: rounding a corner), then for where you were going (Think)
                         Vector3 target = blind ? lastKnown : ChaseTarget(pd);
                         if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
                         {
-                            agent.SetDestination(target);
+                            lastDestOk = agent.SetDestination(target);
                             lastPathTarget = target;
                         }
                         // the lunge: a burst of speed over the last few metres
-                        agent.speed = chaseSpeed * (pd < lungeRange ? lungeBoost : 1f);
+                        agent.speed = ChaseSpeedNow * limp * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
+                    if (player && Time.time >= nextAttackTime && InReach() && HordeCrowd.MaySwing(this)) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
+                    break;
+                case State.Grab:
+                    UpdateGrab(dt);
+                    break;
+                case State.Thump:
+                    UpdateThump(dt);
                     break;
                 case State.Stagger:
                     stateTimer -= dt;
@@ -358,10 +455,47 @@ namespace ZS
                         StaggerAnim = 0f;
                         KnockedDown = false;
                         agent.isStopped = false;
-                        StartChase();
+                        // up again: after you if it knows where you are, otherwise on to where it was going (a fence fall)
+                        if (staggerResumeInvestigate && Time.time - LastSeenTime > 2f) { staggerResumeInvestigate = false; Investigate(staggerGoal, true); }
+                        else { staggerResumeInvestigate = false; StartChase(); }
                     }
                     break;
             }
+        }
+
+        bool lastDestOk;
+
+        /// <summary>One line of its state for tests and the debug overlay.</summary>
+        public string DebugLine
+        {
+            get
+            {
+                string a = agent && agent.enabled ? $"speed {agent.speed:0.00} vel {agent.velocity.magnitude:0.00} stopped {agent.isStopped} path {agent.pathStatus} has {agent.hasPath} pending {agent.pathPending} left {agent.remainingDistance:0.0} dest {(agent.destination - transform.position).magnitude:0.0} m (set ok {lastDestOk}, target {(lastPathTarget - transform.position).magnitude:0.0} m) onMesh {agent.isOnNavMesh} upd {agent.updatePosition} link {agent.isOnOffMeshLink}" : "no agent";
+                float d = player ? FlatDistance(player.position) : -1f;
+                return $"{variant} {CurrentState} d={d:0.00} aware {Awareness:0.00} seen {Time.time - LastSeenTime:0.0}s ago, slot {Slot} waiting {WaitingForSlot}, attack {AttackAnim:0.00} next {nextAttackTime - Time.time:0.0}s, grabs {GrabsMade}, {a}";
+            }
+        }
+
+        /// <summary>In reach to swing: at the player (or the vehicles stream's anchor), with a clear line.</summary>
+        bool InReach()
+        {
+            if (GoalOverride != null && GoalOverride(this, out var goal)) return FlatDistance(goal) <= attackRange;
+            return FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f);
+        }
+
+        // ------------------------------------------------------------------ idle life: wandering (rework 2)
+        float wanderHeading, lookYaw, nextLook;
+
+        /// <summary>Standing about: now and then it turns its body a little, as if listening (not frozen in place).</summary>
+        void LookAround(float dt)
+        {
+            if (Time.time >= nextLook)
+            {
+                nextLook = Time.time + Random.Range(2.5f, 7f);
+                lookYaw = transform.eulerAngles.y + Random.Range(-70f, 70f);
+            }
+            var want = Quaternion.Euler(0f, lookYaw, 0f);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 35f * dt);
         }
 
         /// <summary>
@@ -371,6 +505,8 @@ namespace ZS
         /// </summary>
         Vector3 ChaseTarget(float dist)
         {
+            // the vehicles stream's anchor round the car the player sits in
+            if (GoalOverride != null && GoalOverride(this, out var goal)) return goal;
             Vector3 p = player.position;
             var rules = ZombieDirector.I ? ZombieDirector.I.pacing : null;
             // close in: its place in the ring round the player, or the waiting ring outside it (HordeCrowd); the last
@@ -396,7 +532,7 @@ namespace ZS
         bool TryIdleAct()
         {
             idleAct = IdleAct.None;
-            if (blind || variant == ZombieVariant.Crawler || variant == ZombieVariant.Hound || isBoss) return false;
+            if (blind || variant == ZombieVariant.Crawler || variant == ZombieVariant.Hound || isBoss || Legless) return false;
             var mec = GetComponent<ZombieMecanim>();
             if (!mec || !mec.CanIdleAct) return false;
             float roll = Random.value;
@@ -514,10 +650,37 @@ namespace ZS
 
         void ZombieVoice(string clip, float volume)
         {
+            // rework 2 (ZR3): only zombies within 40 m speak (a runner's shriek 60 m), and at most 12 voices at once,
+            // nearest first: a 60-zombie rush is a crowd bed and a dozen voices, not 60 sources fighting for the mix
+            bool shriek = clip == "zombie_screech";
+            float range = shriek ? 60f : 40f;
+            if (player && (player.position - transform.position).sqrMagnitude > range * range) return;
+            if (!TakeVoice(clip == "zombie_die" || clip == "zombie_attack" || shriek)) return;
             // every zombie has its own voice: the same recordings at a pitch that differs per individual
             if (voice < 0f) voice = Random.Range(0.86f, 1.14f);
             float pitch = variant == ZombieVariant.Giant ? 0.6f : variant == ZombieVariant.Brute ? 0.75f : variant == ZombieVariant.Runner ? 1.18f : variant == ZombieVariant.Blind ? 1.3f : variant == ZombieVariant.Hound ? 1.55f : 1f;
-            AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, 32f);
+            AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, range);
+        }
+
+        /// <summary>Most zombie voices at once (ZR3).</summary>
+        public const int MaxVoices = 12;
+        static readonly float[] voiceEnds = new float[MaxVoices];
+        /// <summary>Voices that wanted to speak but had no slot (tests, debug).</summary>
+        public static int VoicesDropped { get; private set; }
+        public static int VoicesNow { get { int n = 0; for (int i = 0; i < MaxVoices; i++) if (voiceEnds[i] > Time.time) n++; return n; } }
+
+        /// <summary>A free voice slot for about 1.6 s; an important sound (a death, an attack, a shriek) may take the slot ending soonest.</summary>
+        static bool TakeVoice(bool important)
+        {
+            int soonest = 0;
+            for (int i = 0; i < MaxVoices; i++)
+            {
+                if (voiceEnds[i] <= Time.time) { voiceEnds[i] = Time.time + 1.6f; return true; }
+                if (voiceEnds[i] < voiceEnds[soonest]) soonest = i;
+            }
+            if (!important) { VoicesDropped++; return false; }
+            voiceEnds[soonest] = Time.time + 1.6f;
+            return true;
         }
 
         /// <summary>Extra reach needed to hit someone sitting in the middle of a car.</summary>
@@ -532,44 +695,50 @@ namespace ZS
 
         void Think()
         {
+            float dt = lastThinkTime > 0f ? Mathf.Min(0.5f, Time.time - lastThinkTime) : 0.2f;
+            lastThinkTime = Time.time;
             if (!player || playerStats == null || playerStats.IsDead)
             {
-                if (IsChasing) StartWander();
+                if (IsHunting) { if (CurrentState == State.Grab) ReleaseGrab(); if (CurrentState == State.Thump) EndThump(false); Searching = false; StartWander(); }
                 return;
             }
+            if (CurrentState == State.Vault || CurrentState == State.Grab) return;
             float dist = Vector3.Distance(transform.position, player.position);
-            if (dist > 90f && !Rushing) return;
-            // in a rush they know where you are, the way a Left 4 Dead mob does
-            bool sees = (Rushing || CanSeePlayer(dist)) && !(playerController && playerController.Noclip);
+            if (dist > 90f && !Rushing && !IsHunting) { Awareness = 0f; return; }
+            // in a rush they know where you are, the way a Left 4 Dead mob does (the director's crescendos)
+            bool noclip = playerController && playerController.Noclip;
+            bool sees = !noclip && (Rushing || (CurrentState != State.Stagger && Perceive(dist, dt)));
             if (sees)
             {
                 lostSight = 0f;
-                lastKnown = player.position;
-                if (CurrentState != State.Chase && CurrentState != State.Attack && CurrentState != State.Stagger)
+                Spotted();
+                if (CurrentState == State.Thump) ThinkThump(true);
+                else if (CurrentState != State.Chase && CurrentState != State.Attack && CurrentState != State.Stagger)
                 {
+                    bool fresh = CurrentState != State.Investigate || !Searching;
                     StartChase();
-                    // runners shriek when they spot you; the rest groan
-                    ZombieVoice(variant == ZombieVariant.Runner ? "zombie_screech" : "zombie_alert", variant == ZombieVariant.Runner ? 1f : 0.8f);
+                    if (fresh)
+                    {
+                        // runners shriek when they spot you; the rest groan, and the groan turns the idle ones near it
+                        ZombieVoice(variant == ZombieVariant.Runner ? "zombie_screech" : "zombie_alert", variant == ZombieVariant.Runner ? 1f : 0.8f);
+                        NoiseSystem.Emit(transform.position, variant == ZombieVariant.Runner ? 16f : 10f, NoiseKind.Voice, 8f, true);
+                        HordeCrowd.AlertGroup(this);
+                    }
                 }
             }
-            else if (CurrentState == State.Chase)
+            else
             {
-                lostSight += 0.2f;
-                if (lostSight > (blind ? 0.8f : 5f)) Investigate(lastKnown, blind);
+                if (CurrentState == State.Chase && !Rushing)
+                {
+                    lostSight += dt;
+                    // a moment of object permanence (it rounds the corner after you), then where you were going
+                    if (lostSight > (blind ? 0.8f : 1.2f)) { if (blind) Investigate(lastKnown, true); else Hunt(); }
+                }
+                else if (CurrentState == State.Thump) ThinkThump(false);
             }
-        }
-
-        bool CanSeePlayer(float dist)
-        {
-            if (blind) return dist < 2.1f; // it only notices you when you are close enough to touch
-            float range = sightRange * (playerController && playerController.IsCrouching ? 0.6f : 1f) * Flashlight.SightMultiplier();
-            if (dist > range) return false;
-            if (dist < 2.2f) return true;
-            Vector3 to = player.position - transform.position;
-            to.y = 0f;
-            float angle = Vector3.Angle(transform.forward, to);
-            if (angle > 70f && dist > 5f) return false;
-            return HasLineOfSight(1.6f);
+            // something in the way: thump it or climb over it
+            if (CurrentState == State.Chase || CurrentState == State.Investigate)
+                CheckObstacles(CurrentState == State.Chase ? (blind ? lastKnown : player.position) : investigateGoal);
         }
 
         bool HasLineOfSight(float eyeHeight)
@@ -596,18 +765,7 @@ namespace ZS
             rushUntil = Time.time + seconds;
             if (variant == ZombieVariant.Walker || variant == ZombieVariant.Police || variant == ZombieVariant.Soldier || variant == ZombieVariant.Firefighter)
                 chaseSpeed = Mathf.Max(chaseSpeed, 3.6f);
-            if (CurrentState != State.Attack && CurrentState != State.Stagger) StartChase();
-        }
-
-        public void Hear(Vector3 pos, float radius)
-        {
-            if (IsDead || IsChasing || CurrentState == State.Stagger) return;
-            radius *= hearing;
-            float d = Vector3.Distance(transform.position, pos);
-            if (d > radius) return;
-            lastKnown = pos;
-            Vector2 jitter = Random.insideUnitCircle * (blind ? Mathf.Min(1.5f, d * 0.05f) : Mathf.Min(8f, d * 0.12f));
-            Investigate(pos + new Vector3(jitter.x, 0f, jitter.y), blind || radius > 25f);
+            if (CurrentState != State.Attack && CurrentState != State.Stagger && CurrentState != State.Grab && CurrentState != State.Vault) StartChase();
         }
 
         // ------------------------------------------------------------------ states
@@ -619,38 +777,83 @@ namespace ZS
             if (agent && agent.isOnNavMesh) agent.ResetPath();
         }
 
+        /// <summary>
+        /// Where an idle zombie shuffles next (rework 2): to its group's leader if it is in one (packs with empty streets
+        /// between them, Project Zomboid's rally groups), towards a place where loud noise keeps coming from (horde
+        /// drift), or on along a slowly wandering heading. Some go to feed or to beat on a wall instead.
+        /// </summary>
         void StartWander()
         {
             ClearIdleAct();
+            Searching = false;
             CurrentState = State.Wander;
             if (!agent.isOnNavMesh) return;
             agent.isStopped = false;
             agent.speed = wanderSpeed;
+            Vector3 pos = transform.position;
+            // horde drift: repeated gunfire, alarms or horns somewhere out of earshot pull it that way, a few metres at a time
+            bool leader = !Leader || Leader == this;
+            if (leader && ZombieNoise.HotSpot(pos, DriftHeat, out var spot, out _) && FlatDistance(spot) > 8f)
+            {
+                Vector3 to = spot - pos; to.y = 0f;
+                float step = Mathf.Min(to.magnitude, Random.Range(12f, 22f));
+                Vector3 p = pos + Quaternion.Euler(0f, Random.Range(-20f, 20f), 0f) * to.normalized * step;
+                if (NavMesh.SamplePosition(p, out var dh, 4f, NavMesh.AllAreas))
+                {
+                    Drifting = true;
+                    agent.speed = wanderSpeed * 1.25f;
+                    agent.SetDestination(dh.position);
+                    return;
+                }
+            }
+            Drifting = false;
             if (TryIdleAct())
             {
                 agent.SetDestination(idleSpot);
                 return;
             }
-            for (int i = 0; i < 5; i++)
+            // in a group: stay near the leader
+            if (!leader)
             {
-                Vector2 c = Random.insideUnitCircle * 12f;
-                Vector3 p = transform.position + new Vector3(c.x, 0, c.y);
-                if (NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas))
+                Vector2 c = Random.insideUnitCircle * 3.5f;
+                if (NavMesh.SamplePosition(Leader.transform.position + new Vector3(c.x, 0f, c.y), out var lh, 2f, NavMesh.AllAreas))
                 {
-                    agent.SetDestination(hit.position);
+                    agent.SetDestination(lh.position);
                     return;
                 }
             }
+            // on along a heading that wanders, turning back from walls and the edge of the walkable ground
+            for (int i = 0; i < 6; i++)
+            {
+                wanderHeading += Random.Range(-40f, 40f) + (i > 2 ? 180f : 0f);
+                Vector3 dir = Quaternion.Euler(0f, wanderHeading, 0f) * Vector3.forward;
+                Vector3 p = pos + dir * Random.Range(5f, 13f);
+                if (!NavMesh.SamplePosition(p, out var hit, 2.5f, NavMesh.AllAreas)) continue;
+                if (NavMesh.Raycast(pos, hit.position, out _, NavMesh.AllAreas) && i < 4) continue;
+                agent.SetDestination(hit.position);
+                return;
+            }
             EnterIdle(2f);
         }
+
+        /// <summary>The heat (ZombieNoise) a place needs before idle zombies drift to it: about three pistol shots.</summary>
+        public static float DriftHeat = 5f;
+        /// <summary>Wandering towards a hot place (tests, debug).</summary>
+        public bool Drifting { get; private set; }
+        /// <summary>The leader of its idle group (HordeCrowd), itself if it leads one, null if alone.</summary>
+        public Zombie Leader { get; set; }
+        /// <summary>Where it was sent to investigate (the asked-for point; a partial path ends short of it).</summary>
+        Vector3 investigateGoal;
 
         void Investigate(Vector3 pos, bool urgent)
         {
             if (!agent.isOnNavMesh) return;
             ClearIdleAct();
+            if (CurrentState == State.Thump) EndThump(false);
             CurrentState = State.Investigate;
+            investigateGoal = pos;
             agent.isStopped = false;
-            agent.speed = urgent ? chaseSpeed * (blind ? 1f : 0.8f) : Mathf.Max(wanderSpeed * 1.6f, chaseSpeed * 0.45f);
+            agent.speed = (urgent ? ChaseSpeedNow * (blind ? 1f : 0.8f) : Mathf.Max(wanderSpeed * 1.6f, ChaseSpeedNow * 0.45f)) * limp;
             if (NavMesh.SamplePosition(pos, out var hit, 6f, NavMesh.AllAreas)) agent.SetDestination(hit.position);
             else agent.SetDestination(pos);
         }
@@ -658,6 +861,8 @@ namespace ZS
         void StartChase()
         {
             ClearIdleAct();
+            if (CurrentState == State.Thump) EndThump(false);
+            Searching = false;
             if (CurrentState != State.Chase && CurrentState != State.Attack)
             {
                 // each chaser keeps its own side of you: runners swing wide (and some come round behind), walkers less
@@ -665,9 +870,10 @@ namespace ZS
                 FlankAngle = blind ? 0f : wide * (Random.value < 0.5f ? -1f : 1f);
             }
             CurrentState = State.Chase;
+            lostSight = 0f;
             if (!agent.isOnNavMesh) return;
             agent.isStopped = false;
-            agent.speed = chaseSpeed;
+            agent.speed = ChaseSpeedNow * limp;
             repathTimer = 0f;
         }
 
@@ -681,18 +887,28 @@ namespace ZS
             agent.isStopped = true;
             agent.velocity = Vector3.zero;
             ZombieVoice("zombie_attack", 0.85f);
+            ZombieSounds.Play("zombie_lunge", "zombie_attack", transform.position + Vector3.up * 1.4f, 0.5f, 1f, 18f);
         }
 
+        /// <summary>
+        /// The attack (rework 2): a readable wind-up with a lunge forward (up to 0.6 m in the first half), then at the
+        /// moment it lands an ordinary zombie grabs you (see Zombie.Grab.cs) and a brute, giant or hound strikes.
+        /// </summary>
         void UpdateAttack(float dt)
         {
             attackTimer += dt;
             AttackAnim = attackTimer / AttackDuration;
+            bool overridden = GoalOverride != null && GoalOverride(this, out _);
             if (player)
             {
                 Vector3 to = player.position - transform.position;
                 to.y = 0f;
                 if (to.sqrMagnitude > 0.01f)
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-10f * dt));
+                // the lunge: it throws itself the last half metre at you
+                float d = to.magnitude;
+                if (!overridden && !Vehicle.Driven && AttackAnim > 0.15f && AttackAnim < 0.5f && d > 0.9f && agent.isOnNavMesh)
+                    agent.Move(to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt));
             }
             if (!attackHitDone && AttackAnim >= 0.5f)
             {
@@ -701,15 +917,17 @@ namespace ZS
                 {
                     float d = FlatDistance(player.position);
                     Vector3 to = player.position - transform.position; to.y = 0;
-                    if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
+                    if (StrikeOverride != null && overridden && StrikeOverride(this)) { }
+                    else if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
-                        if (Vehicle.Driven) Vehicle.Driven.TakeHit(damage);       // it beats on the bodywork instead
+                        if (Vehicle.Driven) { Vehicle.Driven.TakeHit(damage); ZombieDirector.I?.OnPlayerHurt(damage); }      // it beats on the bodywork instead
+                        else if (WillGrab()) { BeginGrab(); return; }
                         else
                         {
                             playerStats.TakeDamage(damage, transform.position, bleedChance);
                             AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
+                            ZombieDirector.I?.OnPlayerHurt(damage);
                         }
-                        ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }
             }
@@ -726,9 +944,21 @@ namespace ZS
         public bool TakeDamage(in DamageInfo info)
         {
             if (IsDead) return false;
-            health -= info.amount;
+            // caught unaware (it hadn't noticed you): ×1.25 (Unturned's backstab multiplier; roster research ZR10)
+            wasUnaware = Unaware;
+            health -= info.amount * (wasUnaware ? 1.25f : 1f);
             Effects.I?.BloodHit(info.point, info.direction, info.headshot || info.amount >= 45f);
             if (reactions) reactions.OnHit(info, health <= 0f);
+            // legs hurt worth 40% of its health: it limps for good (also while it holds you or climbs)
+            if (reactions && (reactions.LastRegion == ZombieReactions.Region.LegL || reactions.LastRegion == ZombieReactions.Region.LegR))
+            {
+                legDamage += info.amount;
+                if (limp >= 1f && !Legless && legDamage >= maxHealth * 0.4f && variant != ZombieVariant.Crawler && health > 0f)
+                {
+                    limp = 0.65f;
+                    ZombieSounds.Play("zombie_trip", "bone_break", transform.position + Vector3.up * 0.4f, 0.7f, 1f, 25f);
+                }
+            }
 
             if (player) lastKnown = player.position;
             if (health <= 0f)
@@ -742,39 +972,165 @@ namespace ZS
                 nextPain = Time.time + Random.Range(0.7f, 1.5f);
                 ZombieVoice("zombie_hurt", 0.85f);
             }
+            // a melee blow on the one holding you breaks its grip (the shove's partner)
+            if (CurrentState == State.Grab && info.melee) { ShovedOff(info.direction); return false; }
             // on the ground: it keeps taking damage, but nothing cuts the fall and get-up short
             if (KnockedDown) return false;
+            // shot or struck by you: it knows where you are
+            if (player && !(playerController && playerController.Noclip)) { lastKnown = player.position; huntUntil = Time.time + memory; }
+            if (CurrentState == State.Vault || CurrentState == State.Grab) return false;
+            React(info);
+            return false;
+        }
 
-            bool stagger = info.melee ? info.knockback > staggerResist : (info.amount >= 45f && Random.value < 0.5f && staggerResist < 1f);
-            // a solid hit during the wind-up cuts the attack off (not more than once every 1.6 s, so it can't be
-            // stun-locked; brutes, giants and bosses shrug it off)
-            if (!stagger && CurrentState == State.Attack && !attackHitDone && !isBoss && staggerResist < 1f && Time.time >= nextInterrupt
-                && (info.melee || info.headshot || info.amount >= 25f))
+        // ------------------------------------------------------------------ stability and hit reactions (rework 2)
+        float stability, lastHitTime = -10f, poiseUntil, firstInterrupt = -10f, limp = 1f, legDamage;
+        int hitStreak, interrupts;
+        bool wasUnaware;
+        /// <summary>It hasn't noticed you: idle, wandering or following a sound, not after you.</summary>
+        public bool Unaware => !IsHunting && !Rushing && Awareness < 1f && CurrentState != State.Stagger;
+        public float Stability => stability;
+        /// <summary>Hits in a row (each within 2 s of the last): 1 flinch, 2 a step back, 3 a heavy stagger or a fall.</summary>
+        public int HitStreak => hitStreak;
+        /// <summary>1, or slower once its legs are badly hurt (it limps).</summary>
+        public float Limp => limp;
+        public int Staggers { get; private set; }
+
+        void RegenStability(float dt)
+        {
+            if (stability < maxStability && Time.time - lastHitTime > 1f) stability = Mathf.Min(maxStability, stability + 30f * dt);
+        }
+
+        /// <summary>
+        /// A hit's Force (Dead Island 2): melee 10 + knockback × 25 (fists about 19, a machete 25, a crowbar 35, a bat 45),
+        /// gunfire 0.45 × damage. Legs take ×1.3 (they give way), the head ×1.2, arms ×0.7.
+        /// </summary>
+        float Force(in DamageInfo info, ZombieReactions.Region region)
+        {
+            float f = info.melee ? 10f + info.knockback * 25f : info.amount * 0.45f;
+            switch (region)
             {
-                stagger = true;
-                nextInterrupt = Time.time + 1.6f;
+                case ZombieReactions.Region.LegL:
+                case ZombieReactions.Region.LegR: return f * 1.3f;
+                case ZombieReactions.Region.Head: return f * 1.2f;
+                case ZombieReactions.Region.ArmL:
+                case ZombieReactions.Region.ArmR: return f * 0.7f;
+                default: return f;
             }
-            // a runner or hound hit mid-sprint keeps going, stumbles on a metre or two, and sometimes goes down
-            // (Fatshark's "running stagger": far better than an instant stop)
+        }
+
+        /// <summary>
+        /// How the body answers a hit that didn't kill it (Dead Island 2's Stability plus Dying Light 2's escalation;
+        /// melee research spec 8):
+        ///  - each hit drains its Force from Stability (refills at 30/s after 1 s); at zero an ordinary zombie goes down
+        ///    (a leg shot trips it), a heavy one staggers for 0.8 s;
+        ///  - hits in a row escalate: the first is the flinch (ZombieReactions), the second a step back (0.5-0.7 s), the
+        ///    third a heavy stagger, or a fall if its Force is 35 or more;
+        ///  - a wind-up is cut off by Force 20 (walkers) or 30 (runners); brutes, giants and bosses only flinch; cut off
+        ///    twice in 3 s it gets 1.5 s of poise, so it stays a threat;
+        ///  - legs: damage to the legs worth 40% of its health makes it limp (×0.65 speed) for good.
+        /// </summary>
+        void React(in DamageInfo info)
+        {
+            var region = reactions ? reactions.LastRegion : ZombieReactions.Region.Torso;
+            float force = Force(info, region);
+            bool leg = region == ZombieReactions.Region.LegL || region == ZombieReactions.Region.LegR;
+            // the pellets of one blast (and the bodies of one swing) arrive as separate hits in one frame: one blow
+            bool sameFrame = Time.frameCount == lastHitFrame;
+            lastHitFrame = Time.frameCount;
+            if (!sameFrame)
+            {
+                hitStreak = Time.time - lastHitTime < 2f ? hitStreak + 1 : 1;
+                lastHitTime = Time.time;
+            }
+            stability -= force;
+            float blast = frameForce(force);
+            bool heavy = staggerResist >= 1f || isBoss;
+            bool poised = Time.time < poiseUntil;
+            Vector3 push = info.direction; push.y = 0f;
+            if (push.sqrMagnitude < 1e-4f) push = -transform.forward;
             Vector3 runVel = agent.enabled ? agent.velocity : Vector3.zero; runVel.y = 0f;
             bool running = (variant == ZombieVariant.Runner || variant == ZombieVariant.Hound) && runVel.magnitude > 3f;
-            if (stagger && running && !info.melee && Random.value < 0.3f && Knockdown(runVel, 1.4f)) return false;
-            if (stagger && agent.isOnNavMesh)
+
+            // the wind-up cut off
+            bool interrupt = CurrentState == State.Attack && !attackHitDone && !heavy && !poised
+                             && force >= (variant == ZombieVariant.Runner || variant == ZombieVariant.Hound ? 30f : 20f);
+            if (stability <= 0f)
             {
-                ClearIdleAct();
-                CurrentState = State.Stagger;
-                stateTimer = info.melee ? 0.3f + 0.15f * info.knockback : 0.22f;
-                Vector3 push = info.direction; push.y = 0f;
-                knockVel = push.normalized * (info.melee ? Mathf.Clamp(info.knockback - staggerResist, 0.3f, 2.5f) * 3.5f : 1f);
-                if (running && !info.melee) { knockVel = runVel * 0.7f; stateTimer = 0.45f; }
-                agent.isStopped = true;
-                AttackAnim = -1f;
+                stability = maxStability;
+                if (!heavy)
+                {
+                    // a runner hit mid-sprint goes down along its run (Fatshark's running stagger); a leg gives way
+                    if (running && Knockdown(runVel, 1.4f)) return;
+                    if ((info.melee || leg || force >= 28f || blast >= 40f) && Knockdown(push, Mathf.Clamp(blast / 40f, 0.6f, 2f)))
+                    {
+                        if (leg) ZombieSounds.Play("zombie_trip", "body_fall", transform.position, 0.6f, 1f, 25f);
+                        return;
+                    }
+                    Stagger(push, 0.6f, 3.5f);
+                }
+                else Stagger(push, 0.8f, 1.5f);
+                return;
             }
-            else if (!IsChasing)
+            if (sameFrame) return;
+            // one big hit (Unturned's stun threshold): commons 25, a brute 90, a giant 250
+            bool big = info.amount >= staggerThreshold;
+            // a melee blow to the head of one that hadn't noticed you, from behind, always staggers it
+            Vector3 fromMe = player ? transform.position - player.position : -push; fromMe.y = 0f;
+            bool ambush = wasUnaware && info.melee && region == ZombieReactions.Region.Head && Vector3.Dot(transform.forward, fromMe) > 0.3f;
+            if (heavy)
             {
-                StartChase();
+                if (big && !poised) { CountStagger(); Stagger(push, 0.8f, 1.5f); }
+                else if (!IsChasing && CurrentState != State.Thump) StartChase();
+                return;
             }
-            return false;
+            if (poised && !ambush) { if (!IsChasing && CurrentState != State.Thump) StartChase(); return; }
+            if (hitStreak >= 3 && force >= 35f && Knockdown(push, Mathf.Clamp(force / 40f, 0.6f, 2f))) return;
+            if (hitStreak >= 3) { CountStagger(); Stagger(push, 0.75f, 4.2f); return; }
+            if (hitStreak == 2 || interrupt || force >= 28f || big || ambush)
+            {
+                CountStagger();
+                // a runner keeps going and stumbles on instead of stopping dead
+                if (running && !info.melee) { Stagger(runVel.normalized, 0.45f, runVel.magnitude * 0.7f); return; }
+                Stagger(push, big || ambush ? 1.0f : Random.Range(0.5f, 0.7f), 3.2f);       // about 0.4 m back
+                return;
+            }
+            if (!IsChasing && CurrentState != State.Thump) StartChase();
+        }
+
+        /// <summary>Staggered twice in 3 s: 1.5 s of poise (only flinches), so it can't be stun-locked and stays a threat.</summary>
+        void CountStagger()
+        {
+            if (Time.time - firstInterrupt > 3f) { firstInterrupt = Time.time; interrupts = 0; }
+            if (++interrupts >= 2) poiseUntil = Time.time + 1.5f;
+        }
+
+        int lastHitFrame = -1;
+        float frameForceSum;
+        int frameForceFrame = -1;
+        /// <summary>The Force of everything that hit it this frame (a shotgun blast), this hit included.</summary>
+        float frameForce(float f)
+        {
+            if (frameForceFrame != Time.frameCount) { frameForceFrame = Time.frameCount; frameForceSum = 0f; }
+            frameForceSum += f;
+            return frameForceSum;
+        }
+
+        /// <summary>A step back along the blow (or along its run), for this long.</summary>
+        void Stagger(Vector3 dir, float seconds, float speed)
+        {
+            if (!agent.isOnNavMesh) return;
+            ClearIdleAct();
+            if (CurrentState == State.Thump) EndThump(false);
+            if (CurrentState == State.Grab) ReleaseGrab();
+            CurrentState = State.Stagger;
+            KnockedDown = false;
+            stateTimer = seconds;
+            StaggerAnim = 1f;
+            Staggers++;
+            knockVel = dir.normalized * speed;
+            agent.isStopped = true;
+            AttackAnim = -1f;
         }
 
         /// <summary>
@@ -784,7 +1140,7 @@ namespace ZS
         /// </summary>
         public bool Knockdown(Vector3 direction, float force = 1f)
         {
-            if (IsDead || KnockedDown || isBoss || staggerResist >= 1f || variant == ZombieVariant.Crawler) return false;
+            if (IsDead || KnockedDown || isBoss || staggerResist >= 1f || variant == ZombieVariant.Crawler || Legless) return false;
             var mec = GetComponent<ZombieMecanim>();
             if (!mec || !mec.CanKnockdown || !agent.isOnNavMesh) return false;
             ClearIdleAct();
@@ -810,6 +1166,10 @@ namespace ZS
         void Die(in DamageInfo info)
         {
             if (isBoss) BossDown();
+            if (CurrentState == State.Grab) ReleaseGrab();
+            if (CurrentState == State.Thump) EndThump(false);
+            if (CurrentState == State.Vault && agent && agent.enabled) agent.updatePosition = true;
+            PlayerGrab.Remove(this);
             CurrentState = State.Dead;
             health = 0f;
             AttackAnim = -1f;
@@ -846,6 +1206,9 @@ namespace ZS
         {
             // already killed in the frame before it lay down (a car ran it over): it has its ragdoll already
             if (IsDead) return;
+            if (CurrentState == State.Grab) ReleaseGrab();
+            if (CurrentState == State.Thump) EndThump(false);
+            PlayerGrab.Remove(this);
             CurrentState = State.Dead;
             health = 0f;
             AttackAnim = -1f;
