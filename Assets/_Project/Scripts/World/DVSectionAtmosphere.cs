@@ -38,6 +38,11 @@ namespace ZS
             [Tooltip("Street wetness 0-1; negative keeps the global")] public float wetness = -1f;
             [Tooltip("Standing water 0-1; negative keeps the global")] public float puddles = -1f;
             [Tooltip("Sun / moon intensity multiplier (fog-bound sections dim the key)")] public float keyScale = 1f;
+            [Tooltip("Key light colour temperature in Kelvin (0 keeps the clock's)")] public float keyKelvin = 0f;
+            [Tooltip("Key light elevation, degrees (NaN keeps the clock's)")] public float keyElevation = float.NaN;
+            [Tooltip("Direction towards the key light, degrees: 0 north (+z), 90 east, 180 south, 270 west (NaN keeps the clock's)")]
+            public float keyAzimuth = float.NaN;
+            [Tooltip("Key shadow strength 0-1 (negative keeps the clock's)")] public float keyShadow = -1f;
 
             public static Profile Lerp(Profile a, Profile b, float t)
             {
@@ -59,7 +64,29 @@ namespace ZS
                     wetness = F(a.wetness, b.wetness),
                     puddles = F(a.puddles, b.puddles),
                     keyScale = Mathf.Lerp(a.keyScale, b.keyScale, t),
+                    keyKelvin = a.keyKelvin <= 0f || b.keyKelvin <= 0f ? (t < 0.5f ? a.keyKelvin : b.keyKelvin) : Mathf.Lerp(a.keyKelvin, b.keyKelvin, t),
+                    keyElevation = N(a.keyElevation, b.keyElevation),
+                    keyAzimuth = float.IsNaN(a.keyAzimuth) || float.IsNaN(b.keyAzimuth) ? (t < 0.5f ? a.keyAzimuth : b.keyAzimuth) : Mathf.LerpAngle(a.keyAzimuth, b.keyAzimuth, t),
+                    keyShadow = F(a.keyShadow, b.keyShadow),
                 };
+            }
+
+            static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
+
+            /// <summary>A profile from the art bible's colour-script numbers (sRGB hex colours, fog as its 95% distance).</summary>
+            public static Profile Make(string fog, float fog95, string sky = null, string equator = null, string ground = null,
+                float mistDensity = -1f, float mistBase = float.NaN, float mistH = 0f, float wet = -1f, float puddles = -1f,
+                float key = 1f, float kelvin = 0f, float elevation = float.NaN, float azimuth = float.NaN, float shadow = -1f)
+            {
+                var p = new Profile
+                {
+                    fogColor = Hex(fog), fogDistance95 = fog95,
+                    heightFogDensity = mistDensity, heightFogBase = mistBase, heightFogScaleHeight = mistH,
+                    wetness = wet, puddles = puddles, keyScale = key, keyKelvin = kelvin, keyElevation = elevation, keyAzimuth = azimuth, keyShadow = shadow,
+                };
+                p.fogColor.a = 1f;
+                if (sky != null) { p.overrideAmbient = true; p.ambientSky = Hex(sky); p.ambientEquator = Hex(equator); p.ambientGround = Hex(ground); }
+                return p;
             }
         }
 
@@ -98,6 +125,53 @@ namespace ZS
             var z = go.AddComponent<DVSectionAtmosphere>();
             z.halfSize = halfSize;
             z.blendDistance = blendDistance;
+            return z;
+        }
+
+        /// <summary>
+        /// The art bible's colour scripts as atmosphere presets ("riverside", "funfair", "bog", "city"; Morriston is the
+        /// global look). groundY = the section pad's height (WorldLayout.PadHeight): the valley mist sits on it. The
+        /// section still puts its own local URP Volume (grade, blend ~80-150 m) over the tile and drives
+        /// <see cref="signatureWeight"/> from its signature event.
+        ///  - riverside "Chapel at Golden Hour": 3200 K sun 8 degrees up from the west, haze #C9A982 at 455 m, trilight
+        ///    #7D8FA8 / #8A7B62 / #2E2A22, valley mist H 15 m; signature "Valley Rain": 7500 K overcast, #7B858C at 170 m,
+        ///    wetness 1 with puddles.
+        ///  - funfair "Last Light on the Prom": blue hour, a weak 2600 K sky glow from the west, sea fret #5C6A86 at 240 m,
+        ///    thick mist at sand and water level (H 6 m), trilight #2B3A63 / #4A4058 / #1A1A22, wetness 0.6.
+        ///  - bog "Sea Fret over the Reeds": a pale 5500 K sun behind fog (shadows 0.35), near-white #C8CEC9 at 55 m, mist
+        ///    thick below 3 m (H 8 m), trilight #C9CFCB / #A9AE9B / #3B3A2C, wetness 1; night #3A4038 at 35 m.
+        ///  - city "The Tower Burns": night after rain, fire-lit cloud #2A1E1A / #1B1B22 / #0C0C0E, smoke #4A3A34 at
+        ///    160 m, wetness 0.8; by day a smoky overcast (the bible has no day column yet).
+        /// </summary>
+        public static DVSectionAtmosphere CreateForSection(Transform parent, string section, Vector3 center, float groundY, float halfSize = 420f, float blend = 120f)
+        {
+            var z = Create(parent, section, center, new Vector3(halfSize, 600f, halfSize), blend);
+            switch ((section ?? "").ToLowerInvariant())
+            {
+                case "riverside":
+                    z.day = Profile.Make("#C9A982", 455f, "#7D8FA8", "#8A7B62", "#2E2A22", 0.006f, groundY, 15f, 0.3f, 0.15f, 1.25f, 3200f, 8f, 270f, 0.85f);
+                    z.night = Profile.Make("#2B3138", 150f, "#151A22", "#12151A", "#0B0C0D", 0.012f, groundY, 15f, 0.5f, 0.3f);
+                    z.signature = Profile.Make("#7B858C", 170f, "#59636E", "#454B4A", "#1C1D1C", 0.012f, groundY, 15f, 1f, 0.8f, 0.6f, 7500f, float.NaN, float.NaN, 0.4f);
+                    break;
+                case "funfair":
+                    z.day = Profile.Make("#5C6A86", 240f, "#2B3A63", "#4A4058", "#1A1A22", 0.025f, groundY, 6f, 0.6f, 0.35f, 0.35f, 2600f, 3f, 270f, 0f);
+                    z.night = Profile.Make("#252B3C", 160f, "#141A2C", "#1C1824", "#0B0B10", 0.03f, groundY, 6f, 0.6f, 0.35f);
+                    z.signature = z.night;
+                    break;
+                case "bog":
+                    z.day = Profile.Make("#C8CEC9", 55f, "#C9CFCB", "#A9AE9B", "#3B3A2C", 0.03f, groundY + 1f, 8f, 1f, 0.6f, 0.45f, 5500f, float.NaN, float.NaN, 0.35f);
+                    z.night = Profile.Make("#3A4038", 35f, "#12140F", "#0F110D", "#090907", 0.04f, groundY + 1f, 8f, 1f, 0.6f);
+                    z.signature = z.day;
+                    break;
+                case "city":
+                    z.day = Profile.Make("#8E8A86", 250f, null, null, null, -1f, float.NaN, 0f, 0.6f, 0.3f);
+                    z.night = Profile.Make("#4A3A34", 160f, "#2A1E1A", "#1B1B22", "#0C0C0E", -1f, float.NaN, 0f, 0.8f, 0.5f);
+                    z.signature = z.night;
+                    break;
+                default:
+                    Debug.LogWarning($"[Atmosphere] no preset for section '{section}': the box keeps the global look");
+                    break;
+            }
             return z;
         }
 

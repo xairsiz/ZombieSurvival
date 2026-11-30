@@ -282,6 +282,8 @@ namespace ZS
             var cam = Camera.main;
             float far = cam ? cam.farClipPlane : 175f;
             bool zoned = false;
+            // a section's own key light (colour, direction, shadow), blended in by its weight
+            float zKelvin = 0f, zKelvinW = 0f, zElev = 0f, zAz = 0f, zDirW = 0f, zShadow = 0f, zShadowW = 0f;
             float zoneKey = 0f;
             if (cam)
             {
@@ -304,6 +306,9 @@ namespace ZS
                     if (pr.wetness >= 0f) wet = Mathf.Lerp(wet, pr.wetness, w);
                     if (pr.puddles >= 0f) puddles = Mathf.Lerp(puddles, pr.puddles, w);
                     sunKey *= Mathf.Lerp(1f, pr.keyScale, w);
+                    if (pr.keyKelvin > 0f) { zKelvin = zKelvinW > 0f ? Mathf.Lerp(zKelvin, pr.keyKelvin, w) : pr.keyKelvin; zKelvinW = Mathf.Max(zKelvinW, w); }
+                    if (!float.IsNaN(pr.keyElevation) && !float.IsNaN(pr.keyAzimuth)) { zElev = pr.keyElevation; zAz = pr.keyAzimuth; zDirW = Mathf.Max(zDirW, w); }
+                    if (pr.keyShadow >= 0f) { zShadow = pr.keyShadow; zShadowW = Mathf.Max(zShadowW, w); }
                     if (pr.overrideAmbient)
                     {
                         var g = SkyRig.Trilight(pr.ambientSky, pr.ambientEquator, pr.ambientGround);
@@ -323,13 +328,17 @@ namespace ZS
 
             if (sun)
             {
-                sun.transform.rotation = Quaternion.Euler(Mathf.Max(6f, elev), yaw, 0f);
+                var clockRot = Quaternion.Euler(Mathf.Max(6f, elev), yaw, 0f);
+                // a section with its own sun (riverside's low western sun) turns the key by day; the moon keeps the clock
+                if (zDirW > 0f) clockRot = Quaternion.Slerp(clockRot, Quaternion.Euler(Mathf.Max(2f, zElev), zAz + 180f, 0f), zDirW * (1f - n));
+                sun.transform.rotation = clockRot;
                 float low = 1f - Mathf.Clamp01(elev / 22f);
                 Color sunCol = Color.Lerp(Kelvin(daySunKelvin), Kelvin(lowSunKelvin), sunUp ? low * 0.9f : 0f);
+                if (zKelvinW > 0f) sunCol = Color.Lerp(sunCol, Kelvin(zKelvin), zKelvinW);
                 sun.color = Color.Lerp(sunCol, Kelvin(moonKelvin), n);
                 float horizonFade = Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(elev / 12f));
                 sun.intensity = Mathf.Lerp(daySunIntensity * horizonFade, moonIntensity, n) * sunKey;
-                sun.shadowStrength = Mathf.Lerp(daySunShadow, 0.4f, n);
+                sun.shadowStrength = Mathf.Lerp(zShadowW > 0f ? Mathf.Lerp(daySunShadow, zShadow, zShadowW) : daySunShadow, 0.4f, n);
                 // drifting cloud shadows (the sun's cookie scrolls with the wind)
                 if (sunData && sun.cookie)
                 {

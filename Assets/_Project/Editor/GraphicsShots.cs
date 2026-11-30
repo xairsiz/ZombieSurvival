@@ -200,6 +200,26 @@ namespace ZS.EditorTools
                 }
                 Debug.Log($"[GraphicsShots] {label} done ({spots.Count} spots)");
             }
+            // the section atmosphere presets (art bible colour scripts) tried on the Morriston street, day and night
+            var presetSpot = spots.Find(x => x.name == "b_street");
+            if (presetSpot.name != null)
+            {
+                foreach (var section in new[] { "riverside", "funfair", "bog", "city" })
+                {
+                    var g = Ground(presetSpot.pos.x, presetSpot.pos.z);
+                    // a box over the whole map: DayNightCycle weighs zones at Camera.main (the player), not the shot camera
+                    var zone = DVSectionAtmosphere.CreateForSection(null, section, g, g.y, 3000f, 50f);
+                    foreach (var (label, hour) in new[] { ("day", 13f), ("night", 23f) })
+                    {
+                        dn.SetHour(hour);
+                        Render(presetSpot, 1600, 900, Path.Combine(Dir, $"preset_{section}_{label}.png"));
+                    }
+                    Object.DestroyImmediate(zone.gameObject);
+                }
+                dn.SetHour(13f);
+                Debug.Log("[GraphicsShots] section presets done");
+            }
+
             // a passing shower at noon (wet streets, puddles, thicker fog)
             dn.SetHour(13f);
             dn.SetRain(1f);
