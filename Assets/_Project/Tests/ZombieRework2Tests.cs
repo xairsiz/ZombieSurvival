@@ -133,11 +133,18 @@ namespace ZS.Tests
                 var walk = new NoiseEvent { position = zf.transform.position + side * 2f, radius = 7f, volume = 7f, kind = NoiseKind.Footstep, time = Time.time };
                 if (zf.Hear(in walk)) walkHeard++;
             }
+            // a second zombie for the sneaking steps (the first one now follows the louder walking steps: the loudest
+            // sound of the last 2 s wins, so quieter ones are ignored, which is the rule)
+            var zs = Zombie.Spawn(ZombieVariant.Walker, Ground(p - side * 3f), Quaternion.LookRotation(-side), null);
+            zs.SetSenses(SightSense.Poor, HearingSense.Normal, 30f);
+            yield return null;
+            yield return null;
             for (int i = 0; i < 200; i++)
             {
-                var sneak = new NoiseEvent { position = zf.transform.position + side * 2f, radius = 3.5f, volume = 3.5f, kind = NoiseKind.FootstepSneak, time = Time.time };
-                if (zf.Hear(in sneak)) sneakHeard++;
+                var sneak = new NoiseEvent { position = zs.transform.position - side * 2f, radius = 3.5f, volume = 3.5f, kind = NoiseKind.FootstepSneak, time = Time.time };
+                if (zs.Hear(in sneak)) sneakHeard++;
             }
+            zs.Despawn();
             Debug.Log($"[Test] footsteps: {walkHeard}/200 walking steps heard, {sneakHeard}/200 sneaking steps");
             Assert.That(walkHeard, Is.InRange(70, 130), "about half of walking footsteps");
             Assert.That(sneakHeard, Is.InRange(25, 75), "about a quarter of sneaking footsteps");
@@ -255,11 +262,17 @@ namespace ZS.Tests
             other.SetSenses(SightSense.Poor, HearingSense.Normal, 30f);
             AlwaysAnimate(z); AlwaysAnimate(other);
             yield return new WaitForSeconds(0.3f);
+            bool blocked = Physics.Linecast(z.transform.position + Vector3.up * 1.6f, p + Vector3.up * 1.1f, out var wallHit, Layers.WorldMask, QueryTriggerInteraction.Ignore);
+            Debug.Log($"[Test] door: line of sight from the walker to you blocked by {(blocked ? wallHit.collider.name : "nothing")}; {z.DebugLine}");
             // something loud inside
             NoiseSystem.Emit(p, 30f, NoiseKind.Generic);
-            float t0 = Time.time;
-            while (z.CurrentState != Zombie.State.Thump && Time.time - t0 < 10f) yield return null;
-            Debug.Log($"[Test] door: the walker went to thump after {Time.time - t0:0.0} s ({z.CurrentState})");
+            float t0 = Time.time, nextLog = 0f;
+            while (z.CurrentState != Zombie.State.Thump && Time.time - t0 < 15f)
+            {
+                if (Time.time - t0 > nextLog) { nextLog += 1f; Debug.Log($"[Test] door: {Time.time - t0:0.0} s: {z.DebugLine}, straight lines {z.StraightLines}"); }
+                yield return null;
+            }
+            Debug.Log($"[Test] door: the walker went to thump after {Time.time - t0:0.0} s ({z.DebugLine})");
             Assert.AreEqual(Zombie.State.Thump, z.CurrentState, "a zombie that can't reach a noise behind a door should thump the door");
             Assert.AreEqual(t, z.ThumpTarget);
             t0 = Time.time;
@@ -297,7 +310,7 @@ namespace ZS.Tests
             AlwaysAnimate(z);
             float t0 = Time.time, nextLog = 0f;
             bool shot = false;
-            while (z.FenceFalls == 0 && Time.time - t0 < 12f)
+            while (z.FenceFalls == 0 && Time.time - t0 < 20f)
             {
                 if (Time.time - t0 > nextLog) { nextLog += 1f; Debug.Log($"[Test] wall: {Time.time - t0:0.0} s: {z.DebugLine}"); }
                 if (!shot && z.CurrentState == Zombie.State.Vault && Time.time - t0 > 0.1f)

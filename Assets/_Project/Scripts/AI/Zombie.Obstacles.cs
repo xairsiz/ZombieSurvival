@@ -44,7 +44,9 @@ namespace ZS
         void CheckObstacles(Vector3 goal)
         {
             if (!agent.isOnNavMesh || agent.pathPending) return;
-            bool stuck = agent.pathStatus != NavMeshPathStatus.PathComplete || Detour(goal);
+            bool stuck = agent.pathStatus != NavMeshPathStatus.PathComplete || WalkingStraight || Detour(goal);
+            // blocked: walk right up to whatever is in the way (not 1.1 m short of the path's end), to beat on it or climb it
+            if (CurrentState == State.Chase || CurrentState == State.Investigate) Precise(stuck && agent.pathStatus != NavMeshPathStatus.PathComplete);
             if (!stuck) return;
             Vector3 pos = transform.position;
             // thump: an intact thumpable within reach that lies between it and where it wants to be
@@ -62,9 +64,9 @@ namespace ZS
             if (CanVault && TryVault(goal)) return;
             // no way in at all: the dead know a door gives. Head for the thumpable that leads closest to the goal
             // (Project Zomboid paths through doors and windows as if they were open, then beats on them)
-            if (agent.pathStatus == NavMeshPathStatus.PathPartial && all.Count > 0)
+            if ((agent.pathStatus == NavMeshPathStatus.PathPartial || WalkingStraight) && all.Count > 0)
             {
-                Vector3 end = agent.pathEndPosition;
+                Vector3 end = agent.hasPath ? agent.pathEndPosition : transform.position;
                 float endToGoal = FlatDist(end, goal);
                 if (endToGoal < 2f) return;
                 Thumpable best = null; float bestScore = float.MaxValue;
@@ -119,6 +121,7 @@ namespace ZS
             thumpArrived = false;
             thumpStand = t.StandPoint(transform.position, t.IndexOf(this));
             thumpDeadline = Time.time + 6f + FlatDistance(thumpStand) / Mathf.Max(0.3f, wanderSpeed);
+            Precise(true);
             agent.isStopped = false;
             agent.speed = Mathf.Max(wanderSpeed * 1.6f, chaseSpeed * 0.5f);
             agent.SetDestination(thumpStand);
@@ -135,7 +138,7 @@ namespace ZS
                 // it can't get to it after all (a stand point across another wall): give it up
                 if (Time.time > thumpDeadline) { EndThump(false); EnterIdle(Random.Range(2f, 5f)); return; }
                 float left = FlatDistance(thumpStand);
-                bool there = left <= 0.5f || (left < 1.2f && (!agent.hasPath || agent.remainingDistance <= 0.4f));
+                bool there = left <= 0.5f || (left < 1.2f && (!agent.hasPath || agent.remainingDistance <= 0.4f || agent.velocity.sqrMagnitude < 0.0025f));
                 if (!there) return;
                 thumpArrived = true;
                 agent.isStopped = true;
@@ -167,6 +170,7 @@ namespace ZS
             thumpTarget = null;
             Banging = false;
             thumpSoundAt = -1f;
+            Precise(false);
             if (CurrentState != State.Thump) return;
             CurrentState = State.Idle;
             if (!agent.isOnNavMesh) return;
@@ -220,9 +224,17 @@ namespace ZS
             float dist = dir.magnitude;
             if (dist < 1.2f) return false;
             dir /= dist;
-            if (!Physics.Raycast(pos + Vector3.up * 0.45f, dir, out var wall, 1.4f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(pos + Vector3.up * 0.45f, dir, out var wall, 2.2f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return false;
             if (Mathf.Abs(wall.normal.y) > 0.5f) return false;                                     // a slope, not a wall
             if (wall.collider.GetComponentInParent<Vehicle>() || wall.collider.GetComponentInParent<Thumpable>()) return false;
+            // a wall ahead but not yet at it: walk up to it first (the stopping distance is short while blocked)
+            if (wall.distance > 0.9f)
+            {
+                if (!WalkingStraight && agent.pathStatus == NavMeshPathStatus.PathComplete) return false;
+                Vector3 foot = wall.point - dir * 0.45f; foot.y = pos.y;
+                if (NavMesh.SamplePosition(foot, out var fh, 0.8f, NavMesh.AllAreas)) { Precise(true); agent.SetDestination(fh.position); straightUntil = Time.time + 1f; }
+                return false;
+            }
             Vector3 over = wall.point + dir * 0.12f;
             if (!Physics.Raycast(over + Vector3.up * 1.7f, Vector3.down, out var top, 1.7f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return false;
             float h = top.point.y - pos.y;

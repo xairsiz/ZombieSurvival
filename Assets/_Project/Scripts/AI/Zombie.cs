@@ -398,6 +398,7 @@ namespace ZS
             if (!agent.isOnNavMesh) return;
             // a link under its feet (canal edge, horde entry, fence crossing): climb it
             if (agent.isOnOffMeshLink && CurrentState != State.Stagger) { StartLinkVault(); return; }
+            GuardPath();
 
             switch (CurrentState)
             {
@@ -428,7 +429,10 @@ namespace ZS
                         // the blind only know where they last heard or touched you; the rest go for you while they
                         // see you (and a moment after: rounding a corner), then for where you were going (Think)
                         Vector3 target = blind ? lastKnown : ChaseTarget(pd);
-                        if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
+                        // never restart a request still being worked out (that starved paths to unreachable places
+                        // forever), nor while it walks the straight line after one (GuardPath)
+                        if (!agent.pathPending && Time.time >= straightUntil
+                            && (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f))
                         {
                             lastDestOk = agent.SetDestination(target);
                             lastPathTarget = target;
@@ -470,6 +474,45 @@ namespace ZS
         }
 
         bool lastDestOk;
+        float pendingSince = -1f, straightUntil = -1f;
+        float baseStopping = -1f;
+        /// <summary>It is walking straight at its goal because the real path could not be found in time (likely unreachable).</summary>
+        public bool WalkingStraight => Time.time < straightUntil + 1f;
+        public int StraightLines { get; private set; }
+
+        /// <summary>
+        /// A path to a place it cannot reach (inside a closed house, a garden pen) floods the whole 3 x 3 km navmesh and
+        /// can take many seconds; re-asking every 0.25 s restarted it for ever and the zombie stood still (2026-11-30).
+        /// A request still pending after 0.6 s is dropped: it walks straight at the goal as far as the walkable ground
+        /// goes (Project Zomboid's straight-line walk to a sound), which also marks the way as blocked for CheckObstacles
+        /// (thump the door, vault the wall).
+        /// </summary>
+        void GuardPath()
+        {
+            if (!agent.pathPending) { pendingSince = -1f; return; }
+            if (pendingSince < 0f) { pendingSince = Time.time; return; }
+            if (Time.time - pendingSince < 0.6f) return;
+            pendingSince = -1f;
+            Vector3 goal = CurrentState == State.Chase && player ? (blind ? lastKnown : player.position)
+                         : CurrentState == State.Investigate ? investigateGoal
+                         : CurrentState == State.Thump ? thumpStand
+                         : CurrentState == State.ThumpVehicle ? siegeStand
+                         : agent.destination;
+            agent.ResetPath();
+            Vector3 to = goal;
+            if (NavMesh.Raycast(transform.position, goal, out var hit, NavMesh.AllAreas)) to = hit.position;
+            agent.SetDestination(to);
+            straightUntil = Time.time + 2f;
+            StraightLines++;
+        }
+
+        /// <summary>Walking up to a stand point (a door, a place at a car): stop on it, not 1.1 m short.</summary>
+        void Precise(bool on)
+        {
+            if (!agent) return;
+            if (baseStopping < 0f) baseStopping = agent.stoppingDistance;
+            agent.stoppingDistance = on ? 0.1f : baseStopping;
+        }
 
         /// <summary>One line of its state for tests and the debug overlay.</summary>
         public string DebugLine
@@ -801,6 +844,7 @@ namespace ZS
             Searching = false;
             CurrentState = State.Wander;
             if (!agent.isOnNavMesh) return;
+            Precise(false);
             agent.isStopped = false;
             agent.speed = wanderSpeed;
             Vector3 pos = transform.position;
@@ -865,6 +909,7 @@ namespace ZS
             if (CurrentState == State.Thump) EndThump(false);
             CurrentState = State.Investigate;
             investigateGoal = pos;
+            Precise(false);
             agent.isStopped = false;
             agent.speed = (urgent ? ChaseSpeedNow * (blind ? 1f : 0.8f) : Mathf.Max(wanderSpeed * 1.6f, ChaseSpeedNow * 0.45f)) * limp;
             if (NavMesh.SamplePosition(pos, out var hit, 6f, NavMesh.AllAreas)) agent.SetDestination(hit.position);
@@ -885,6 +930,7 @@ namespace ZS
             CurrentState = State.Chase;
             lostSight = 0f;
             if (!agent.isOnNavMesh) return;
+            Precise(false);
             agent.isStopped = false;
             agent.speed = ChaseSpeedNow * limp;
             repathTimer = 0f;

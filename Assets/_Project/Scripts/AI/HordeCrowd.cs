@@ -34,7 +34,13 @@ namespace ZS
             inst = go.AddComponent<HordeCrowd>();
         }
 
-        void Awake() { inst = this; }
+        void Awake()
+        {
+            inst = this;
+            // 100 agents on a 3 x 3 km navmesh: Unity's default of 100 search steps a frame left long paths pending for
+            // seconds (rework 2)
+            UnityEngine.AI.NavMesh.pathfindingIterationsPerFrame = Mathf.Max(UnityEngine.AI.NavMesh.pathfindingIterationsPerFrame, 1000);
+        }
         void OnDestroy() { if (inst == this) inst = null; }
 
         readonly List<Zombie> near = new List<Zombie>(256);
@@ -112,6 +118,9 @@ namespace ZS
         /// </summary>
         float nextRing;
         int swingingNow, grantedThisFrame;
+        const int WaitDirs = 12;
+        readonly bool[] waitOpen = new bool[WaitDirs];
+        readonly List<float> occupied = new List<float>(32);
         readonly List<Zombie> ringCandidates = new List<Zombie>(64);
         bool[] slotOpen = new bool[8];
         Vector3[] slotPoint = new Vector3[8];
@@ -172,6 +181,14 @@ namespace ZS
                 return (a.transform.position - player).sqrMagnitude.CompareTo((b.transform.position - player).sqrMagnitude);
             });
             int held = 0, waiting = 0;
+            occupied.Clear();
+            // which directions of the waiting ring are open ground (12 bearings, once a pass)
+            for (int c = 0; c < WaitDirs; c++)
+            {
+                float a = c * 360f / WaitDirs * Mathf.Deg2Rad;
+                Vector3 w = centre + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r.waitRadius;
+                waitOpen[c] = !NavMesh.Raycast(centre, w, out _, NavMesh.AllAreas);
+            }
             foreach (var z in ringCandidates)
             {
                 Vector3 to = z.transform.position - centre; to.y = 0f;
@@ -188,13 +205,26 @@ namespace ZS
                 {
                     slotOwner[best] = z;
                     z.SetSlot(best, slotPoint[best], false);
+                    occupied.Add(best * 360f / n);
                     held++;
                 }
                 else
                 {
-                    // wait outside, drifting sideways a little, ready to step in
-                    float drift = Mathf.Sin(Time.time * 0.7f + (z.GetHashCode() & 1023) * 0.37f) * 0.35f;
-                    Vector3 dir = Quaternion.Euler(0f, drift * Mathf.Rad2Deg, 0f) * (to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward);
+                    // rework 2: wait where the ring is emptiest (open ground, near its own side), so a column coming
+                    // down a street spreads round the player instead of queueing behind the front rank
+                    float own = bearing * Mathf.Rad2Deg, pick = own, bestScore = float.MinValue;
+                    for (int c = 0; c < WaitDirs; c++)
+                    {
+                        if (!waitOpen[c]) continue;
+                        float a = c * 360f / WaitDirs;
+                        float gap = 180f;
+                        foreach (float o in occupied) gap = Mathf.Min(gap, Mathf.Abs(Mathf.DeltaAngle(a, o)));
+                        float score = Mathf.Min(gap, 60f) - 0.2f * Mathf.Abs(Mathf.DeltaAngle(a, own));
+                        if (score > bestScore) { bestScore = score; pick = a; }
+                    }
+                    occupied.Add(pick);
+                    float drift = Mathf.Sin(Time.time * 0.7f + (z.GetHashCode() & 1023) * 0.37f) * 8f;
+                    Vector3 dir = Quaternion.Euler(0f, pick + drift, 0f) * Vector3.forward;
                     Vector3 w = centre + dir * r.waitRadius;
                     if (NavMesh.Raycast(centre, w, out var wh, NavMesh.AllAreas)) w = wh.position;
                     z.SetSlot(-1, w, true);

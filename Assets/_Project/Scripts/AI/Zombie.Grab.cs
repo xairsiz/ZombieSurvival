@@ -20,8 +20,17 @@ namespace ZS
         public static bool Grabbed => Holders.Count > 0;
         /// <summary>Space is the shove while held (and in the frame it frees you), not a jump.</summary>
         public static bool BlocksJump => Grabbed || Time.time - LastShove < 0.15f;
-        /// <summary>0..1 of the escape window left on the soonest bite (1 = just grabbed).</summary>
-        public static float EscapeLeft { get; private set; }
+        /// <summary>0..1 of the escape window left on the soonest bite (1 = just grabbed, 0 = not held).</summary>
+        public static float EscapeLeft
+        {
+            get
+            {
+                if (Holders.Count == 0) return 0f;
+                float left = 1f;
+                foreach (var z in Holders) if (z) left = Mathf.Min(left, z.GrabLeft);
+                return left;
+            }
+        }
         public static int Grabs { get; private set; }
         public static int Escapes { get; private set; }
         public static int Bites { get; private set; }
@@ -81,7 +90,7 @@ namespace ZS
             {
                 for (int i = Holders.Count - 1; i >= 0; i--)
                     if (!Holders[i] || Holders[i].IsDead || Holders[i].CurrentState != Zombie.State.Grab) Holders.RemoveAt(i);
-                if (!Grabbed) { EscapeLeft = 0f; return; }
+                if (!Grabbed) return;
                 var gm = GameManager.I;
                 if (!gm || !gm.Player) return;
                 // held: you can barely move, and Space shoves
@@ -89,9 +98,6 @@ namespace ZS
                 var kb = Keyboard.current;
                 bool input = gm.GameplayInputEnabled;
                 if (input && kb != null && kb.spaceKey.wasPressedThisFrame) { Shove(); return; }
-                float left = 1f;
-                foreach (var z in Holders) left = Mathf.Min(left, z.GrabLeft);
-                EscapeLeft = left;
                 if (DragDownEnabled && Holders.Count >= DragDownHolders && Time.time - lastDragDown > 6f && Sides(gm.Player.transform) >= 2) DragDown(gm);
             }
         }

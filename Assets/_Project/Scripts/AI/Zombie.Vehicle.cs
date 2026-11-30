@@ -126,6 +126,7 @@ namespace ZS
             siegeSlot = -1;
             Banging = false;
             carBlowSoundAt = -1f;
+            Precise(false);
             if (CurrentState == State.ThumpVehicle) CurrentState = State.Chase;
             if (agent && agent.isOnNavMesh) agent.isStopped = false;
         }
@@ -166,13 +167,15 @@ namespace ZS
                     return;
                 }
                 siegeArrived = false;
+                Precise(true);
                 if (agent.isOnNavMesh) { agent.isStopped = false; agent.SetDestination(siegeStand); }
             }
             if (!siegeArrived)
             {
                 if (agent.pathPending) return;
                 float left = FlatDistance(siegeStand);
-                if (left > 0.45f && !(left < 1.2f && (!agent.hasPath || agent.remainingDistance < 0.3f))) return;
+                // there, or as near as the hull lets it get (stopped within 1.2 m of the place)
+                if (left > 0.45f && !(left < 1.2f && (!agent.hasPath || agent.remainingDistance < 0.3f || agent.velocity.sqrMagnitude < 0.0025f))) return;
                 siegeArrived = true;
                 agent.isStopped = true;
                 agent.velocity = Vector3.zero;
@@ -261,7 +264,9 @@ namespace ZS
 
         public void Strike(Zombie z, Vehicle car, in CarBlow blow)
         {
-            if (car) car.TakeHit(blow.damage * (blow.shove ? 2f : 1f));
+            // Vehicle.TakeHit takes 0.0012 condition per point: the glass number as body damage, plus the giant's 8%
+            // (a walker 6 is 0.7% a blow; six walkers need about two minutes to wreck a parked car)
+            if (car) car.TakeHit(blow.glass + blow.condition / 0.0012f);
         }
     }
 }
