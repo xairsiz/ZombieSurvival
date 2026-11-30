@@ -37,7 +37,9 @@ namespace ZS
         float loadAt;
         int tipIndex;
         bool loadFinishing;
-        const float OpeningLen = 7f, LoadLen = 3.6f, LoadMinRead = 6f;
+        const float OpeningLen = 7f, LoadMinRead = 6f;
+        /// <summary>Seconds the loading bar takes to fill after the opening card.</summary>
+        public const float LoadLen = 3.6f;
 
         // menu camera and sound
         Camera menuCam;
@@ -105,7 +107,7 @@ namespace ZS
                 {
                     if (t > OpeningLen || (any && t > 0.4f)) { openingSeen = true; loadAt = Now - OpeningLen; }
                 }
-                else if (!loadFinishing && LoadProgress() >= 1f && (Now - loadAt - OpeningLen > LoadMinRead || any)) FinishLoading();
+                else if (!loadFinishing && LoadDone && (Now - loadAt - OpeningLen > LoadMinRead || any)) FinishLoading();
             }
         }
 
@@ -593,14 +595,22 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ opening card and loading
-        float LoadProgress()
+        float LoadProgress() => LoadProgressAt(Now - loadAt - OpeningLen);
+
+        /// <summary>The loading bar's fill (0..1) <paramref name="t"/> seconds after the opening card. It holds back
+        /// early, finishes briskly, and is exactly 1 from <see cref="LoadLen"/> on. The curve's own end came out at
+        /// 0.9999999 in float arithmetic (0.48 + 0.4 / 0.4 * 0.52). The game waited for 1, so the screen sat on
+        /// "100%, waking the dead" for good. That was the eighth playtest's stuck loading screen.</summary>
+        public static float LoadProgressAt(float t)
         {
-            float t = Now - loadAt - OpeningLen;
             if (t <= 0f) return 0f;
-            // steps that hold back early and finish briskly (never parks at 90%)
-            float k = Mathf.Clamp01(t / LoadLen);
-            return Mathf.Clamp01(k < 0.6f ? k * 0.8f : 0.48f + (k - 0.6f) / 0.4f * 0.52f);
+            if (t >= LoadLen) return 1f;
+            float k = t / LoadLen;
+            return Mathf.Min(k < 0.6f ? k * 0.8f : 0.48f + (k - 0.6f) / 0.4f * 0.52f, 1f);
         }
+
+        /// <summary>The loading is over: a time check, never a test of the bar's computed fill against 1.</summary>
+        bool LoadDone => Now - loadAt - OpeningLen >= LoadLen;
 
         void DrawLoading()
         {
@@ -645,6 +655,7 @@ namespace ZS
 
             // progress: 24 segments with ribbing that drifts backwards, a named step, then "ready"
             float p = LoadProgress();
+            bool done = LoadDone;
             var bar = new Rect(W - 120 - 560, H - 46f - 74f, 560, 8);
             int lit = Mathf.FloorToInt(p * 24f + 0.0001f);
             float cw = (bar.width - 23 * 3f) / 24f;
@@ -652,12 +663,13 @@ namespace ZS
             {
                 var c = new Rect(bar.x + i * (cw + 3f), bar.y, cw, bar.height);
                 float rib = 0.5f + 0.5f * Mathf.Sin((i * 0.9f + Now * 3.5f));
-                UIStyles.Rect(c, i < lit ? A(UIStyles.Accent, 0.85f + 0.15f * rib) : new Color(1, 1, 1, 0.08f + 0.04f * rib * (p < 1f ? 1f : 0f)));
+                UIStyles.Rect(c, i < lit ? A(UIStyles.Accent, 0.85f + 0.15f * rib) : new Color(1, 1, 1, 0.08f + 0.04f * rib * (done ? 0f : 1f)));
             }
-            string step = p < 0.32f ? $"Streaming {s.name}" : p < 0.62f ? "Warming shaders" : p < 1f ? "Waking the dead" : "Ready";
-            UIStyles.Tracked(new Rect(bar.x, bar.yMax + 12, bar.width, 22), step.ToUpperInvariant(), UIStyles.XS, Wt.Bold, p >= 1f ? UIStyles.Text : UIStyles.Muted, 2.4f, TextAnchor.UpperLeft);
-            if (p >= 1f) DrawFooterKeys(bar.xMax - 230, bar.yMax + 10, "ANY KEY  BEGIN");
-            else UIStyles.Tracked(new Rect(bar.x, bar.yMax + 12, bar.width, 22), $"{Mathf.RoundToInt(p * 100f)}%", UIStyles.XS, Wt.Bold, UIStyles.Faint, 2f, TextAnchor.UpperRight);
+            string step = done ? "Ready" : p < 0.32f ? $"Streaming {s.name}" : p < 0.62f ? "Warming shaders" : "Waking the dead";
+            UIStyles.Tracked(new Rect(bar.x, bar.yMax + 12, bar.width, 22), step.ToUpperInvariant(), UIStyles.XS, Wt.Bold, done ? UIStyles.Text : UIStyles.Muted, 2.4f, TextAnchor.UpperLeft);
+            if (done) DrawFooterKeys(bar.xMax - 230, bar.yMax + 10, "ANY KEY  BEGIN");
+            // rounded down: "100%" only ever shows as "Ready"
+            else UIStyles.Tracked(new Rect(bar.x, bar.yMax + 12, bar.width, 22), $"{Mathf.FloorToInt(p * 100f)}%", UIStyles.XS, Wt.Bold, UIStyles.Faint, 2f, TextAnchor.UpperRight);
         }
 
         // =====================================================================================

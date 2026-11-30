@@ -58,7 +58,9 @@ namespace ZS.EditorTools
 
         /// <summary>Windows build into Builds/Windows (batch: -executeMethod ZS.EditorTools.PrototypeBuilder.BatchPlayerBuild)</summary>
         [MenuItem("Zombie Survival/Build Windows Player", priority = 60)]
-        public static void BuildWindowsPlayer()
+        public static void BuildWindowsPlayer() => BuildWindowsPlayer(BuildOptions.None);
+
+        static void BuildWindowsPlayer(BuildOptions options)
         {
             ProjectSetup.Apply();
             // D3D11 first: noticeably cheaper per draw call than D3D12 for this many objects, runs on older GPUs,
@@ -73,7 +75,7 @@ namespace ZS.EditorTools
                 scenes = new[] { ScenePath },
                 locationPathName = "Builds/Windows/ZombieSurvival.exe",
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.None
+                options = options
             };
             var report = BuildPipeline.BuildPlayer(opts);
             Debug.Log($"[Builder] Player build: {report.summary.result}, {report.summary.totalSize / 1e6:0.0} MB, {report.summary.totalTime.TotalSeconds:0}s");
@@ -83,6 +85,16 @@ namespace ZS.EditorTools
         public static void BatchPlayerBuild()
         {
             try { BuildWindowsPlayer(); EditorApplication.Exit(0); }
+            catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>Rebuilds only the scripts of the last Windows build, for a code-only fix: minutes instead of the
+        /// full build's shader compile (48 min for the remaster). Needs a full build in Builds/Windows made from the
+        /// same scene and assets. Any change to the scene, prefabs or materials needs <see cref="BatchPlayerBuild"/>.
+        /// Batch: -executeMethod ZS.EditorTools.PrototypeBuilder.BatchScriptsOnlyBuild</summary>
+        public static void BatchScriptsOnlyBuild()
+        {
+            try { BuildWindowsPlayer(BuildOptions.BuildScriptsOnly); EditorApplication.Exit(0); }
             catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
         }
 

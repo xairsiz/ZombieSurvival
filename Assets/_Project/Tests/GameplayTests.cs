@@ -2075,6 +2075,39 @@ namespace ZS.Tests
             Capture("play_safehouse");
         }
 
+        /// <summary>
+        /// A new game's loading screen must hand over to the game on its own clock. The remaster's bar ended at
+        /// 0.9999999 in float arithmetic, the gate waited for 1, and the eighth playtest sat on "100%, waking the dead"
+        /// for minutes. Every other test runs with the menu off (batch mode) and the photo tool skips the gate with
+        /// DevFinishLoading, so nothing had ever walked this path. This test walks it: no shortcut past the gate.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LoadingScreen_ReachesReady_AndStartsTheGame()
+        {
+            Assert.AreEqual(0f, HUD.LoadProgressAt(0f));
+            Assert.AreEqual(1f, HUD.LoadProgressAt(HUD.LoadLen), "the bar must be exactly full when the loading time is up");
+            Assert.AreEqual(1f, HUD.LoadProgressAt(HUD.LoadLen + 60f));
+            float last = 0f;
+            for (float t = 0f; t <= HUD.LoadLen + 0.5f; t += 0.01f)
+            {
+                float p = HUD.LoadProgressAt(t);
+                Assert.GreaterOrEqual(p, last, $"the bar went backwards at {t:0.00} s");
+                Assert.LessOrEqual(p, 1f);
+                last = p;
+            }
+
+            var hud = HUD.I;
+            Assert.IsNotNull(hud, "no HUD in the scene");
+            gm.InMenu = true;
+            hud.DevShowScreen(3);       // the loading screen, as New Game opens it
+            hud.DevSkipOpening();       // as a key press on the opening card does
+            float start = Time.realtimeSinceStartup;
+            while (gm.InMenu && Time.realtimeSinceStartup - start < 15f) yield return null;
+            float took = Time.realtimeSinceStartup - start;
+            Debug.Log($"[Test] loading screen handed over to the game after {took:0.0} s");
+            Assert.IsFalse(gm.InMenu, $"the loading screen never handed over to the game ({took:0.0} s)");
+        }
+
         [UnityTest]
         public IEnumerator EveryZombieType_SpawnsWalksAndDies()
         {
