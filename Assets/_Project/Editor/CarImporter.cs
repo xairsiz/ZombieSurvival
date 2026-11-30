@@ -480,11 +480,13 @@ namespace ZS.EditorTools
             mat.SetFloat("_SpecularHighlights", 1f);
             // lamps (remaster): emission is on but black; VehicleLights lights each lens per renderer (brake, reverse,
             // indicators, hazards, headlights) with a property block, so the shared material stays shared
+            // (not quite black: URP's material check turns _EMISSION off on any material whose emission is black, and
+            // the lit lenses then stayed dark in play; the first test run stripped it from every lamp material)
             if (!burnt && LampKind(rm) != null)
             {
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", Color.black);
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                mat.SetColor("_EmissionColor", new Color(0.002f, 0.002f, 0.002f));
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             if (transparent)
             {
@@ -1260,8 +1262,8 @@ namespace ZS.EditorTools
                 // fire glows by itself; a lamp glow is black until VehicleLights lights it (its colour is all emission)
                 mat.EnableKeyword("_EMISSION");
                 mat.SetTexture("_EmissionMap", tex);
-                mat.SetColor("_EmissionColor", kind == "Fire" ? new Color(1f, 0.5f, 0.15f) * 3f : Color.black);
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                mat.SetColor("_EmissionColor", kind == "Fire" ? new Color(1f, 0.5f, 0.15f) * 3f : new Color(0.002f, 0.002f, 0.002f));   // not black: see the lamps
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 if (kind == "Glow") mat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 1f));
             }
             if (kind == "Smoke" || kind == "Glow" || kind == "Crack") { mat.SetFloat("_SpecularHighlights", 0f); mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); mat.SetFloat("_EnvironmentReflections", 0f); mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); }

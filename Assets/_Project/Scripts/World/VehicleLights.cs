@@ -57,6 +57,15 @@ namespace ZS
         {
             vehicle = GetComponent<Vehicle>();
             mpb = new MaterialPropertyBlock();
+            // a safety net for Unity's material check, which turns _EMISSION off on materials it reads as having no
+            // emission (the lamp materials are near-black on purpose: the property block lights them per car); without
+            // the keyword the lenses could never light.
+            foreach (var l in lenses)
+            {
+                var mats = l.renderer ? l.renderer.sharedMaterials : null;
+                var m = mats != null && l.index < mats.Length ? mats[l.index] : null;
+                if (m && !m.IsKeywordEnabled("_EMISSION")) m.EnableKeyword("_EMISSION");
+            }
             lastLevel = new float[lenses.Length];
             for (int i = 0; i < lastLevel.Length; i++) lastLevel[i] = -1f;
             foreach (var b in beams) if (b) { b.enabled = false; if (!b.cookie) b.cookie = Cookie(); }

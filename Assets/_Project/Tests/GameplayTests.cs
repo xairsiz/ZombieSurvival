@@ -1308,6 +1308,13 @@ namespace ZS.Tests
             car.devGas = 0f; car.devBrake = 1f;
             yield return new WaitForSeconds(0.25f);
             Assert.IsTrue(car.Lights.Braking, "braking lights the brake lamps");
+            // the lens materials must keep their emission keyword through Unity's material check (it strips _EMISSION
+            // from materials whose emission is black: the first run's lamps stayed dark)
+            foreach (var lens in car.Lights.lenses)
+            {
+                var m = lens.renderer ? lens.renderer.sharedMaterials[lens.index] : null;
+                Assert.IsTrue(m && m.IsKeywordEnabled("_EMISSION"), $"{car.name}: lamp material {(m ? m.name : "none")} lost its emission keyword");
+            }
             car.Lights.ToggleHeadlights();
             yield return null;
             yield return null;
