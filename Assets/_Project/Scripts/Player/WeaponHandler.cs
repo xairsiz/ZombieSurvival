@@ -57,6 +57,10 @@ namespace ZS
         bool swingHitDone;
         int punchSide;
         float kickBack, kickPitch, kickVel, slideKick, pumpT = 1f;
+        float kickBackVel, kickPitchVel;   // the viewmodel's kick is an under-damped spring (remaster WC2)
+        ViewKick viewKick;                  // the camera's cosmetic kick and trauma (bullets fly from the unshaken pivot)
+        /// <summary>Where shots and blows come from: the camera's pivot, which the view kick and the shake don't turn.</summary>
+        Transform AimFrom => pc && pc.cameraPivot ? pc.cameraPivot : cam.transform;
         float rackAt = -1f;     // when the rig's pump moves after a shot (Time.time), -1: none due
         float cylinderTarget, cylinderAngle; // revolver: the cylinder turns one chamber per shot
         Vector2 sway;
@@ -74,6 +78,7 @@ namespace ZS
             mastery = GetComponent<WeaponMastery>();
             if (!viewRoot && cam) viewRoot = cam.transform;
             weaponPivot = ModelBuilder.Node(viewRoot, "WeaponPivot", Vector3.zero).transform;
+            viewKick = ViewKick.On(cam);
             BuildArms();
             if (inv) inv.Changed += OnInventoryChanged;
         }
@@ -386,14 +391,16 @@ namespace ZS
             s.ammo--;
             nextFireTime = Time.time + w.fireInterval;
 
-            Vector3 origin = cam.transform.position;
+            // from the unshaken pivot: the view kick and the shake turn only the camera inside it
+            var shotFrom = AimFrom;
+            Vector3 origin = shotFrom.position;
             float dmgMult = ModMult(m => m.damageMultiplier);
             var hitThisShot = new Dictionary<Zombie, (bool head, bool killed)>();
             var hitThisPellet = new HashSet<Zombie>();
-            int tracers = 0;
+            int tracers = 0, impacts = 0;
             for (int p = 0; p < Mathf.Max(1, w.pellets); p++)
             {
-                Vector3 dir = RandomInCone(cam.transform.forward, CurrentSpread);
+                Vector3 dir = RandomInCone(shotFrom.forward, CurrentSpread);
                 Vector3 end = origin + dir * w.range;
                 // Strong rounds carry on through a body into the zombie behind it, losing power each time.
                 // Walls and anything else solid always stop the bullet.
@@ -408,8 +415,11 @@ namespace ZS
                     var hz = hit.collider.GetComponent<HitZone>();
                     if (!hz || !hz.owner || hz.owner.IsDead)
                     {
-                        Effects.I?.Impact(hit.point, hit.normal);
-                        if (p == 0) AudioFX.Play(Surface.ImpactClip(Surface.Of(hit.collider, hit.point)), hit.point, 0.7f, 1f, 0.12f, 30f);
+                        // what it struck decides what flies off and the hole it leaves (a shotgun blast: the first few)
+                        var surf = Surface.Of(hit.collider, hit.point);
+                        if (impacts++ < 4) Effects.I?.Impact(hit.point, hit.normal, surf);
+                        else Effects.I?.Impact(hit.point, hit.normal);
+                        if (p == 0) AudioFX.Play(Surface.ImpactClip(surf), hit.point, 0.7f, 1f, 0.12f, 30f);
                         break;
                     }
                     if (!hitThisPellet.Contains(hz.owner))
@@ -427,7 +437,12 @@ namespace ZS
                             weapon = w
                         };
                         bool killed = hz.owner.TakeDamage(info);
-                        if (p == 0) AudioFX.Play("bullet_flesh", hit.point, 0.5f, 1f, 0.1f, 25f);
+                        if (p == 0) AudioFX.Play("bullet_flesh", hit.point, 0.5f, hz.isHead ? 1.2f : 1f, 0.1f, 25f);
+                        // every hit moves the zombie where it lands (remaster WC2); a kill holds only that body still
+                        // for a moment before it falls (WC4, never Time.timeScale); a head takes a crack of bone
+                        if (killed) KillFreeze.Hold(hz.owner, hz.isHead ? 0.06f : 0.045f);
+                        else HitFlinch.Hit(hz.owner, hit.point, dir, Mathf.Clamp(info.amount / 110f, 0.08f, 0.4f) * (w.pellets > 1 ? 0.55f : 1f) * power, hz.isHead);
+                        if (hz.isHead && (p == 0 || killed)) AudioFX.Play("bone_break", hit.point, killed ? 0.4f : 0.18f, killed ? 1f : 1.35f, 0.08f, 25f);
                         hitThisShot.TryGetValue(hz.owner, out var prev);
                         hitThisShot[hz.owner] = (prev.head || hz.isHead, prev.killed || killed);
                         if (pierceLeft <= 0) break;
@@ -440,7 +455,9 @@ namespace ZS
                     if (travelled >= w.range) break;
                 }
                 hitThisPellet.Clear();
-                if (tracers < 3 && model && model.muzzle)
+                // tracers are a rifle and machine-pistol thing: a handgun or a shotgun firing light streaks read as sci-fi
+                bool tracerGun = w.model == WeaponModelKind.AK47 || w.model == WeaponModelKind.Uzi;
+                if (tracerGun && tracers < 1 && model && model.muzzle)
                 {
                     Effects.I?.BulletTracer(model.muzzle.position, end);
                     tracers++;
@@ -466,6 +483,18 @@ namespace ZS
             pc.AddRecoil(w.recoilVertical * rm * Random.Range(0.85f, 1.15f), w.recoilHorizontal * rm * Random.Range(-1f, 1f));
             kickBack += Mathf.Clamp(w.recoilVertical * 0.018f, 0.012f, 0.07f) * Mathf.Lerp(1f, 0.6f, mastery.T(w));
             kickPitch += w.recoilVertical * 2.2f * rm;
+            // the four layers of a shot (remaster WC2): the aim recoil above moves the bullets; the view kicks up and
+            // springs back in about a tenth of a second (cosmetic, 40% of the climb); the gun springs in the hands (the
+            // under-damped kick in AnimateViewModel); and a short rotation-only shake sized to the calibre. Aimed, less.
+            if (viewKick)
+            {
+                viewKick.Kick(w.recoilVertical * rm * 0.4f, w.recoilHorizontal * rm * Random.Range(-0.3f, 0.3f));
+                viewKick.AddTrauma(ShotTrauma(w) * Mathf.Lerp(1f, 0.55f, aimT));
+                if (hitThisShot.Count > 0)
+                    foreach (var kv in hitThisShot) if (kv.Value.killed) { viewKick.AddTrauma(0.1f); break; }   // the kill lands
+            }
+            // the spent case: out of the port at the shot (a pump's hull when the pump racks, a revolver keeps its own)
+            if (w.weaponClass != WeaponClass.Shotgun && w.model != WeaponModelKind.Revolver) EjectCase(false);
             spreadBloom = Mathf.Min(spreadBloom + w.spreadPerShot * mastery.SpreadMultiplier(w), w.hipSpread * 2.5f);
             slideKick = 1f;
             cylinderTarget += 60f;
@@ -485,6 +514,32 @@ namespace ZS
             s.durability = Mathf.Max(0f, s.durability - wear);
             if (wasOk && s.IsBroken) GameManager.Notify($"Your {s.DisplayName} broke! Repair it with Weapon Parts (inventory).", UIStyles.Red);
             else if (before > 0.25f && s.durability <= 0.25f) GameManager.Notify($"Your {s.DisplayName} is badly worn and starting to jam. Repair it soon.", UIStyles.Accent);
+        }
+
+        /// <summary>The shake one shot adds (0..1; the shake is its square): heavy calibres jolt, a machine pistol buzzes.</summary>
+        static float ShotTrauma(WeaponDefinition w)
+        {
+            switch (w.model)
+            {
+                case WeaponModelKind.PumpShotgun: return 0.32f;
+                case WeaponModelKind.Deagle: return 0.26f;
+                case WeaponModelKind.Revolver: return 0.22f;
+                case WeaponModelKind.AK47: return 0.13f;
+                case WeaponModelKind.Uzi: return 0.07f;
+                default: return w.weaponClass == WeaponClass.Shotgun ? 0.3f : 0.1f;
+            }
+        }
+
+        /// <summary>A spent case out of the ejection port, above the hand on the gun's right, thrown right and up.</summary>
+        void EjectCase(bool hull)
+        {
+            if (!model || !model.muzzle) return;
+            var m = model.muzzle;
+            Vector3 port = rigged ? model.transform.TransformPoint(rigged.handPivot) + m.up * (hull ? 0.06f : 0.045f) + m.forward * (hull ? 0.12f : 0.03f)
+                                  : m.position - m.forward * 0.12f + m.up * 0.02f;
+            var body = pc ? pc.GetComponent<CharacterController>() : null;
+            Vector3 carried = body ? body.velocity : Vector3.zero;
+            ShellCasing.Eject(port, m.rotation, carried, hull);
         }
 
         static Vector3 RandomInCone(Vector3 forward, float angleDeg)
@@ -688,8 +743,9 @@ namespace ZS
 
         void DoMeleeHit(WeaponDefinition w)
         {
-            Vector3 origin = cam.transform.position;
-            Vector3 dir = cam.transform.forward;
+            var pivotT = AimFrom;                     // the unshaken pivot, as for shots
+            Vector3 origin = pivotT.position;
+            Vector3 dir = pivotT.forward;
             var targets = MeleeTargets(w, origin, dir);
 
             bool broken = EquippedStack != null && EquippedStack.IsBroken;
@@ -717,6 +773,11 @@ namespace ZS
                     bool killed = tg.zombie.TakeDamage(info);
                     anyKill |= killed;
                     anyHead |= tg.head;
+                    // the blow moves the body where it lands, the swing's way (remaster WC2); a kill holds that body
+                    // still a beat before it drops (WC4)
+                    Vector3 swingDir = (info.direction + pivotT.right * (punchSide == 1 ? -0.6f : 0.6f)).normalized;
+                    if (killed) KillFreeze.Hold(tg.zombie, w.weaponClass == WeaponClass.Unarmed ? 0.045f : 0.06f);
+                    else HitFlinch.Hit(tg.zombie, tg.point, swingDir, (w.weaponClass == WeaponClass.Unarmed ? 0.25f : 0.4f) * (i == 0 ? 1f : 0.7f), tg.head);
                     int xp = mastery.config.xpPerMeleeHit + (killed ? mastery.config.xpPerKill + (tg.head ? mastery.config.xpHeadshotKillBonus : 0) : 0);
                     mastery.AddXp(w, xp, killed ? "Kill" : "Hit");
                 }
@@ -724,14 +785,23 @@ namespace ZS
                 AudioFX.Play2D(w.weaponClass == WeaponClass.Unarmed ? "punch" : w.model == WeaponModelKind.Machete ? "slash" : "hit_flesh", 0.85f);
                 if (targets.Count > 1) AudioFX.Play2D("hit_flesh", 0.5f, 0.9f, 0.08f);
                 pc.Punch(punchSide == 0 ? 2.5f : -2.5f);
+                // the contact jolts the view the swing's way, heavier for a kill or a crowd (research: Song's camera
+                // shift in the swing's direction, 2 frames; trauma +0.1 a hit)
+                if (viewKick)
+                {
+                    viewKick.Kick(-0.6f, punchSide == 1 ? -0.9f : 0.9f);
+                    viewKick.AddTrauma(Mathf.Min(0.3f, 0.12f + 0.05f * (targets.Count - 1) + (anyKill ? 0.06f : 0f)));
+                }
+                if (anyKill && anyHead && w.weaponClass != WeaponClass.Unarmed) AudioFX.Play2D("bone_break", 0.45f, 1f, 0.08f);
                 NoiseSystem.Emit(transform.position, 6f);
                 Wear(w);
             }
             else if (Physics.Raycast(origin, dir, out var hit, w.reach, Layers.WorldMask, QueryTriggerInteraction.Ignore))
             {
-                Effects.I?.Impact(hit.point, hit.normal);
                 // melee on the world: a wooden thunk or a metal clang depending on what you hit and what you hit it with
                 var surf = Surface.Of(hit.collider, hit.point);
+                Effects.I?.Impact(hit.point, hit.normal);
+                if (viewKick) viewKick.AddTrauma(0.1f);
                 string mclip = w.weaponClass == WeaponClass.Unarmed ? "punch" : surf == Surface.Kind.Metal || w.id == "wrench" || w.id == "crowbar" ? "melee_metal" : surf == Surface.Kind.Wood || w.id == "baseball_bat" ? "melee_wood" : Surface.ImpactClip(surf);
                 AudioFX.Play(mclip, hit.point, 0.7f);
                 NoiseSystem.Emit(hit.point, 5f);
@@ -1005,8 +1075,13 @@ namespace ZS
             var w = Current;
             equipT = Mathf.MoveTowards(equipT, 1f, dt / 0.35f);
             sprintT = Mathf.MoveTowards(sprintT, pc.IsSprinting && pc.IsMoving ? 1f : 0f, dt * 6f);
-            kickBack = Mathf.Lerp(kickBack, 0f, 1f - Mathf.Exp(-16f * dt));
-            kickPitch = Mathf.Lerp(kickPitch, 0f, 1f - Mathf.Exp(-12f * dt));
+            // the gun in the hands: an under-damped spring, so a shot snaps back past rest and settles (remaster WC2);
+            // the exponential return it replaces had no overshoot and read as a slide
+            float sdt = Mathf.Min(dt, 0.05f);
+            kickBackVel += (-260f * kickBack - 2f * 0.42f * Mathf.Sqrt(260f) * kickBackVel) * sdt;
+            kickBack += kickBackVel * sdt;
+            kickPitchVel += (-200f * kickPitch - 2f * 0.45f * Mathf.Sqrt(200f) * kickPitchVel) * sdt;
+            kickPitch += kickPitchVel * sdt;
             slideKick = Mathf.MoveTowards(slideKick, 0f, dt * 14f);
             float pumpBefore = pumpT;
             pumpT = Mathf.MoveTowards(pumpT, 1f, dt * 2.2f);
@@ -1016,7 +1091,7 @@ namespace ZS
             {
                 bool rigPump = rigged && rigged.slideStart > 0f;
                 bool rackNow = rigPump ? rackAt > 0f && Time.time >= rackAt : pumpBefore < 0.25f && pumpT >= 0.25f;
-                if (rackNow) { AudioFX.Play2D("rack", 0.8f, 1f, 0.04f); rackAt = -1f; }
+                if (rackNow) { AudioFX.Play2D("rack", 0.8f, 1f, 0.04f); rackAt = -1f; EjectCase(true); }
             }
             cylinderAngle = Mathf.MoveTowards(cylinderAngle, cylinderTarget, dt * 900f);
             if (cylinderAngle >= 360f && cylinderTarget >= 360f) { cylinderAngle -= 360f; cylinderTarget -= 360f; }

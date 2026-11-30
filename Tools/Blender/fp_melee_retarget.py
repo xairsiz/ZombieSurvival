@@ -22,6 +22,22 @@ import bpy, sys, json, math, os, re
 from mathutils import Vector, Matrix, Quaternion
 
 cfg = json.load(open(sys.argv[sys.argv.index("--") + 1]))
+# paths in a config may be relative to the project root (two folders above this script): the configs once named the
+# main checkout, so running them from another checkout (a git worktree) wrote into the wrong project (2026-11-30)
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+def _abs(p):
+    return p if not p or os.path.isabs(p) else os.path.join(ROOT, p)
+
+
+for _k in ("rig", "out", "report", "renders", "reference"):
+    if cfg.get(_k):
+        cfg[_k] = _abs(cfg[_k])
+for _c in cfg.get("clips", []):
+    for _k in ("file", "leftFrom"):
+        if _c.get(_k):
+            _c[_k] = _abs(_c[_k])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.fps = 30

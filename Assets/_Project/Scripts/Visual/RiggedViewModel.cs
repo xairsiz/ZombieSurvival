@@ -46,6 +46,18 @@ namespace ZS
         public Transform cylinder;
         [Tooltip("The hand (the gun's body bone) in the rig root's space: recoil and reload turns happen about it, not the eye")]
         public Vector3 handPivot;
+        [Header("Grip pose (importer measurement, WPN003)")]
+        [Tooltip("The right wrist's bend from straight in the idle, degrees (the seventh playtest's 'hand held too upright' read 43 on the pistol)")]
+        public float wristBend = -1f;
+        [Tooltip("The right hand's knuckle line (index to little finger) against the bore, degrees: a raked grip reads 108-122, a hand standing square to the bore 90")]
+        public float knuckleRake = -1f;
+        [Tooltip("The right forearm runs off towards the lower right of the view from the wrist")]
+        public bool forearmFromLowerRight;
+        [Tooltip("The limits this weapon is held to (data per weapon, ViewmodelImporter's packs): rake range and the wrist bend allowed")]
+        public Vector2 rakeRange = new Vector2(108f, 122f);
+        public float wristLimit = 10f;
+        [Tooltip("False when the right hand is never on screen (the AK's sits behind the eye): the grip rule is not checked")]
+        public bool handInView = true;
         [Tooltip("Shell-by-shell reload clips (the pump): turn and load the first, one more shell, turn back; seconds at speed 1")]
         public float shellStartLength, shellLength, shellEndLength;
         public bool HasShellReload => shellLength > 0f;
@@ -99,6 +111,130 @@ namespace ZS
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;   // always on screen; batch tests render nothing
                 animator.applyRootMotion = false;
             }
+            FindArms();
+        }
+
+        // ------------------------------------------------------------------ aimed arms
+        // Aiming moves the whole rig so the sights reach the eye, shoulders included. With the re-held handguns (the
+        // arm reaching out with a straight wrist, the elbow ahead of the shoulder) the right upper arm then hung in front
+        // of the lens and filled the aimed view (2026-11-30). A body keeps its shoulders where they are and raises the
+        // gun with the arms: aimed, each shoulder is put back where it sat at the hip (in the camera's space) and the
+        // arm re-reaches the hand on the gun (two bones, the elbow kept on its animated side).
+        readonly Transform[] collar = new Transform[2], upperArm = new Transform[2], foreArm = new Transform[2], handBone = new Transform[2], armEnd = new Transform[2];
+        readonly float[] lenUpper = new float[2], lenFore = new float[2];
+        readonly Vector3[] shoulderAtHip = new Vector3[2], collarBase = new Vector3[2], collarSet = new Vector3[2];
+        readonly bool[] collarWritten = new bool[2];
+        bool armsFound, hipKnown;
+        float aimArms;
+        [Tooltip("Aimed, where each shoulder goes against its place at the hip, in the view's space (x out to its own side, y up, z ahead). The packages' shoulders sit 5 cm under the eye; a body's are about 20 cm lower, so the arms rise to the gun from below the line of sight")]
+        public Vector3 aimShoulder = new Vector3(-0.02f, -0.13f, 0.05f);
+
+        /// <summary>How far the aimed arms are being re-reached (0..1, tests).</summary>
+        public float AimArms => aimArms;
+
+        /// <summary>Finds the arm bones if Awake hasn't run (the editor's photo probe).</summary>
+        public void EnsureArms() { if (!armsFound) FindArms(); }
+
+        /// <summary>The arms in the view's space (shoulder, elbow, hand of each side), for logs.</summary>
+        public string ArmsReport(Transform view)
+        {
+            if (!armsFound || !view) return "arms not found";
+            var sb = new System.Text.StringBuilder();
+            for (int s = 0; s < 2; s++)
+            {
+                Vector3 a = view.InverseTransformPoint(upperArm[s].position), e = view.InverseTransformPoint(foreArm[s].position), h = view.InverseTransformPoint(handBone[s].position);
+                float gap = Vector3.Distance(armEnd[s].position, handBone[s].position);
+                sb.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}: shoulder ({1:0.00},{2:0.00},{3:0.00}) elbow ({4:0.00},{5:0.00},{6:0.00}) hand ({7:0.00},{8:0.00},{9:0.00}) gap {10:0.000}; ",
+                    s == 0 ? "R" : "L", a.x, a.y, a.z, e.x, e.y, e.z, h.x, h.y, h.z, gap));
+            }
+            return sb.ToString();
+        }
+
+        void FindArms()
+        {
+            var root = animator ? animator.transform : transform;
+            Transform Find(Transform t, string n) { if (t.name == n) return t; foreach (Transform c in t) { var f = Find(c, n); if (f) return f; } return null; }
+            armsFound = true;
+            for (int s = 0; s < 2; s++)
+            {
+                string side = s == 0 ? "R" : "L";
+                collar[s] = Find(root, $"Arm_{side}");
+                upperArm[s] = Find(root, $"UpArm_{side}");
+                foreArm[s] = Find(root, $"Forearm_{side}");
+                handBone[s] = Find(root, $"Hand_{side}");
+                armEnd[s] = Find(root, $"BoneTwist_01.{side}_end");
+                if (!armEnd[s]) armEnd[s] = Find(root, $"BoneTwist_01.{side}");
+                if (!collar[s] || !upperArm[s] || !foreArm[s] || !handBone[s] || !armEnd[s]) { armsFound = false; return; }
+                lenUpper[s] = Vector3.Distance(upperArm[s].position, foreArm[s].position);
+                lenFore[s] = Vector3.Distance(foreArm[s].position, armEnd[s].position);
+                if (lenUpper[s] < 1e-4f || lenFore[s] < 1e-4f) armsFound = false;
+            }
+        }
+
+        void ReachAimed()
+        {
+            if (!armsFound || foldAway.Length > 0) return;                    // melee rigs fold the left arm and never aim
+            var view = transform.parent ? transform.parent.parent : null;
+            if (!view) return;
+            for (int s = 0; s < 2; s++)
+                // the Animator keys the collar's place every frame; if it didn't this frame, take ours back off first
+                if (collarWritten[s] && collar[s].localPosition == collarSet[s]) collar[s].localPosition = collarBase[s];
+            aimArms = Mathf.MoveTowards(aimArms, aimWeight, Time.deltaTime * 6f);
+            if (aimArms < 0.01f) { CaptureHip(view); collarWritten[0] = collarWritten[1] = false; return; }
+            ReachAt(view, aimArms);
+        }
+
+        /// <summary>Remembers where the shoulders sit at the hip, in the view's space (the editor photo probe calls it too).</summary>
+        public void CaptureHip(Transform view)
+        {
+            if (!armsFound || !view) return;
+            for (int s = 0; s < 2; s++) shoulderAtHip[s] = view.InverseTransformPoint(upperArm[s].position);
+            hipKnown = true;
+        }
+
+        /// <summary>Puts the shoulders back towards their hip places by k (0..1) and re-reaches the hands.</summary>
+        public void ReachAt(Transform view, float k)
+        {
+            if (!armsFound || !hipKnown || !view) return;
+            for (int s = 0; s < 2; s++)
+            {
+                Vector3 shoulderCam = view.InverseTransformPoint(upperArm[s].position);
+                collarBase[s] = collar[s].localPosition;
+                Vector3 aimed = shoulderAtHip[s] + new Vector3(s == 0 ? aimShoulder.x : -aimShoulder.x, aimShoulder.y, aimShoulder.z);
+                Vector3 want = view.TransformPoint(Vector3.Lerp(shoulderCam, aimed, k));
+                collar[s].position += want - upperArm[s].position;
+                collarSet[s] = collar[s].localPosition;
+                collarWritten[s] = true;
+                Reach(s, view);
+            }
+        }
+
+        /// <summary>Two-bone reach: the upper arm and forearm turn so the arm ends on the hand; the elbow stays on the
+        /// side of the shoulder-to-hand line the clip put it on.</summary>
+        void Reach(int s, Transform view)
+        {
+            Vector3 S = upperArm[s].position, W = handBone[s].position, E0 = foreArm[s].position;
+            float a = lenUpper[s], b = lenFore[s];
+            Vector3 d = W - S;
+            float dist = Mathf.Clamp(d.magnitude, Mathf.Abs(a - b) + 1e-3f, (a + b) * 0.999f);
+            Vector3 u = d.normalized;
+            float x = (a * a - b * b + dist * dist) / (2f * dist);
+            float r = Mathf.Sqrt(Mathf.Max(0f, a * a - x * x));
+            Vector3 c = S + u * x;
+            // the clip's elbow side, drawn down and out (aimed, the rig's shift had lifted the elbows towards the view)
+            Vector3 clipSide = Vector3.ProjectOnPlane(E0 - c, u), downOut = Vector3.ProjectOnPlane(-view.up + (s == 0 ? view.right : -view.right) * 0.5f, u);
+            Vector3 side = (clipSide.sqrMagnitude > 1e-8f ? clipSide.normalized : Vector3.zero) + (downOut.sqrMagnitude > 1e-8f ? downOut.normalized : Vector3.zero);
+            if (side.sqrMagnitude < 1e-8f) side = Vector3.ProjectOnPlane(-view.up, u);
+            Vector3 E = c + side.normalized * r;
+            AimChild(upperArm[s], foreArm[s].position, E);
+            AimChild(foreArm[s], armEnd[s].position, S + u * dist);
+        }
+
+        static void AimChild(Transform bone, Vector3 childNow, Vector3 target)
+        {
+            Vector3 from = childNow - bone.position, to = target - bone.position;
+            if (from.sqrMagnitude < 1e-10f || to.sqrMagnitude < 1e-10f) return;
+            bone.rotation = Quaternion.FromToRotation(from, to) * bone.rotation;
         }
 
         /// <summary>The raise when the weapon comes out, played over the handler's equip time.</summary>
@@ -217,6 +353,7 @@ namespace ZS
             foreach (var r in reloadOnly) if (r && r.enabled != show) r.enabled = show;
             foreach (var b in foldAway) if (b) b.localScale = Vector3.zero;    // after the Animator, which may key scale
             AimLock();
+            ReachAimed();                                                    // after the rig is placed for the frame
         }
 
         /// <summary>
