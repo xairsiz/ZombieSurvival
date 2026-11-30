@@ -27,6 +27,20 @@ namespace ZS
             public GameObject go;
             public Light light;
             public float life, maxLife, peak;
+            // rework 2: the textured parts (star, side flames, jets), each with its own gain and fade
+            public readonly List<FlashPart> parts = new List<FlashPart>();
+            public int used, bornFrame;
+            public float gain, lightLife, lightMax;
+            public bool twoFrames;                  // the .50's second frame at 55%
+        }
+
+        class FlashPart
+        {
+            public MeshRenderer r;
+            public MeshFilter f;
+            public float gain, alpha, roll;
+            public bool star;                       // faces down the bore (else a card along it, faded edge-on)
+            public bool billboard;                  // turned to face the camera every frame
         }
 
         readonly List<Particle> particles = new List<Particle>();
@@ -441,40 +455,383 @@ namespace ZS
             tr.lr.gameObject.SetActive(true);
         }
 
-        // ------------------------------------------------------------------ muzzle flash
-        public void MuzzleFlash(Transform muzzle, float scale = 1f, bool suppressed = false)
+        // ------------------------------------------------------------------ muzzle flash (rework 2, WPN007)
+        // Eighth playtest: "the AK's muzzle flash covers the whole screen, aimed and not: make it realistic (it looks
+        // like a flat colour) and the right size". Root cause: the old flash (three flat unlit blobs, 5-9 cm) was
+        // parented to the viewmodel's muzzle, which hangs on an FBX bone with a lossy scale of 100, so it drew 5-9 m
+        // across. Now: the flash root takes the muzzle's pose but undoes its scale, and each shot is built from
+        // textured cards (Resources/Rework2Weapons, drawn by WeaponFxAssets): a front star facing down the bore, side
+        // flames along it (faded when seen edge-on), per-gun jets (the revolver's cylinder gap, the AK's brake ports),
+        // a short point light half a metre ahead (it lights the street, not the glove) and a thin smoke wisp. The cards
+        // show for one 60 Hz frame (a real flash lasts 1-2 ms; two frames for the .50), brightest at once; aimed, the
+        // star over the front sight shrinks to 55% and fades to 45%. Values from "Research - Rework2 - Muzzle flash,
+        // shell ejection and gun smoke VFX" (P0-1 to P1-2).
+        public enum FlashKind { Pistol, Magnum, Revolver, Rifle, Smg, Shotgun }
+
+        struct FlashSpec
+        {
+            public float star;                              // the front star's radius at the hip, metres
+            public int bore;                                // camera-facing cards along the bore (a cone from any side)
+            public float boreStep, boreSize;                // their spacing and base size, metres
+            public float flameLen, flameWide, flameChance;  // side tongues along the bore
+            public int flames;
+            public float jetLen;                            // the revolver's gap jets, the AK's brake jet
+            public float frames;                            // how long the cards show, in 60 Hz frames
+            public float light, range;                      // the light's peak and reach
+            public float secondChance, secondAt;            // an outer "secondary" fireball ahead, sometimes
+            public float smokeChance, smokeGrow;
+            public int smokeMin, smokeMax;
+            public Vector2 smokeSize, smokeLife, smokeAlpha;
+        }
+
+        static FlashSpec SpecOf(FlashKind k)
+        {
+            switch (k)
+            {
+                case FlashKind.Magnum:      // a round .50 fireball, tongues every shot, two frames
+                    return new FlashSpec { star = 0.045f, bore = 4, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.13f, flameWide = 0.03f, flameChance = 1f, flames = 2, frames = 2f, light = 3f, range = 6f,
+                                           secondChance = 0.25f, secondAt = 0.12f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                case FlashKind.Revolver:    // a 5-6 petal star, and fire out of the cylinder gap to both sides
+                    return new FlashSpec { star = 0.035f, bore = 4, boreStep = 0.04f, boreSize = 0.09f, flameLen = 0.10f, flameWide = 0.024f, flameChance = 0.5f, flames = 2, jetLen = 0.05f, frames = 1f, light = 3f, range = 5f,
+                                           smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                case FlashKind.Rifle:       // a long forward cone, the brake's jet up and to the right
+                    return new FlashSpec { star = 0.032f, bore = 5, boreStep = 0.045f, boreSize = 0.09f, flameLen = 0.12f, flameWide = 0.024f, flameChance = 0.5f, flames = 2, jetLen = 0.09f, frames = 1f, light = 3f, range = 5f,
+                                           secondChance = 0.3f, secondAt = 0.2f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.04f, 0.06f), smokeLife = new Vector2(0.5f, 0.9f), smokeAlpha = new Vector2(0.12f, 0.22f), smokeGrow = 6f };
+                case FlashKind.Smg:         // small and quick: at 900 rpm it flickers, never held. Seen from behind the gun along
+                                            // its bore, the shroud and front sight hid a 3 cm star and the cards behind it whole
+                                            // (vt3: 0.00% on screen at the hip), so the star reaches past the muzzle's outline
+                    return new FlashSpec { star = 0.048f, bore = 3, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.075f, flameWide = 0.02f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.2f, range = 4f,
+                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f };
+                case FlashKind.Shotgun:     // a wide, short ball
+                    return new FlashSpec { star = 0.048f, bore = 3, boreStep = 0.05f, boreSize = 0.12f, flameLen = 0.15f, flameWide = 0.04f, flameChance = 1f, flames = 3, frames = 1f, light = 3f, range = 6f,
+                                           smokeChance = 1f, smokeMin = 2, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                default:                    // the 9 mm pistol: a compact 4-petal star
+                    return new FlashSpec { star = 0.028f, bore = 4, boreStep = 0.03f, boreSize = 0.08f, flameLen = 0.08f, flameWide = 0.018f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.5f, range = 4f,
+                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f };
+            }
+        }
+
+        /// <summary>How long a gun's flash cards show, seconds (tests).</summary>
+        public static float FlashSeconds(FlashKind k) => SpecOf(k).frames / 60f;
+        float lastRifleShot = -10f, lastShotAt = -10f;
+        int rifleBurst;
+
+        Material flashMat, smokeMat;
+        Mesh[] starMeshes, flameMeshes;
+        ParticleSystem smoke;
+        MaterialPropertyBlock flashBlock;
+        bool flashReady;
+        /// <summary>Flashes fired so far, and the last one's parts (tests measure how much of the screen it covers).</summary>
+        public int Flashes { get; private set; }
+        public int SmokePuffs { get; private set; }
+        Flash lastFlash;
+
+        /// <summary>Shows or hides the last flash's cards and light without ending it (tests render with and without).</summary>
+        public void ShowLastFlash(bool cards, bool light)
+        {
+            if (lastFlash == null) return;
+            for (int i = 0; i < lastFlash.parts.Count; i++) lastFlash.parts[i].r.enabled = cards && i < lastFlash.used;
+            if (lastFlash.light) lastFlash.light.enabled = light;
+        }
+
+        /// <summary>Whether the last flash is still on screen (seconds left).</summary>
+        public float LastFlashLife => lastFlash != null ? lastFlash.life : 0f;
+        /// <summary>The last flash's light intensity now and its range (tests).</summary>
+        public Light LastFlashLight => lastFlash?.light;
+
+        void SetUpFlash()
+        {
+            flashReady = true;
+            flashMat = Resources.Load<Material>("Rework2Weapons/MuzzleFlash");
+            smokeMat = Resources.Load<Material>("Rework2Weapons/MuzzleSmoke");
+            flashBlock = new MaterialPropertyBlock();
+            starMeshes = new Mesh[4];
+            flameMeshes = new Mesh[4];
+            for (int i = 0; i < 4; i++)
+            {
+                starMeshes[i] = CardMesh(i, true);
+                flameMeshes[i] = CardMesh(4 + i, false);
+            }
+            if (smokeMat) smoke = MakeSmokeSystem(smokeMat);
+        }
+
+        /// <summary>A card on one cell of the 4 x 2 flash atlas. A star lies across the bore (XY), centred; a flame lies
+        /// along it (YZ), from the muzzle at z = 0 to its tip at z = 1, half a unit each side.</summary>
+        static Mesh CardMesh(int cell, bool star)
+        {
+            float u0 = (cell % 4) / 4f, u1 = u0 + 0.25f, v1 = 1f - (cell / 4) * 0.5f, v0 = v1 - 0.5f;
+            var m = new Mesh { name = star ? $"FlashStar{cell}" : $"FlashFlame{cell}" };
+            if (star)
+                m.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
+            else
+                m.vertices = new[] { new Vector3(0f, -0.5f, 0f), new Vector3(0f, -0.5f, 1f), new Vector3(0f, 0.5f, 1f), new Vector3(0f, 0.5f, 0f) };
+            m.uv = new[] { new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1) };
+            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            m.normals = star ? new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back } : new[] { Vector3.left, Vector3.left, Vector3.left, Vector3.left };
+            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        ParticleSystem MakeSmokeSystem(Material mat)
+        {
+            var go = new GameObject("MuzzleSmoke");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = -0.025f;                                     // warm gas rises a little
+            main.maxParticles = 200;
+            main.startSpeed = 0f;
+            var em = ps.emission; em.enabled = false;
+            var shape = ps.shape; shape.enabled = false;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.45f, 0.45f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.35f, 1f, 1.6f));
+            var drag = ps.limitVelocityOverLifetime;
+            drag.enabled = true;
+            drag.drag = 3f;
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.sortMode = ParticleSystemSortMode.Distance;
+            // four puffs in the atlas
+            var tsa = ps.textureSheetAnimation;
+            tsa.enabled = true;
+            tsa.numTilesX = 2; tsa.numTilesY = 2;
+            tsa.animation = ParticleSystemAnimationType.WholeSheet;
+            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0f);
+            tsa.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.99f);
+            tsa.cycleCount = 1;
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>Older callers: a pistol-sized flash.</summary>
+        public void MuzzleFlash(Transform muzzle, float scale = 1f, bool suppressed = false) => MuzzleFlash(muzzle, scale > 1.2f ? FlashKind.Magnum : FlashKind.Pistol, 0f, suppressed, null);
+
+        /// <summary>
+        /// One shot's flash at the muzzle (its +Z along the bore). aim: 0 at the hip, 1 aimed (the star over the front
+        /// sight shrinks and fades). gap: a revolver's cylinder gap on the bore line, where hot gas jets out sideways.
+        /// </summary>
+        public void MuzzleFlash(Transform muzzle, FlashKind kind, float aim, bool suppressed, Transform gap)
         {
             if (!muzzle) return;
+            if (!flashReady) SetUpFlash();
             Flash f = null;
             flashes.RemoveAll(x => !x.go);
             foreach (var x in flashes) if (x.life <= 0f) { f = x; break; }
             if (f == null)
             {
                 var go = new GameObject("MuzzleFlash");
-                var core = ModelBuilder.Glow(go.transform, "Core", Vector3.zero, new Vector3(0.05f, 0.05f, 0.09f), new Color(1f, 0.85f, 0.4f));
-                ModelBuilder.Glow(go.transform, "Spike1", new Vector3(0, 0, 0.04f), new Vector3(0.012f, 0.09f, 0.03f), new Color(1f, 0.95f, 0.6f), MeshFactory.RoundedBox(Vector3.one, 0.2f, 1));
-                ModelBuilder.Glow(go.transform, "Spike2", new Vector3(0, 0, 0.04f), new Vector3(0.09f, 0.012f, 0.03f), new Color(1f, 0.95f, 0.6f), MeshFactory.RoundedBox(Vector3.one, 0.2f, 1));
                 var lgo = new GameObject("Light");
                 lgo.transform.SetParent(go.transform, false);
                 var light = lgo.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = new Color(1f, 0.6f, 0.28f);          // about 2200 K: a muzzle burns orange, not white
-                light.range = 8f;
-                light.intensity = 3f;
+                light.color = new Color(1f, 0.72f, 0.38f);          // warm, about 2200 K: a muzzle burns orange, not white
                 light.shadows = LightShadows.None;
                 f = new Flash { go = go, light = light };
                 flashes.Add(f);
             }
-            f.go.transform.SetParent(muzzle, false);
-            f.go.transform.localPosition = new Vector3(0, 0, 0.02f);
-            f.go.transform.localRotation = Quaternion.Euler(0, 0, Random.Range(0f, 360f));
-            // brightest on its first frame, gone in two or three (research: 30-40 ms; longer reads as a flamethrower);
-            // the flash's shape changes every shot, and big calibres light the street around the shooter more
-            f.go.transform.localScale = Vector3.Scale(Vector3.one * scale * (suppressed ? 0.35f : Random.Range(0.8f, 1.25f)), new Vector3(Random.Range(0.8f, 1.2f), Random.Range(0.8f, 1.2f), Random.Range(0.7f, 1.4f)));
-            f.peak = suppressed ? 0.8f : 3.2f + 1.6f * Mathf.Clamp01(scale - 1f);
+            var spec = SpecOf(kind);
+            aim = Mathf.Clamp01(aim);
+            float sup = suppressed ? 0.3f : 1f;
+            // the AK's first shot of a burst (a cold barrel) is bigger and shows a frame longer
+            bool coldRifle = false;
+            if (kind == FlashKind.Rifle)
+            {
+                rifleBurst = Time.time - lastRifleShot > 0.4f ? 0 : rifleBurst + 1;
+                lastRifleShot = Time.time;
+                coldRifle = rifleBurst == 0;
+            }
+            // the root takes the muzzle's pose, not its scale: the viewmodels' muzzles hang on FBX bones scaled 100x,
+            // which made the old flash 5-9 m across
+            var root = f.go.transform;
+            root.SetParent(muzzle, false);
+            // (uniformly: the smallest axis is the bone's own scale; the viewmodel lens adds its stretch across the view on
+            // top, which the flash keeps, as the gun does)
+            Vector3 ls = muzzle.lossyScale;
+            float s = Mathf.Max(1e-4f, Mathf.Min(Mathf.Abs(ls.x), Mathf.Min(Mathf.Abs(ls.y), Mathf.Abs(ls.z))));
+            root.localScale = Vector3.one / s;
+            root.localPosition = Vector3.zero;
+            root.localRotation = Quaternion.identity;
+            f.used = 0;
+            float size = Random.Range(0.85f, 1.15f) * sup * (coldRifle ? 1.25f : 1f);   // small, medium or large at random
+            if (flashMat)
+            {
+                // the star across the bore, 1.2 cm ahead of the muzzle face (the gun and the front sight, drawn in front of
+                // it, cover its middle); aimed it sits on the front sight: 55% of its size and 45% of its strength (master
+                // plan GUN7; on the handguns the slide then hides most of it, as Half-Life 2 draws its flash behind the gun)
+                float star = spec.star * size * Mathf.Lerp(1f, 0.55f, aim);
+                AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.012f), Random.Range(0f, 360f), new Vector3(star * 2f, star * 2f, 1f), 3f, Mathf.Lerp(1f, 0.45f, aim));
+                if (kind == FlashKind.Magnum)   // a round fireball: a second star turned across the first
+                    AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.02f), Random.Range(0f, 360f), new Vector3(star * 1.7f, star * 1.7f, 1f), 2.2f, Mathf.Lerp(0.9f, 0.4f, aim));
+                // camera-facing cards along the bore, tapering towards the tip: a cone from behind and from the side; aimed,
+                // smaller (they stack up behind the star, over the target)
+                for (int i = 1; i <= spec.bore; i++)
+                {
+                    float sz = spec.boreSize * size * (8f - i) / 6f * Mathf.Lerp(1f, 0.6f, aim);
+                    AddCard(f, true, true, Random.Range(0, 4), new Vector3(0f, 0f, 0.012f + i * spec.boreStep * size), Random.Range(0f, 360f), new Vector3(sz, sz, 1f), 2f, Mathf.Lerp(1f, 0.6f, aim));
+                }
+                // the outer "secondary" fireball, ragged and not on every shot (it burns in the air ahead of the gun)
+                if (spec.secondChance > 0f && Random.value < spec.secondChance && !suppressed)
+                {
+                    float sz = spec.star * 1.6f * size;
+                    AddCard(f, true, true, Random.Range(0, 4), new Vector3(0f, 0f, spec.secondAt * Random.Range(0.85f, 1.25f)), Random.Range(0f, 360f), new Vector3(sz, sz, 1f), 1.6f, 0.5f * Mathf.Lerp(1f, 0.6f, aim));
+                }
+                // side tongues along the bore, at right angles to each other, on some shots
+                if (Random.value < spec.flameChance)
+                {
+                    float roll0 = Random.Range(0f, 180f);
+                    for (int i = 0; i < spec.flames; i++)
+                    {
+                        float len = spec.flameLen * size * Random.Range(0.8f, 1.2f);
+                        float wide = spec.flameWide * size * Random.Range(0.8f, 1.2f);
+                        AddCard(f, false, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.004f), 0f, new Vector3(1f, wide * 2f, len), 1.6f, Mathf.Lerp(1f, 0.7f, aim),
+                                Quaternion.Euler(0f, 0f, roll0 + i * 180f / spec.flames + Random.Range(-10f, 10f)));
+                    }
+                }
+                if (kind == FlashKind.Rifle && !suppressed)
+                {
+                    // the brake's cut throws the gas up and to the right (45 degrees up, 30 right), against the climb; a
+                    // little blast out of the side ports. Each jet's card faces back up the gun, so it isn't seen edge-on.
+                    Vector3 upRight = Quaternion.Euler(-45f, 30f, 0f) * Vector3.forward;
+                    AddCard(f, false, false, Random.Range(0, 4), new Vector3(0f, 0.004f, -0.02f), 0f, new Vector3(1f, spec.flameWide * 1.2f * size, spec.jetLen * size * Random.Range(0.9f, 1.1f)), 1.6f, Mathf.Lerp(1f, 0.7f, aim),
+                            Quaternion.LookRotation(upRight, Vector3.right));
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        Vector3 dir = new Vector3(side, Random.Range(-0.1f, 0.15f), 0.4f).normalized;
+                        AddCard(f, false, false, Random.Range(0, 4), new Vector3(0f, 0f, -0.03f), 0f, new Vector3(1f, spec.flameWide * 0.8f * size, spec.jetLen * 0.45f * size), 1.4f, Mathf.Lerp(0.8f, 0.55f, aim),
+                                Quaternion.LookRotation(dir, Vector3.up));
+                    }
+                }
+                if (kind == FlashKind.Revolver && gap && !suppressed)
+                {
+                    // the gap between the cylinder and the barrel leaks a thin fan of fire out to both sides, at right
+                    // angles to the bore and tilted 20 degrees up
+                    Vector3 at = root.InverseTransformPoint(gap.position);
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        Vector3 dir = Quaternion.AngleAxis(side * 20f, Vector3.forward) * new Vector3(side, 0f, Random.Range(-0.05f, 0.1f)).normalized;
+                        AddCard(f, false, false, Random.Range(0, 4), at, 0f, new Vector3(1f, 0.015f, spec.jetLen * Random.Range(0.8f, 1.2f)), 1.4f, Mathf.Lerp(0.8f, 0.6f, aim),
+                                Quaternion.LookRotation(dir, Vector3.up));
+                    }
+                }
+            }
+            else if (!warnedFlash) { warnedFlash = true; Debug.LogError("[Effects] Resources/Rework2Weapons/MuzzleFlash missing: shots have no flash (ViewmodelImporter/WeaponFxAssets makes it)"); }
+            for (int i = f.used; i < f.parts.Count; i++) f.parts[i].r.enabled = false;
+            // a short flash of light on the street, half a metre ahead of the muzzle: on the muzzle the glove, 15 cm
+            // away, got 400 times the light of a wall 3 m away and blew out (research P0-4); shadowless, and it reveals
+            // the horde at night. Lives 50 ms, easing out.
+            f.light.transform.localPosition = new Vector3(0f, 0f, 0.5f);
+            f.light.range = spec.range;
+            f.peak = spec.light * (suppressed ? 0.25f : 1f) * Mathf.Lerp(1f, 0.8f, aim);
             f.light.intensity = f.peak;
-            f.life = f.maxLife = suppressed ? 0.03f : 0.038f;
+            f.light.enabled = true;
+            f.lightLife = f.lightMax = 0.05f;
+            // the cards: one 60 Hz frame (at least one rendered frame), two for the .50 and the AK's cold first shot
+            f.twoFrames = spec.frames > 1.5f || coldRifle;
+            f.life = f.maxLife = (f.twoFrames ? 2f : 1f) / 60f;
+            f.gain = 1f;
+            f.bornFrame = Time.frameCount;
             f.go.SetActive(true);
+            lastFlash = f;
+            Flashes++;
+            ApplyFlash(f, 1f);
+            // a thin wisp of smoke from the muzzle, left in the world (the player walks out of it); aimed, fainter and kept
+            // below the line of sight. The first shot after a pause always smokes (a cold barrel); the rest by chance
+            bool coldShot = Time.time - lastShotAt > 0.5f;
+            lastShotAt = Time.time;
+            if (smoke && (coldShot || Random.value < spec.smokeChance))
+            {
+                var ep = new ParticleSystem.EmitParams();
+                Vector3 fwd = muzzle.forward;
+                int puffs = Random.Range(spec.smokeMin, spec.smokeMax + 1);
+                for (int i = 0; i < puffs; i++)
+                {
+                    ep.position = muzzle.position + fwd * Random.Range(0.02f, 0.06f) + Random.insideUnitSphere * 0.008f;
+                    Vector3 rise = Vector3.up * Mathf.Lerp(Random.Range(0.1f, 0.3f), -0.05f, aim);
+                    ep.velocity = fwd * Random.Range(0.9f, 1.2f) + Random.insideUnitSphere * 0.08f + rise;
+                    ep.startSize = Random.Range(spec.smokeSize.x, spec.smokeSize.y) * spec.smokeGrow / 4f;   // the curve grows it about 4.5x
+                    ep.startLifetime = Random.Range(spec.smokeLife.x, spec.smokeLife.y);
+                    float a = Random.Range(spec.smokeAlpha.x, spec.smokeAlpha.y) * Mathf.Lerp(1f, 0.5f, aim);
+                    float grey = Random.Range(0.72f, 0.85f);
+                    ep.startColor = new Color(grey, grey, grey, a);
+                    ep.rotation = Random.Range(0f, 360f);
+                    smoke.Emit(ep, 1);
+                    SmokePuffs++;
+                }
+            }
+        }
+
+        bool warnedFlash;
+
+        void AddCard(Flash f, bool star, bool billboard, int cell, Vector3 pos, float roll, Vector3 scale, float gain, float alpha, Quaternion? rot = null)
+        {
+            if (f.used >= f.parts.Count)
+            {
+                var go = new GameObject("FlashCard");
+                go.transform.SetParent(f.go.transform, false);
+                var mf = go.AddComponent<MeshFilter>();
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = flashMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                f.parts.Add(new FlashPart { r = mr, f = mf });
+            }
+            var p = f.parts[f.used++];
+            p.star = star;
+            p.billboard = billboard;
+            p.gain = gain;
+            p.alpha = alpha;
+            p.roll = roll;
+            p.f.sharedMesh = star ? starMeshes[cell] : flameMeshes[cell];
+            p.r.transform.localPosition = pos;
+            p.r.transform.localRotation = rot ?? Quaternion.Euler(0f, 0f, roll);
+            p.r.transform.localScale = scale;
+            p.r.enabled = true;
+        }
+
+        /// <summary>The flash's look this frame (k: 1 at birth, 0 gone). HDR: the star's core about 3x white, the bore
+        /// cards 2x, the tongues 1.6x (research P0-5: +1.5 stops, +1, +0.5-1), with premultiplied blending so it keeps its
+        /// shape over a bright sky. Side cards fade as they turn edge-on; bore cards turn to face the camera.</summary>
+        void ApplyFlash(Flash f, float k)
+        {
+            var cam = Camera.main;
+            // full for its frame; the .50's second frame at 55%
+            float a = f.twoFrames ? (k > 0.5f ? 1f : 0.55f) : 1f;
+            for (int i = 0; i < f.used; i++)
+            {
+                var p = f.parts[i];
+                float view = 1f;
+                if (cam)
+                {
+                    if (p.billboard) p.r.transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up) * Quaternion.Euler(0f, 0f, p.roll);
+                    Vector3 to = (p.r.transform.position - cam.transform.position).normalized;
+                    Vector3 n = p.star ? p.r.transform.forward : p.r.transform.right;
+                    float d = Mathf.Abs(Vector3.Dot(to, n));
+                    view = p.billboard ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 0.45f, d));
+                }
+                float g = Mathf.Min(3f, p.gain);
+                flashBlock.SetColor("_BaseColor", new Color(g, g, g, Mathf.Clamp01(a * p.alpha * view)));
+                p.r.SetPropertyBlock(flashBlock);
+            }
         }
 
         void Update()
@@ -498,16 +855,34 @@ namespace ZS
             flashes.RemoveAll(x => !x.go);
             foreach (var f in flashes)
             {
-                if (f.life <= 0f) continue;
-                f.life -= dt;
-                if (f.light && f.maxLife > 0f) f.light.intensity = f.peak * Mathf.Clamp01(f.life / f.maxLife);
-                if (f.life <= 0f || !f.go.transform.parent)
+                if (f.life <= 0f && f.lightLife <= 0f) continue;
+                // the frame it was fired on shows it whole, whatever the order of this Update and the shot's
+                if (Time.frameCount != f.bornFrame)
+                {
+                    if (f.life > 0f)
+                    {
+                        f.life -= dt;
+                        if (f.life <= 0f) { f.life = 0f; for (int i = 0; i < f.parts.Count; i++) f.parts[i].r.enabled = false; }
+                    }
+                    f.lightLife -= dt;
+                }
+                // the light eases out over its 50 ms
+                if (f.light && f.lightMax > 0f) { float u = Mathf.Clamp01(f.lightLife / f.lightMax); f.light.intensity = f.peak * u * u; }
+                if ((f.life <= 0f && f.lightLife <= 0f) || !f.go.transform.parent)
                 {
                     f.life = 0f;
+                    f.lightLife = 0f;
                     f.go.SetActive(false);
                     f.go.transform.SetParent(transform, false);
                 }
             }
+        }
+
+        void LateUpdate()
+        {
+            // the side cards fade as they turn edge-on to the camera, which moved this frame
+            foreach (var f in flashes)
+                if (f.life > 0f && f.go && f.go.activeSelf) ApplyFlash(f, f.maxLife > 0f ? f.life / f.maxLife : 0f);
         }
     }
 }
