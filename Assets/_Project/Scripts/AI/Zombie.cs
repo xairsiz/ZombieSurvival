@@ -61,6 +61,35 @@ namespace ZS
         float fallSign = 1f;
         const float AttackDuration = 0.9f;
 
+        // ------------------------------------------------------------------ remaster: reactions, horde, idle life
+        ZombieReactions reactions;
+        public ZombieReactions Reactions => reactions;
+        /// <summary>On the ground after a shotgun blast or a shove, getting up (part of the Stagger state).</summary>
+        public bool KnockedDown { get; private set; }
+        /// <summary>Counts knockdowns; the Animator driver plays the fall and get-up when it changes.</summary>
+        public int Knockdowns { get; private set; }
+        /// <summary>Kneeling over a body, feeding (idle life).</summary>
+        public bool Feeding { get; private set; }
+        /// <summary>Beating on a wall or door (idle life); counts blows for the Animator driver.</summary>
+        public bool Banging { get; private set; }
+        public int Bangs { get; private set; }
+        /// <summary>Degrees it swings round the player while closing in (packs surround instead of queueing).</summary>
+        public float FlankAngle { get; private set; }
+        /// <summary>Its place in the ring round the player (HordeCrowd), -1 if none.</summary>
+        public int Slot { get; private set; } = -1;
+        public bool HasSlot => Slot >= 0;
+        /// <summary>Waiting on the outer ring for a place to free up.</summary>
+        public bool WaitingForSlot { get; private set; }
+        public Vector3 SlotPoint { get; private set; }
+        public void SetSlot(int slot, Vector3 point, bool waiting) { Slot = slot; SlotPoint = point; WaitingForSlot = waiting; }
+        public void ClearSlot() { Slot = -1; WaitingForSlot = false; }
+        enum IdleAct { None, Feed, Bang }
+        IdleAct idleAct;
+        Transform idleTarget;
+        Vector3 idleSpot, idleFace, lastPathTarget;
+        float nextBang, nextInterrupt, nextCue, bangSoundAt = -1f, downTurnUntil;
+        Quaternion downFacing = Quaternion.identity;
+
         // ------------------------------------------------------------------ creation
         /// <summary>Spawns a zombie from the ZombieLibrary prefabs (falls back to a procedural one).</summary>
         public static Zombie Spawn(ZombieVariant v, Vector3 position, Quaternion rotation, ZombieSpawner spawner)
@@ -226,6 +255,8 @@ namespace ZS
             agent = GetComponent<NavMeshAgent>();
             if (!rig) rig = GetComponentInChildren<CharacterRig>();
             health = maxHealth;
+            reactions = GetComponent<ZombieReactions>();
+            if (!reactions) reactions = gameObject.AddComponent<ZombieReactions>();
         }
 
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
@@ -236,6 +267,8 @@ namespace ZS
             groanTimer = Random.Range(2f, 10f);
             thinkTimer = Random.Range(0f, 0.3f);
             agent.avoidancePriority = Random.Range(30, 70);
+            nextCue = Time.time + Random.Range(1.5f, 4f);     // a special announces itself soon after it arrives
+            HordeCrowd.Ensure();
             EnterIdle(Random.Range(0.5f, 4f));
         }
 
@@ -267,45 +300,203 @@ namespace ZS
                 Think();
             }
 
+            UpdateCue();
             if (!agent.isOnNavMesh) return;
 
             switch (CurrentState)
             {
                 case State.Idle:
                     stateTimer -= dt;
+                    if (idleAct != IdleAct.None) UpdateIdleAct(dt);
                     if (stateTimer <= 0f) StartWander();
                     break;
                 case State.Wander:
                 case State.Investigate:
                     if (!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.3f)
-                        EnterIdle(CurrentState == State.Investigate ? Random.Range(2f, 4f) : Random.Range(2f, 7f));
+                    {
+                        if (CurrentState == State.Wander && idleAct != IdleAct.None) BeginIdleAct();
+                        else EnterIdle(CurrentState == State.Investigate ? Random.Range(2f, 4f) : Random.Range(2f, 7f));
+                    }
                     break;
                 case State.Chase:
                     repathTimer -= dt;
                     if (repathTimer <= 0f && player)
                     {
-                        repathTimer = 0.25f;
+                        float pd = FlatDistance(player.position);
+                        // near ones re-plan often, far ones (a rush 60 m out) a few times a second at most (AI research #1)
+                        repathTimer = pd < 10f ? 0.25f : pd < 35f ? 0.5f : 1f;
                         // the blind only know where they last heard or touched you
-                        agent.SetDestination(blind ? lastKnown : player.position);
+                        Vector3 target = blind ? lastKnown : ChaseTarget(pd);
+                        if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
+                        {
+                            agent.SetDestination(target);
+                            lastPathTarget = target;
+                        }
                         // the lunge: a burst of speed over the last few metres
-                        agent.speed = chaseSpeed * (FlatDistance(player.position) < lungeRange ? lungeBoost : 1f);
+                        agent.speed = chaseSpeed * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f)) StartAttack();
+                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
                     break;
                 case State.Stagger:
                     stateTimer -= dt;
-                    StaggerAnim = Mathf.Clamp01(stateTimer / 0.4f);
+                    if (!KnockedDown) StaggerAnim = Mathf.Clamp01(stateTimer / 0.4f);
+                    else if (Time.time < downTurnUntil) transform.rotation = Quaternion.Slerp(transform.rotation, downFacing, 1f - Mathf.Exp(-22f * dt));
                     agent.Move(knockVel * dt);
-                    knockVel = Vector3.Lerp(knockVel, Vector3.zero, 1f - Mathf.Exp(-8f * dt));
+                    knockVel = Vector3.Lerp(knockVel, Vector3.zero, 1f - Mathf.Exp((KnockedDown ? -4f : -8f) * dt));
                     if (stateTimer <= 0f)
                     {
                         StaggerAnim = 0f;
+                        KnockedDown = false;
                         agent.isStopped = false;
                         StartChase();
                     }
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Where a chaser heads: straight for you when close, alone, or blind; in a pack each one swings round to its
+        /// own side (its flank angle, shrinking as it closes in), so a mob surrounds you and some come from behind
+        /// instead of queueing in one file (research: Days Gone's horde uses the ground to surround the player).
+        /// </summary>
+        Vector3 ChaseTarget(float dist)
+        {
+            Vector3 p = player.position;
+            var rules = ZombieDirector.I ? ZombieDirector.I.pacing : null;
+            // close in: its place in the ring round the player, or the waiting ring outside it (HordeCrowd); the last
+            // metre and a half straight in, from that side
+            if (HasSlot) return dist < (rules != null ? rules.slotRadius : 1.2f) + 1.4f ? p : SlotPoint;
+            if (WaitingForSlot) return SlotPoint;
+            if (rules != null && !rules.flank) return p;
+            if (Mathf.Abs(FlankAngle) < 1f || dist < 4f || HordeCrowd.ChasersNearPlayer < 3) return p;
+            Vector3 away = transform.position - p; away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) return p;
+            float w = Mathf.InverseLerp(4f, 16f, dist);
+            Vector3 t = p + Quaternion.Euler(0f, FlankAngle * w, 0f) * away.normalized * (Mathf.Min(dist * 0.55f, 7f) * w);
+            // keep the point in the open ground around the player (never behind a house: that path could be long)
+            if (NavMesh.Raycast(p, t, out var h, NavMesh.AllAreas)) t = h.position;
+            return t;
+        }
+
+        // ------------------------------------------------------------------ idle life
+        /// <summary>
+        /// Some wanderers go to a body and feed on it, some beat on a wall, so a street looks lived in (dead) before
+        /// you are seen. Any sound or sight of you ends it at once.
+        /// </summary>
+        bool TryIdleAct()
+        {
+            idleAct = IdleAct.None;
+            if (blind || variant == ZombieVariant.Crawler || variant == ZombieVariant.Hound || isBoss) return false;
+            var mec = GetComponent<ZombieMecanim>();
+            if (!mec || !mec.CanIdleAct) return false;
+            float roll = Random.value;
+            if (roll < 0.4f)
+            {
+                var corpse = ZombieGore.NearestCorpse(transform.position, 20f);
+                if (corpse)
+                {
+                    Vector2 o = Random.insideUnitCircle.normalized * 0.75f;
+                    if (NavMesh.SamplePosition(corpse.position + new Vector3(o.x, 0f, o.y), out var h, 1.2f, NavMesh.AllAreas))
+                    {
+                        idleAct = IdleAct.Feed; idleTarget = corpse; idleSpot = h.position; idleFace = corpse.position;
+                        return true;
+                    }
+                }
+            }
+            if (roll > 0.82f)
+            {
+                // a wall within a few metres ahead or to a side
+                Vector3 eye = transform.position + Vector3.up * 1.2f;
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 d = Quaternion.Euler(0f, (i - 1) * 90f + Random.Range(-20f, 20f), 0f) * transform.forward;
+                    if (!Physics.Raycast(eye, d, out var w, 7f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (Mathf.Abs(w.normal.y) > 0.3f || w.collider.GetComponentInParent<Vehicle>()) continue;
+                    Vector3 stand = w.point + w.normal * 0.7f; stand.y = transform.position.y;
+                    if (!NavMesh.SamplePosition(stand, out var h, 1f, NavMesh.AllAreas)) continue;
+                    idleAct = IdleAct.Bang; idleSpot = h.position; idleFace = w.point;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void BeginIdleAct()
+        {
+            var act = idleAct;
+            var target = idleTarget;
+            EnterIdle(act == IdleAct.Feed ? Random.Range(14f, 32f) : Random.Range(6f, 13f));
+            idleAct = act;
+            idleTarget = target;          // EnterIdle cleared it (the first test run: walkers stood at the body and never knelt)
+            if (act == IdleAct.Feed) Feeding = true;
+            else { Banging = true; nextBang = Time.time + Random.Range(0.3f, 1f); }
+        }
+
+        void UpdateIdleAct(float dt)
+        {
+            if (idleAct == IdleAct.Feed && !idleTarget) { ClearIdleAct(); return; }
+            Vector3 to = idleFace - transform.position; to.y = 0f;
+            if (to.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-4f * dt));
+            if (idleAct == IdleAct.Bang)
+            {
+                if (Time.time >= nextBang)
+                {
+                    nextBang = Time.time + Random.Range(1.1f, 2.2f);
+                    Bangs++;
+                    bangSoundAt = Time.time + 0.38f;
+                }
+                if (bangSoundAt > 0f && Time.time >= bangSoundAt)
+                {
+                    bangSoundAt = -1f;
+                    AudioFX.Play(Random.value < 0.5f ? "melee_wood" : "door", idleFace, 0.55f, Random.Range(0.75f, 0.95f), 0.1f, 28f);
+                }
+            }
+            else if (Random.value < dt * 0.25f) ZombieVoice("zombie_idle", 0.4f);
+        }
+
+        void ClearIdleAct()
+        {
+            idleAct = IdleAct.None;
+            idleTarget = null;
+            Feeding = false;
+            Banging = false;
+            bangSoundAt = -1f;
+        }
+
+        // ------------------------------------------------------------------ special cues
+        /// <summary>
+        /// Specials announce themselves before they are seen (research: Booth's "dramatic anticipation"): a brute's low
+        /// roar and stamp, a giant's deeper one, a hound's howl, the blind one's thin keening, a runner pack's shriek.
+        /// </summary>
+        void UpdateCue()
+        {
+            if (Time.time < nextCue || !player) return;
+            nextCue = Time.time + Random.Range(9f, 17f);
+            float d = FlatDistance(player.position);
+            if (d < 10f || d > 75f) return;
+            Vector3 at = transform.position + Vector3.up * 1.6f;
+            switch (variant)
+            {
+                case ZombieVariant.Brute:
+                    AudioFX.Play("zombie_screech", at, 1f, 0.62f, 0.05f, 85f);
+                    AudioFX.Play("body_fall", transform.position, 0.45f, 0.55f, 0.05f, 50f);
+                    break;
+                case ZombieVariant.Giant:
+                    AudioFX.Play("zombie_screech", at, 1f, 0.45f, 0.04f, 110f);
+                    AudioFX.Play("body_fall", transform.position, 0.8f, 0.42f, 0.05f, 80f);
+                    break;
+                case ZombieVariant.Hound:
+                    AudioFX.Play("zombie_screech", at, 0.85f, 1.75f, 0.06f, 80f);
+                    break;
+                case ZombieVariant.Blind:
+                    AudioFX.Play("zombie_idle", at, 0.7f, 1.45f, 0.06f, 50f);
+                    break;
+                case ZombieVariant.Runner:
+                    if (IsChasing || Rushing) AudioFX.Play("zombie_screech", at, 0.9f, 1.2f, 0.08f, 75f);
                     break;
             }
         }
@@ -415,6 +606,7 @@ namespace ZS
         // ------------------------------------------------------------------ states
         void EnterIdle(float duration)
         {
+            ClearIdleAct();
             CurrentState = State.Idle;
             stateTimer = duration;
             if (agent && agent.isOnNavMesh) agent.ResetPath();
@@ -422,10 +614,16 @@ namespace ZS
 
         void StartWander()
         {
+            ClearIdleAct();
             CurrentState = State.Wander;
             if (!agent.isOnNavMesh) return;
             agent.isStopped = false;
             agent.speed = wanderSpeed;
+            if (TryIdleAct())
+            {
+                agent.SetDestination(idleSpot);
+                return;
+            }
             for (int i = 0; i < 5; i++)
             {
                 Vector2 c = Random.insideUnitCircle * 12f;
@@ -442,6 +640,7 @@ namespace ZS
         void Investigate(Vector3 pos, bool urgent)
         {
             if (!agent.isOnNavMesh) return;
+            ClearIdleAct();
             CurrentState = State.Investigate;
             agent.isStopped = false;
             agent.speed = urgent ? chaseSpeed * (blind ? 1f : 0.8f) : Mathf.Max(wanderSpeed * 1.6f, chaseSpeed * 0.45f);
@@ -451,6 +650,13 @@ namespace ZS
 
         void StartChase()
         {
+            ClearIdleAct();
+            if (CurrentState != State.Chase && CurrentState != State.Attack)
+            {
+                // each chaser keeps its own side of you: runners swing wide (and some come round behind), walkers less
+                float wide = variant == ZombieVariant.Runner || variant == ZombieVariant.Hound ? Random.Range(35f, 90f) : Random.Range(10f, 60f);
+                FlankAngle = blind ? 0f : wide * (Random.value < 0.5f ? -1f : 1f);
+            }
             CurrentState = State.Chase;
             if (!agent.isOnNavMesh) return;
             agent.isStopped = false;
@@ -460,6 +666,7 @@ namespace ZS
 
         void StartAttack()
         {
+            ClearIdleAct();
             CurrentState = State.Attack;
             attackTimer = 0f;
             attackHitDone = false;
@@ -495,6 +702,7 @@ namespace ZS
                             playerStats.TakeDamage(damage, transform.position, bleedChance);
                             AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
                         }
+                        ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }
             }
@@ -513,6 +721,7 @@ namespace ZS
             if (IsDead) return false;
             health -= info.amount;
             Effects.I?.BloodHit(info.point, info.direction, info.headshot || info.amount >= 45f);
+            if (reactions) reactions.OnHit(info, health <= 0f);
 
             if (player) lastKnown = player.position;
             if (health <= 0f)
@@ -526,14 +735,31 @@ namespace ZS
                 nextPain = Time.time + Random.Range(0.7f, 1.5f);
                 ZombieVoice("zombie_hurt", 0.85f);
             }
+            // on the ground: it keeps taking damage, but nothing cuts the fall and get-up short
+            if (KnockedDown) return false;
 
             bool stagger = info.melee ? info.knockback > staggerResist : (info.amount >= 45f && Random.value < 0.5f && staggerResist < 1f);
+            // a solid hit during the wind-up cuts the attack off (not more than once every 1.6 s, so it can't be
+            // stun-locked; brutes, giants and bosses shrug it off)
+            if (!stagger && CurrentState == State.Attack && !attackHitDone && !isBoss && staggerResist < 1f && Time.time >= nextInterrupt
+                && (info.melee || info.headshot || info.amount >= 25f))
+            {
+                stagger = true;
+                nextInterrupt = Time.time + 1.6f;
+            }
+            // a runner or hound hit mid-sprint keeps going, stumbles on a metre or two, and sometimes goes down
+            // (Fatshark's "running stagger": far better than an instant stop)
+            Vector3 runVel = agent.enabled ? agent.velocity : Vector3.zero; runVel.y = 0f;
+            bool running = (variant == ZombieVariant.Runner || variant == ZombieVariant.Hound) && runVel.magnitude > 3f;
+            if (stagger && running && !info.melee && Random.value < 0.3f && Knockdown(runVel, 1.4f)) return false;
             if (stagger && agent.isOnNavMesh)
             {
+                ClearIdleAct();
                 CurrentState = State.Stagger;
                 stateTimer = info.melee ? 0.3f + 0.15f * info.knockback : 0.22f;
                 Vector3 push = info.direction; push.y = 0f;
                 knockVel = push.normalized * (info.melee ? Mathf.Clamp(info.knockback - staggerResist, 0.3f, 2.5f) * 3.5f : 1f);
+                if (running && !info.melee) { knockVel = runVel * 0.7f; stateTimer = 0.45f; }
                 agent.isStopped = true;
                 AttackAnim = -1f;
             }
@@ -543,6 +769,36 @@ namespace ZS
             }
             return false;
         }
+
+        /// <summary>
+        /// Knocks it off its feet (a close shotgun blast, a heavy blow, or a shove from the weapons code): it falls
+        /// along <paramref name="direction"/>, lies a moment and gets up, then comes again. Crawlers, brutes, giants and
+        /// bosses don't go down. False when it can't be knocked down now.
+        /// </summary>
+        public bool Knockdown(Vector3 direction, float force = 1f)
+        {
+            if (IsDead || KnockedDown || isBoss || staggerResist >= 1f || variant == ZombieVariant.Crawler) return false;
+            var mec = GetComponent<ZombieMecanim>();
+            if (!mec || !mec.CanKnockdown || !agent.isOnNavMesh) return false;
+            ClearIdleAct();
+            CurrentState = State.Stagger;
+            KnockedDown = true;
+            Knockdowns++;
+            stateTimer = mec.downTime;
+            StaggerAnim = 0f;
+            AttackAnim = -1f;
+            Vector3 push = direction; push.y = 0f;
+            knockVel = push.sqrMagnitude > 1e-4f ? push.normalized * Mathf.Clamp(force, 0.5f, 2f) * 1.6f : Vector3.zero;
+            agent.isStopped = true;
+            // it turns, as it goes over, so that the fall clip's direction is the blow's (a quick turn, not a snap)
+            downFacing = push.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(mec.fallsBackward ? -push.normalized : push.normalized) : transform.rotation;
+            downTurnUntil = Time.time + 0.25f;
+            AudioFX.Play("body_fall", transform.position, 0.7f, 0.9f, 0.08f, 30f);
+            return true;
+        }
+
+        /// <summary>A shove (for the weapons code): always knocks an ordinary zombie down if it can go down.</summary>
+        public bool Shove(Vector3 direction) => Knockdown(direction, 1f);
 
         void Die(in DamageInfo info)
         {
@@ -561,9 +817,13 @@ namespace ZS
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             if (Spawner) Spawner.OnZombieDied(this);
             ZombieVoice("zombie_die", 0.8f);
-            if (info.headshot) Effects.I?.Blood(info.point, info.direction, 16);
+            // the remaster's gore (ZombieReactions, ZombieGore) sprays its own darker blood; the old bright burst only without it
+            if (info.headshot && ZombieGore.Level == GoreLevel.Off) Effects.I?.Blood(info.point, info.direction, 16);
             var gm = GameManager.I;
             if (gm) gm.OnZombieKilled(this, info);
+            ZombieDirector.I?.OnZombieKilled(this);
+            ClearIdleAct();
+            KnockedDown = false;
             CreateCorpseLoot(gm);
             // physics ragdoll (and maybe a limb torn off) instead of a canned fall
             var rag = gameObject.AddComponent<ZombieRagdoll>();

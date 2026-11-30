@@ -18,6 +18,14 @@ namespace ZS
         public List<GameObject> giants = new List<GameObject>();
         public List<GameObject> hounds = new List<GameObject>();
 
+        [Header("Gore (remaster; built by MixamoZombies so the shaders ship with the game)")]
+        public Material goreDrops;
+        public Material goreMist;
+        public Material goreFlesh;
+        public Material goreWound;
+        public Material gorePool;
+        public Material goreStump;
+
         public GameObject Pick(ZombieVariant v)
         {
             List<GameObject> list;
