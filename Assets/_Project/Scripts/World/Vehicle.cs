@@ -334,8 +334,6 @@ namespace ZS
                 engineAudio = new GameObject("EngineAudio").transform;
                 engineAudio.SetParent(transform, false);
                 engineAudio.localPosition = new Vector3(0f, 0.6f, halfExtents.z * 0.6f);
-                engineFilter = engineAudio.gameObject.AddComponent<AudioLowPassFilter>();
-                engineFilter.cutoffFrequency = 3000f;
                 var synthGo = new GameObject("EngineSynth");
                 synthGo.transform.SetParent(engineAudio, false);
                 var ss = synthGo.AddComponent<AudioSource>();
@@ -354,6 +352,13 @@ namespace ZS
             }
             if (!engine) engine = Make(diesel ? "car_engine_diesel" : "car_engine");
             if (!engineDrive) engineDrive = Make(diesel ? "car_engine_diesel_drive" : "car_engine_drive");
+            // the low-pass only after its object has a source: Unity refuses an audio filter on an object with none
+            // (every driving test failed on that refusal and the null that followed, 2026-11-30)
+            if (!engineFilter)
+            {
+                engineFilter = engineAudio.gameObject.AddComponent<AudioLowPassFilter>();
+                if (engineFilter) engineFilter.cutoffFrequency = 3000f;
+            }
             if (engine.clip && !engine.isPlaying) engine.Play();
             if (engineDrive.clip && !engineDrive.isPlaying) { engineDrive.volume = 0f; engineDrive.Play(); }
         }
