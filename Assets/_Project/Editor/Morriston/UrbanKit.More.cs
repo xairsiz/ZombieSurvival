@@ -500,6 +500,8 @@ namespace ZS.EditorTools
         // ------------------------------------------------------------------ warehouse unit (the trading estate)
         public static void Warehouse(Transform root, BuildCtx ctx, float w, float d, string unitName, Color cladding)
         {
+            // rework 2: the building kit's steel-clad unit (Editor/Buildings/UrbanKit.Industrial.cs), same doors and interior
+            if (KitMeshes.Ready) { WarehouseKit(root, ctx, w, d, unitName, cladding); return; }
             float h = 6.2f, hw = w * 0.5f, hd = d * 0.5f, t = 0.3f;
             Solid(root, "Foundation", new Vector3(0, -1.45f, 0), new Vector3(w, 3f, d), Concrete * 0.9f, 0.03f);
             Shell(root, w, d, h, cladding,
@@ -542,6 +544,8 @@ namespace ZS.EditorTools
         /// <summary>Origin is the centre of the whole forecourt; the road is on the +Z side.</summary>
         public static void PetrolStation(Transform root, BuildCtx ctx)
         {
+            // rework 2: the building kit's kiosk, canopy and pumps (Editor/Buildings/UrbanKit.Industrial.cs), same layout and loot
+            if (KitMeshes.Ready) { PetrolStationKit(root, ctx); return; }
             Color brand = new Color(0.1f, 0.42f, 0.3f);
             // kiosk
             float kw = 10f, kd = 6.5f, kh = 3.3f;

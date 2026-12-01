@@ -234,7 +234,8 @@ namespace ZS.Tests
             int kit = 0, lods = 0, probed = 0, recessed = 0;
             foreach (Transform h in terraces.transform)
             {
-                if (!h.Find("KitV2")) continue;
+                // kit buildings: the LOD0/LOD1/LOD2 nodes (the empty "KitV2" marker does not survive the prefab merge)
+                if (!h.Find("KitV2") && !h.Find("LOD0")) continue;
                 kit++;
                 var lg = h.GetComponent<LODGroup>();
                 if (lg && lg.lodCount == 3) lods++;

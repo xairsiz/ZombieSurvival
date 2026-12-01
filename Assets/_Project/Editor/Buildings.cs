@@ -373,6 +373,8 @@ namespace ZS.EditorTools
         public static Transform ShippingContainer(BuildCtx ctx, Vector3 pos, float yaw, Color c, bool withLoot)
         {
             var root = Root(ctx, "ShippingContainer", pos, yaw);
+            // rework 2: the building kit's container (Editor/Buildings/UrbanKit.Industrial.cs), same size, colliders and loot
+            if (KitMeshes.Ready) { UrbanKit.ShippingContainerKit(root, ctx, c, withLoot); return root; }
             float L = 6f, W = 2.5f, H = 2.6f, t = 0.08f;
             Solid(root, "Floor", new Vector3(0, 0.05f, 0), new Vector3(W, 0.1f, L), c * 0.7f, 0.02f);
             Solid(root, "Roof", new Vector3(0, H, 0), new Vector3(W, 0.1f, L), c, 0.03f).layer = Layers.IgnoreRaycast;

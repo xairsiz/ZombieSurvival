@@ -83,9 +83,19 @@ namespace ZS.EditorTools
             return p;
         }
 
+        /// <summary>Faded painted adverts on end-of-terrace gables: invented businesses only (W13).</summary>
+        static readonly (string text, string sub, Color board)[] GhostSigns =
+        {
+            ("W. REES & SONS", "COAL MERCHANTS", new Color(0.18f, 0.22f, 0.2f)),
+            ("TANNER'S TEAS", "THE CUP THAT CHEERS", new Color(0.32f, 0.15f, 0.12f)),
+            ("VALLEY DAIRIES", "FRESH MILK DAILY", new Color(0.17f, 0.2f, 0.29f)),
+            ("J. MORGAN", "BUILDER & DECORATOR", new Color(0.23f, 0.21f, 0.17f)),
+            ("PRICE'S BREAD", "BAKED FRESH EVERY DAY", new Color(0.3f, 0.24f, 0.13f)),
+        };
+
         // the terrace's fixed lines (kept from the old kit so interiors, doors and placement don't move)
         // master plan BLD1: walls 0.35 m or more, reveals 0.15-0.22 m, Welsh slate at 37 degrees
-        const float FrontWall = 0.35f, MainBack = -1.5f, BackWallT = 0.3f, ExtEaves = 2.95f, Reveal = 0.16f, Pitch = 37f;
+        const float FrontWall = 0.35f, MainBack = -1.5f, BackWallT = 0.3f, ExtEaves = 2.95f, Reveal = 0.16f, Pitch = 37f, GableT = 0.3f;
         static float Eaves => FloorH * 2f + 0.05f;
         static float DoorX => -TerraceWidth * 0.5f + 1.05f;
 
@@ -131,7 +141,8 @@ namespace ZS.EditorTools
             }
             else
             {
-                k.Box(Near, "Body", pal.wallTag, new Vector3(0, (eY - 0.3f) * 0.5f, (bodyFront + bodyBack) * 0.5f), new Vector3(w, eY + 0.3f, bodyFront - bodyBack), pal.wall);
+                // the body between the two gable walls (built below with their windows cut in)
+                k.Box(Near, "Body", pal.wallTag, new Vector3(0, (eY - 0.3f) * 0.5f, (bodyFront + bodyBack) * 0.5f), new Vector3(w - GableT * 2f, eY + 0.3f, bodyFront - bodyBack), pal.wall);
                 k.Box(Near, "Extension", pal.wallTag, new Vector3(0, (ExtEaves - 0.3f) * 0.5f, (MainBack - hd + 0.25f) * 0.5f), new Vector3(w, ExtEaves + 0.3f, MainBack + hd - 0.25f), pal.wall);
                 k.Collider("BodyCollider", new Vector3(0, (eY + 0.05f) * 0.5f, (hd + MainBack) * 0.5f), new Vector3(w, eY - 0.05f, hd - MainBack));
                 k.Collider("ExtensionCollider", new Vector3(0, (ExtEaves + 0.05f) * 0.5f, (MainBack - hd) * 0.5f), new Vector3(w, ExtEaves - 0.05f, MainBack + hd));
@@ -180,30 +191,91 @@ namespace ZS.EditorTools
                 k.Box(Near, "Hood", "slate", front.P(doorHole.x, cy + 0.05f, 0.3f), new Vector3(doorHole.w + 0.55f, 0.07f, 0.66f), pal.slate, front.q * Quaternion.Euler(14f, 0, 0), false, 0f, 0.01f);
                 k.Box(Near, "HoodFascia", "paint", front.P(doorHole.x, cy - 0.04f, 0.6f), new Vector3(doorHole.w + 0.55f, 0.12f, 0.04f), pal.joinery, front.q, false, 0f, 0.006f);
             }
-            // a small window high in each side wall: hidden inside the neighbour in a row, it breaks up the blank gable
-            // of the house at the end of one (research: no plain wall wider than 4 m)
-            foreach (float s in new[] { -1f, 1f })
-                if (k.Chance(0.5f))
-                {
-                    var sideF = Frame.Side(s * hw);
-                    var sh = new Hole(k.R(-0.5f, 1.4f), 0.6f, FloorH + 1.0f, 0.9f);
-                    k.Piece(L0, "WinSash11_S", sideF.P(sh.x, sh.sill, 0.0f), sideF.q, BaseScale("S", sh.w, sh.h), pal.joinery, GlassTone(k));
-                    k.Box(Near, "Sill", pal.dressTag, sideF.P(sh.x, sh.sill - 0.04f, 0.04f), new Vector3(sh.w + 0.16f, 0.08f, 0.1f), pal.dress, sideF.q, false, 0f, 0.01f);
-                    k.Box(Near, "Lintel", pal.dressTag, sideF.P(sh.x, sh.Top + 0.08f, 0.03f), new Vector3(sh.w + 0.2f, 0.16f, 0.07f), pal.dress, sideF.q, false, 0f, 0.01f);
-                }
-
             // the base course (master plan BLD1: 0.3-0.45 m in a contrasting material): a painted band on rendered fronts,
             // a dressed course on stone, blue engineering brick on brick. Split round the door: a band across a doorway
             // was a sixth-playtest bug.
+            bool rendered = finish == Finish.SparDash || finish == Finish.Render;
+            string bTag = rendered ? pal.plinthTag : finish == Finish.Brick ? "brick" : pal.dressTag;
+            Color bCol = rendered ? pal.plinth : finish == Finish.Brick ? new Color(0.24f, 0.2f, 0.22f) : pal.dress * 0.92f;
+            float bTop = rendered ? 0.5f : 0.38f, proud = rendered ? 0.014f : 0.03f;
             {
                 float dl = doorHole.x - doorHole.w * 0.5f - 0.15f, dr = doorHole.x + doorHole.w * 0.5f + 0.15f;
                 float bl = bay ? 0.95f - 1.32f : hw, br = bay ? 0.95f + 1.32f : hw;
-                bool rendered = finish == Finish.SparDash || finish == Finish.Render;
-                string bTag = rendered ? pal.plinthTag : finish == Finish.Brick ? "brick" : pal.dressTag;
-                Color bCol = rendered ? pal.plinth : finish == Finish.Brick ? new Color(0.24f, 0.2f, 0.22f) : pal.dress * 0.92f;
-                float top = rendered ? 0.5f : 0.38f, proud = rendered ? 0.014f : 0.03f;
                 foreach (var (a, b) in new[] { (-hw, dl), (dr, bay ? bl : hw), (bay ? br : hw, hw) })
-                    if (b - a > 0.05f) k.Box(Near, "Plinth", bTag, front.P((a + b) * 0.5f, (top - 0.3f) * 0.5f, proud * 0.5f - 0.01f), new Vector3(b - a, top + 0.3f, proud + 0.02f), bCol, front.q, false, 0f, 0.006f);
+                    if (b - a > 0.05f) k.Box(Near, "Plinth", bTag, front.P((a + b) * 0.5f, (bTop - 0.3f) * 0.5f, proud * 0.5f - 0.01f), new Vector3(b - a, bTop + 0.3f, proud + 0.02f), bCol, front.q, false, 0f, 0.006f);
+            }
+
+            // ---------------------------------------------------------------- the gable ends (lead: blank gables)
+            // Everything here stands at most 3 cm proud of the side walls: in a row it is inside the neighbour (or inside an
+            // open neighbour's 22 cm party wall); at the end of a row it dresses the gable: the base course round the
+            // corner, a cement verge under the slates, quoins on stone and some rendered fronts, a landing window and a
+            // ground-floor window (research: no plain wall wider than 4 m), a meter box, render patches, now and then a
+            // faded painted sign.
+            {
+                float zr = (hd + MainBack) * 0.5f;
+                float ridgeY = eY + (hd - MainBack) * 0.5f * Mathf.Tan(Pitch * Mathf.Deg2Rad);
+                bool quoins = finish == Finish.Pennant || finish == Finish.Dressed ? k.Chance(0.65f) : rendered && k.Chance(0.3f);
+                string qTag = rendered ? "plaster" : pal.dressTag;
+                Color qCol = rendered ? pal.dress : pal.dress * 0.95f;
+                Color verge = rendered ? pal.wall * 1.05f : new Color(0.6f, 0.6f, 0.58f);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var sideF = Frame.Side(s * hw);
+                    float sgn = s;
+                    float Lx(float z) => sgn < 0 ? z : -z;           // Side(-x): local x runs to +z; Side(+x): to -z
+                    // the base course round the corner, along the house and its back extension
+                    k.Box(Near, "Plinth", bTag, sideF.P(Lx(proud * 0.5f), (bTop - 0.3f) * 0.5f, proud * 0.5f - 0.01f),
+                        new Vector3(d + proud, bTop + 0.3f, proud + 0.02f), bCol, sideF.q, false, 0f, 0.006f);
+                    // the cement verge fillet under the slates, up both rakes
+                    foreach (float e in new[] { hd, MainBack })
+                    {
+                        var a = new Vector3(s * (hw + 0.012f), eY, e);
+                        var b = new Vector3(s * (hw + 0.012f), ridgeY, zr);
+                        var rot = Quaternion.LookRotation(b - a, Vector3.up);
+                        k.Box(Near, "Verge", rendered ? pal.wallTag : "plaster", (a + b) * 0.5f + rot * new Vector3(0f, -0.075f, 0f), new Vector3(0.025f, 0.15f, (b - a).magnitude + 0.1f), verge, rot, false, 0f, 0.004f);
+                    }
+                    if (quoins)
+                        for (int i = 0; ; i++)
+                        {
+                            float qy = bTop + 0.03f + i * 0.3f;
+                            if (qy + 0.28f > eY - 0.12f) break;
+                            float ql = i % 2 == 0 ? 0.5f : 0.28f;
+                            k.Box(L0, "Quoin", qTag, sideF.P(Lx(hd - ql * 0.5f), qy + 0.135f, 0.012f), new Vector3(ql, 0.27f, 0.024f), qCol, sideF.q, false, 0f, 0.005f);
+                        }
+                    bool ghost = k.Chance(0.12f);
+                    // the gable wall of the main block (closed houses; the enterable ones have their party walls) with a
+                    // landing window (not under a painted sign) and a ground-floor window cut into it: real reveals, as on
+                    // the front. The first version laid the window on the body's face, so its glass sat behind the wall
+                    // and only a frame, a sill and a lintel showed.
+                    var wins = new List<Hole>();
+                    if (!open)
+                    {
+                        if (!ghost && k.Chance(0.6f)) wins.Add(new Hole(Lx(k.R(-0.6f, 1.0f)), 0.6f, FloorH + 1.0f, 0.9f));
+                        if (k.Chance(0.35f)) wins.Add(new Hole(Lx(k.R(-0.4f, 1.2f)), 0.75f, 0.95f, 1.05f));
+                        float ga = Lx(MainBack), gb = Lx(bodyFront);
+                        Wall(k, Near, sideF, Mathf.Min(ga, gb), Mathf.Max(ga, gb), -0.3f, eY, GableT, pal.wallTag, pal.wall, new List<Hole>(wins), false, "GableWall");
+                        foreach (var sh in wins)
+                            WindowIn(k, sideF, sh, upvcHouse ? WinStyle.Upvc : k.Chance(0.15f) ? WinStyle.Boarded : WinStyle.Sash11, GableT, 0.12f, true, head == "surround" ? "surround" : "lintel");
+                    }
+                    // a meter box near the front corner
+                    if (k.Chance(0.3f))
+                    {
+                        k.Box(L0 | L1, "MeterBox", "plaster", sideF.P(Lx(hd - 0.9f), 0.85f, 0.012f), new Vector3(0.46f, 0.6f, 0.024f), new Color(0.82f, 0.82f, 0.79f), sideF.q, false, 0f, 0.004f);
+                        k.Box(L0, "MeterSlot", "none", sideF.P(Lx(hd - 0.9f), 0.85f, 0.025f), new Vector3(0.36f, 0.012f, 0.004f), new Color(0.1f, 0.1f, 0.1f), sideF.q, false, 0f, 0f);
+                    }
+                    // patched render low on the gable (kept clear of a ground-floor window)
+                    if (rendered && wins.Count < 2)
+                        for (int i = 0, np = k.rng.Next(1, 4); i < np; i++)
+                            k.Box(L0 | L1, "RenderPatch", pal.wallTag, sideF.P(Lx(k.R(-hd + 1.2f, MainBack - 0.3f)), k.R(0.9f, FloorH - 0.5f), 0.006f),
+                                new Vector3(k.R(0.6f, 1.8f), k.R(0.4f, 1.0f), 0.012f), pal.wall * k.R(0.85f, 1.08f), sideF.q, false, 0f, 0.003f);
+                    // a faded painted sign on the upper gable (invented names)
+                    if (ghost)
+                    {
+                        var gs = GhostSigns[k.rng.Next(GhostSigns.Length)];
+                        var gm = SignPainter.Get(gs.text, gs.board, new Color(0.78f, 0.74f, 0.62f), 3.4f / 1.5f, SignPainter.Style.Painted, gs.sub);
+                        SignPainter.Face(root, "Text_Ghost", sideF.P(Lx(zr), FloorH + 1.35f, 0.014f), sideF.q, 3.4f, 1.5f, gm);
+                    }
+                }
             }
             // a moulded eaves cornice on the better stone fronts, a string course on some
             if ((finish == Finish.Dressed || finish == Finish.Pennant) && k.Chance(0.45f))

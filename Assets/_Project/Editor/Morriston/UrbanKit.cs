@@ -375,6 +375,8 @@ namespace ZS.EditorTools
 
         public static void FireStation(Transform root, BuildCtx ctx, float w, float d)
         {
+            // rework 2: the building kit's fire station (Editor/Buildings/UrbanKit.Industrial.cs), same bays and interior
+            if (KitMeshes.Ready) { FireStationKit(root, ctx, w, d); return; }
             w = Mathf.Clamp(w, 12f, 40f); d = Mathf.Clamp(d, 10f, 30f);
             float h = 5.5f, hw = w * 0.5f, hd = d * 0.5f;
             Color brick = new Color(0.55f, 0.33f, 0.27f);
