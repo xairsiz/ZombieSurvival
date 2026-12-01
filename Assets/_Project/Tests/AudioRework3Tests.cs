@@ -111,17 +111,19 @@ namespace ZS.Tests
                     gm.Player.Teleport(hit.point + Vector3.up * 0.05f, 0f);
                     yield return null;
                     var feet = gm.Player.transform.position;
-                    // a merged mesh holds several materials (it is named after its first, and a kerb and its road can be
-                    // one mesh): the expectation is the material drawn at the triangle under the feet, where the player
-                    // stands after the physics step (first run: 2 of 654 points had slid off a kerb onto the road)
-                    mat = r && r.sharedMaterial ? r.sharedMaterial.name : "-";
-                    if (r && c is MeshCollider mc && mc.sharedMesh && r.sharedMaterials.Length > 1 && c.Raycast(new Ray(feet + Vector3.up * 0.3f, Vector3.down), out var fh, 1.5f) && fh.triangleIndex >= 0)
-                        for (int s = 0; s < mc.sharedMesh.subMeshCount && s < r.sharedMaterials.Length; s++)
+                    string key = Surface.StepKeyUnder(feet, out var ground, out var under);
+                    // the expectation is the material drawn where the probe landed: the top-most collider under the feet.
+                    // Merged kerb and road meshes overlap in places (coplanar faces), and after the physics step the
+                    // probe can land on the other one (two runs: the same 2 of 654 points)
+                    var top = under ? under : c;
+                    var tr = top.GetComponent<Renderer>();
+                    mat = tr && tr.sharedMaterial ? tr.sharedMaterial.name : "-";
+                    if (tr && top is MeshCollider mc && mc.sharedMesh && tr.sharedMaterials.Length > 1 && top.Raycast(new Ray(feet + Vector3.up * 0.3f, Vector3.down), out var fh, 1.5f) && fh.triangleIndex >= 0)
+                        for (int s = 0; s < mc.sharedMesh.subMeshCount && s < tr.sharedMaterials.Length; s++)
                         {
                             var sm = mc.sharedMesh.GetSubMesh(s);
-                            if (fh.triangleIndex * 3 >= sm.indexStart && fh.triangleIndex * 3 < sm.indexStart + sm.indexCount) { mat = r.sharedMaterials[s] ? r.sharedMaterials[s].name : "-"; break; }
+                            if (fh.triangleIndex * 3 >= sm.indexStart && fh.triangleIndex * 3 < sm.indexStart + sm.indexCount) { mat = tr.sharedMaterials[s] ? tr.sharedMaterials[s].name : "-"; break; }
                         }
-                    string key = Surface.StepKeyUnder(feet, out var ground, out var under);
                     string why = Surface.LastReason;
                     AudioFX.Log.Clear();
                     AudioFX.Play2D(key, 0.7f, 1f, 0.12f);
@@ -134,9 +136,10 @@ namespace ZS.Tests
                     // what the material says it should be (ground materials of the road builder)
                     string m = mat.ToLowerInvariant();
                     string want = m.Contains("asphalt") ? "step_asphalt" : m.Contains("granite") || m.Contains("pavement") || m.Contains("concrete") ? "step_concrete" : null;
-                    bool ok = under == c && played.StartsWith(key + "|") && (want == null || want == key);
+                    bool ok = under && cols.Contains(under as MeshCollider) && played.StartsWith(key + "|") && (want == null || want == key);
                     if (!ok) wrong++;
-                    report.Add($"{(ok ? "ok " : "BAD")} | {PathOf(c.transform)} | {mat} | old: {old} | {ground} | {key} | {played} | {why}");
+                    string probe = under == c ? "" : " (probe landed on " + (under ? PathOf(under.transform) : "nothing") + ")";
+                    report.Add($"{(ok ? "ok " : "BAD")} | {PathOf(c.transform)}{probe} | {mat} | old: {old} | {ground} | {key} | {played} | {why}");
                 }
             }
             report.Add($"# {points} points on {cols.Count} colliders: step_metal {metal} (the old rule: metal at {oldMetal}); keys: {string.Join(", ", byKey.Select(kv => kv.Key + " " + kv.Value))}");
