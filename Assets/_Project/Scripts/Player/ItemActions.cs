@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ZS
 {
-    /// <summary>Using, dropping, repairing and modding items. Called by the hotbar and the inventory screen.</summary>
+    /// <summary>Using, dropping, repairing, upgrading and modding items. Called by the hotbar and the inventory screen.</summary>
     public static class ItemActions
     {
         static GameManager GM => GameManager.I;
@@ -18,9 +18,11 @@ namespace ZS
                     GM.Weapons.ToggleSlot(slot);
                     break;
                 case ConsumableDefinition c:
-                    if (c.stopsBleeding && !GM.Stats.bleeding && c.health <= 0f)
+                    // a bandage with no wound, a splint with nothing broken: say so and keep it (never for the antiviral)
+                    string why = GM.Stats.WhyNotUse(c);
+                    if (why != null)
                     {
-                        GameManager.Notify("You are not bleeding.", UIStyles.Muted);
+                        GameManager.Notify(why, UIStyles.Muted);
                         return;
                     }
                     // shown being eaten, drunk or wound round the arm; used up when the motion ends (ItemUser)
@@ -48,10 +50,47 @@ namespace ZS
                         GameManager.Notify($"Wearing {inv.backpack.displayName} ({inv.Capacity} slots)", UIStyles.Green);
                     }
                     break;
+                case BlueprintDefinition bp:
+                {
+                    int learned = GM.Skills ? GM.Skills.Learn(bp) : 0;
+                    AudioFX.Play2D("pickup", 0.5f);
+                    if (learned > 0)
+                    {
+                        inv.TakeAt(slot, 1);
+                        GameManager.Notify($"Learned from {bp.displayName}: {RecipeNames(bp)}", UIStyles.Gold);
+                    }
+                    else GameManager.Notify($"You already know everything on {bp.displayName}.", UIStyles.Muted);
+                    break;
+                }
+                case NoteDefinition note:
+                {
+                    bool fresh = GM.Skills && GM.Skills.Read(note);
+                    AudioFX.Play2D("pickup", 0.5f);
+                    GameManager.Notify(fresh ? $"Kept in your journal: {note.displayName}" : note.displayName, fresh ? UIStyles.Gold : UIStyles.Muted);
+                    if (!string.IsNullOrEmpty(note.body)) GameManager.Notify(FirstLine(note.body), UIStyles.Text);
+                    break;
+                }
+                case ToolDefinition tool when tool.kind == ToolKind.SleepingBag:
+                    GM.Stats.Sleep();
+                    break;
                 default:
                     GameManager.Notify($"{s.def.displayName} can't be used directly.", UIStyles.Muted);
                     break;
             }
+        }
+
+        static string RecipeNames(BlueprintDefinition bp)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var r in bp.teaches) if (r) sb.Append(sb.Length > 0 ? ", " : "").Append(r.DisplayName);
+            return sb.ToString();
+        }
+
+        static string FirstLine(string text)
+        {
+            int nl = text.IndexOf('\n');
+            string line = nl > 0 ? text.Substring(0, nl) : text;
+            return line.Length > 140 ? line.Substring(0, 137) + "..." : line;
         }
 
         public static void Drop(int slot, bool all = true)
@@ -66,57 +105,48 @@ namespace ZS
             AudioFX.Play2D("ui", 0.5f);
         }
 
-        // ------------------------------------------------------------------ repair
+        // ------------------------------------------------------------------ repair (rules in WeaponCare)
+        /// <summary>What a repair would use right now and how many you have (a bench repair may need several).</summary>
         public static ItemDefinition RepairMaterialFor(ItemStack s, out int have)
         {
-            have = 0;
-            var db = GM.database;
-            if (s == null || !s.IsWeapon) return null;
-            if (s.IsFirearm)
-            {
-                var parts = db.Get("weapon_parts");
-                have = GM.Inventory.Count(parts);
-                return parts;
-            }
-            var tape = db.Get("duct_tape");
-            var scrap = db.Get("scrap_metal");
-            int t = GM.Inventory.Count(tape), sc = GM.Inventory.Count(scrap);
-            if (t > 0) { have = t; return tape; }
-            have = sc;
-            return sc > 0 ? scrap : tape;
+            var p = WeaponCare.Plan(s);
+            have = p.have;
+            return p.material;
         }
 
         public static bool CanRepair(ItemStack s, out string reason)
         {
-            reason = null;
-            if (s == null || !s.IsWeapon) { reason = "Not a weapon"; return false; }
-            // anyone can repair (weapons wear fast enough that locking it behind mastery left people stuck);
-            // mastery still makes each repair restore more and the weapon wear slower
-            if (s.durability >= 0.999f) { reason = "Already in perfect condition"; return false; }
-            var mat = RepairMaterialFor(s, out int have);
-            if (have <= 0) { reason = $"Needs {(mat ? mat.displayName : "materials")}"; return false; }
-            return true;
+            var p = WeaponCare.Plan(s);
+            reason = p.blocker;
+            return p.blocker == null;
         }
 
-        public static void Repair(int slot)
+        public static void Repair(int slot) => WeaponCare.Repair(GM.Inventory.Get(slot));
+
+        // ------------------------------------------------------------------ upgrade (rework 2, at a workbench)
+        public static bool CanUpgrade(ItemStack s, out string reason)
         {
-            var s = GM.Inventory.Get(slot);
-            if (!CanRepair(s, out string reason)) { GameManager.Notify(reason, UIStyles.Muted); return; }
-            var mat = RepairMaterialFor(s, out _);
-            GM.Inventory.Remove(mat, 1);
-            float amount = GM.Mastery.RepairAmount(s.Weapon) * (GM.Skills ? GM.Skills.RepairMultiplier : 1f);
-            if (GM.Skills) GM.Skills.AddXp(Progression.RepairXp);
-            s.durability = Mathf.Min(1f, s.durability + amount);
-            AudioFX.Play2D("rack", 0.6f, 0.8f);
-            GameManager.Notify($"Repaired {s.DisplayName} to {s.durability * 100f:0}%", UIStyles.Green);
-            GM.Inventory.NotifyChanged();
+            reason = WeaponCare.UpgradeBlocker(s, out _, out _);
+            return reason == null;
         }
+
+        public static void Upgrade(int slot) => WeaponCare.Upgrade(GM.Inventory.Get(slot));
+
+        /// <summary>Breaks a weapon down at a bench for half its upgrade parts plus one (rework 2, Dead Island's Scrap tab).</summary>
+        public static bool CanScrap(ItemStack s, out string reason)
+        {
+            reason = WeaponCare.ScrapBlocker(s);
+            return reason == null;
+        }
+
+        public static void Scrap(int slot) => WeaponCare.Scrap(slot);
 
         // ------------------------------------------------------------------ mods
         public static bool CanInstall(ItemStack weapon, ModDefinition mod, out string reason)
         {
             reason = null;
             if (weapon == null || !weapon.IsWeapon || mod == null) { reason = "Invalid"; return false; }
+            if (mod.slot == ModSlot.Upgrade) { reason = "Upgrades are done at a workbench"; return false; }
             if (!mod.IsCompatible(weapon.Weapon)) { reason = $"Doesn't fit the {weapon.Weapon.displayName}"; return false; }
             var m = GM.Mastery;
             // taping a torch to a gun takes no skill; everything else needs the gunsmith unlock
@@ -151,6 +181,7 @@ namespace ZS
             var inv = GM.Inventory;
             var weapon = inv.Get(weaponSlot);
             if (weapon == null || mod == null || !weapon.mods.Contains(mod)) return;
+            if (mod.slot == ModSlot.Upgrade) { GameManager.Notify("An upgrade is part of the weapon now.", UIStyles.Muted); return; }
             if (mod.slot != ModSlot.Light && !GM.Mastery.CanModify(weapon.Weapon)) { GameManager.Notify($"Needs mastery {GM.Mastery.config.modUnlockLevel} to remove mods", UIStyles.Muted); return; }
             if (!inv.HasSpaceFor(mod)) { GameManager.Notify("No space for the mod", UIStyles.Muted); return; }
             weapon.mods.Remove(mod);

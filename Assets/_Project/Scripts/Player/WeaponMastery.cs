@@ -142,7 +142,7 @@ namespace ZS
             {
                 var data = new SaveData();
                 foreach (var kv in xp) data.entries.Add(new Entry { id = kv.Key, xp = kv.Value });
-                File.WriteAllText(SavePath, JsonUtility.ToJson(data, true));
+                SaveFile.WriteText(SavePath, JsonUtility.ToJson(data, true));   // crash-proof write (rework 2)
             }
             catch (Exception e) { Debug.LogWarning("Mastery save failed: " + e.Message); }
         }
@@ -153,8 +153,9 @@ namespace ZS
             if (!saveToDisk) return;
             try
             {
-                if (!File.Exists(SavePath)) return;
-                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
+                string text = SaveFile.ReadText(SavePath);   // falls back to the .bak if the save is damaged
+                if (text == null) return;
+                var data = JsonUtility.FromJson<SaveData>(text);
                 if (data?.entries == null) return;
                 foreach (var e in data.entries) if (!string.IsNullOrEmpty(e.id)) xp[e.id] = Mathf.Max(0, e.xp);
             }

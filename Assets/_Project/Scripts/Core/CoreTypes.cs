@@ -57,6 +57,11 @@ namespace ZS
         [Range(0, 1)] public float durability = 1f;
         public int ammo;
         public List<ModDefinition> mods = new List<ModDefinition>();
+        /// <summary>Best condition a bench repair can bring it back to: each bench repair costs 2% of it, never below
+        /// 70% (rework 2, <see cref="WeaponCare"/>).</summary>
+        [Range(0, 1)] public float maxDurability = 1f;
+        /// <summary>Field repairs (tape, no bench) since the last bench repair; at most two (rework 2).</summary>
+        public int fieldRepairs;
 
         public ItemStack(ItemDefinition def, int amount = 1)
         {
@@ -85,20 +90,28 @@ namespace ZS
 
         public int MagSize => Weapon != null ? Mathf.Max(1, Mathf.RoundToInt(Weapon.magSize * ModMult(m => m.magMultiplier))) : 0;
 
+        /// <summary>Workbench upgrade tier, 0-3 (rework 2).</summary>
+        public int UpgradeTier => GetMod(ModSlot.Upgrade) is ModDefinition u ? u.upgradeTier : 0;
+
+        /// <summary>Weight of the whole stack in kg.</summary>
+        public float Weight => def != null ? def.Weight * amount : 0f;
+
         public string DisplayName
         {
             get
             {
                 if (def == null) return "?";
+                string n = def.displayName;
                 if (IsMelee && GetMod(ModSlot.MeleeHead) is ModDefinition head && !string.IsNullOrEmpty(head.namePrefix))
-                    return head.namePrefix + " " + def.displayName;
-                return def.displayName;
+                    n = head.namePrefix + " " + n;
+                int tier = UpgradeTier;
+                return tier > 0 ? $"{n} +{tier}" : n;
             }
         }
 
         public ItemStack Clone()
         {
-            var c = new ItemStack(def, amount) { durability = durability, ammo = ammo };
+            var c = new ItemStack(def, amount) { durability = durability, ammo = ammo, maxDurability = maxDurability, fieldRepairs = fieldRepairs };
             c.mods = new List<ModDefinition>(mods);
             return c;
         }

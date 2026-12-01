@@ -25,6 +25,12 @@ namespace ZS
 
         public void Interact(PlayerInteractor interactor)
         {
+            // rework 2 (master plan SUR6): at 50 kg carried, nothing more is picked up
+            if (interactor.Stats && !interactor.Stats.CanPickUp(stack))
+            {
+                GameManager.NotifyThrottled("Too heavy: drop something first", UIStyles.Red);
+                return;
+            }
             int left = interactor.Inventory.TryAdd(stack);
             int taken = stack.amount - left;
             if (taken <= 0)

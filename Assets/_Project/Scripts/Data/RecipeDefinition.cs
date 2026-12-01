@@ -35,9 +35,16 @@ namespace ZS
         [Min(0.1f)] public float craftSeconds = 3f;
         [Tooltip("Optional: highest weapon mastery level (any weapon) needed to learn this recipe. 0 = always known.")]
         [Range(0, 10)] public int requiredMastery = 0;
+        [Tooltip("Learned only from a blueprint found in the world (rework 2: Dead Island's workbench blueprints, Unturned's recipes)")]
+        public bool needsBlueprint;
+        [Tooltip("Level of its trade (Carpentry, Gunsmithing, First Aid or Mechanics: PlayerSkills.TradeOf) needed, 0-5 (rework 2)")]
+        [Range(0, 5)] public int requiredSkill;
         [TextArea(1, 3)] public string note;
 
         public string DisplayName => output ? (outputAmount > 1 ? $"{output.displayName} x{outputAmount}" : output.displayName) : name;
+
+        /// <summary>Trade XP for making it once (master plan SUR13: about 10 x craft seconds x station tier).</summary>
+        public int PracticeXp => Mathf.Max(5, Mathf.RoundToInt(10f * craftSeconds * ((int)station + 1)));
 
         public static string TierName(StationTier t)
         {
