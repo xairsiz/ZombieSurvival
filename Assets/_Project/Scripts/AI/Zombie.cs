@@ -49,7 +49,9 @@ namespace ZS
 
         public State CurrentState { get; private set; } = State.Idle;
         public bool IsDead => CurrentState == State.Dead;
-        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab;
+        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab
+            // a rusher that is climbing, thumping its way through or knocked flat (a drag-down sprawl) still comes for you
+            || Rushing && (CurrentState == State.Vault || CurrentState == State.Thump || CurrentState == State.Stagger);
         /// <summary>After you in any way: chasing, holding, thumping its way to you, climbing over, or searching from memory.</summary>
         public bool IsHunting => IsChasing || CurrentState == State.Thump || CurrentState == State.Vault || CurrentState == State.ThumpVehicle || Searching;
         public float AttackAnim { get; private set; } = -1f;
@@ -915,7 +917,10 @@ namespace ZS
                 // the lunge: it throws itself the last half metre at you
                 float d = to.magnitude;
                 if (!Vehicle.Driven && AttackAnim > 0.15f && AttackAnim < 0.5f && d > 0.9f && agent.isOnNavMesh)
-                    agent.Move(to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt));
+                {
+                    Vector3 step = to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt);
+                    if (!CrowdsAnother(step)) agent.Move(step);
+                }
             }
             if (!attackHitDone && AttackAnim >= 0.5f)
             {

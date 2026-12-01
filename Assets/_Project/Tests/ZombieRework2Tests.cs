@@ -86,7 +86,12 @@ namespace ZS.Tests
             // one facing away 6 m off doesn't see you
             var away = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 6f), Quaternion.LookRotation(dir), null);
             away.SetSenses(SightSense.Eagle, HearingSense.Normal, 30f);
-            yield return new WaitForSeconds(2f);
+            // held facing away: an idle look round would turn it to you, and this checks the cone, not the idle acts
+            for (float held = 0f; held < 2f && !away.IsChasing; held += Time.deltaTime)
+            {
+                away.transform.rotation = Quaternion.LookRotation(dir);
+                yield return null;
+            }
             Assert.IsFalse(away.IsChasing, "a zombie facing away should not see a still player 6 m behind it");
             away.Despawn();
 
