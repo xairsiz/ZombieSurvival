@@ -772,7 +772,30 @@ namespace ZS
             }
             EnsureHull();
             if (Time.time >= nextAssign) { nextAssign = Time.time + 0.25f; Assign(); }
+            SettleClaimed(Time.deltaTime);
             UpdateGrab();
+        }
+
+        /// <summary>
+        /// The siege (rw2-zombies' ThumpVehicle) stops a zombie as soon as it is within 0.45 m of its stand point, or
+        /// wherever it got stuck within 1.2 m, and its stand point is fixed when it claims the place. From there it steps
+        /// the rest of the way onto the place (1.2 m/s), and in to the frame when its window is broken, so its blows
+        /// reach the panel and it counts as at the car (the grab struggle and pull-out need two at the driver's side).
+        /// Before this, every besieger stood 0.45-1.2 m short of the glass, beating the air, and none was ever in reach.
+        /// </summary>
+        void SettleClaimed(float dt)
+        {
+            foreach (var z in claimed)
+            {
+                if (!z || z.IsDead || !z.isActiveAndEnabled || z.CurrentState != Zombie.State.ThumpVehicle) continue;
+                var ag = z.Agent;
+                if (!ag || !ag.enabled || !ag.isOnNavMesh || !ag.isStopped) continue;      // still walking there
+                if (!assign.TryGetValue(z, out int s) || s < 0 || s >= slots.Length) continue;
+                Vector3 to = SlotWorld(s) - z.transform.position; to.y = 0f;
+                float d = to.magnitude;
+                if (d < 0.03f || d > 1.3f) continue;
+                ag.Move(to / d * Mathf.Min(d, 1.2f * dt));
+            }
         }
 
         /// <summary>
