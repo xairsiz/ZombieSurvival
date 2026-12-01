@@ -198,6 +198,8 @@ namespace ZS.EditorTools
             toonBase.SetColor("_ShadowTint", new Color(0.55f, 0.58f, 0.68f));
             // graphics remaster: ZS/Toon is PBR now; every material made from the base inherits the grime/weather mask
             if (toonBase.HasProperty("_GrimeMap")) toonBase.SetTexture("_GrimeMap", DetailTextures.EnsureGrimeMap());
+            // rework 2: the grime decal atlas and its material (MaterialLibrary.PlaceGrimeDecal)
+            DetailTextures.EnsureGrimeDecals();
             EditorUtility.SetDirty(toonBase);
             if (!AssetDatabase.LoadAssetAtPath<Material>(unlitPath))
                 AssetDatabase.CreateAsset(new Material(Shader.Find("Universal Render Pipeline/Unlit")) { enableInstancing = true }, unlitPath);

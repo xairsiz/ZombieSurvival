@@ -174,109 +174,158 @@ def shrub(name, sp, seed):
     return sk
 
 
-# ---------------------------------------------------------------------------------------------- meshing
+# ---------------------------------------------------------------------------------------------- rework 2: cards
+# Rework 2 (ART008): the crown is no longer faceted vertex-coloured clumps but alpha-cut leaf cards from the leaf
+# atlas (Tools/Blender/leaf_atlas.py, 4 x 4 cells of photo-leaf twig sprays), and the bark is a tube with real UVs
+# for the Poly Haven bark photos. Per vertex:
+#   UV0   bark: metres around / along over the bark tile; leaves: the atlas cell
+#   UV1   wind: x = trunk sway weight ((height / tree height)^1.5), y = flutter (leaf card tips 1, bark ~0)
+#   COLOR r = ambient occlusion inside the crown, g = hue jitter (0.5 neutral), b = wind phase, a = 1
+# Submesh 0 is bark, submesh 1 leaves (material slots "Bark", "Leaves").
+CELLS = {
+    "Oak": (0, 1), "Sycamore": (2, 3), "Ash": (4, 5), "Birch": (6,), "Pine": (7,), "Spruce": (15,),
+    "Laurel": (10,), "Privet": (11,), "Hawthorn": (12,), "Rhododendron": (13,), "Gorse": (14,),
+}
+AUTUMN_CELLS = {"Oak": (8,), "Sycamore": (9,)}
+CARD = {   # LOD0 card size (m): one atlas cell = one twig spray this big
+    "Oak": 1.3, "Sycamore": 1.4, "Ash": 1.35, "Birch": 1.0, "Pine": 1.4, "Spruce": 1.5,
+    "Laurel": 0.85, "Privet": 0.72, "Hawthorn": 0.76, "Rhododendron": 0.88, "Gorse": 0.7,
+}
+BARK_TILE = {   # bark photo size in metres (around, along): Poly Haven's measured dimensions
+    "Oak": (1.0, 2.0), "Sycamore": (1.5, 1.5), "Ash": (1.4, 1.4), "Birch": (1.2, 1.2), "Pine": (2.0, 2.0),
+    "Spruce": (1.7, 1.7),
+}
+
+
+def cell_uv(cell):
+    col, row = cell % 4, cell // 4
+    e = 2.0 / 2048.0
+    return col / 4 + e, 1 - (row + 1) / 4 + e, (col + 1) / 4 - e, 1 - row / 4 - e
+
+
 class Builder:
     def __init__(self):
         self.bm = bmesh.new()
-        self.col = self.bm.loops.layers.color.new("Col")
-        self.normals = {}   # leaf vertices -> foliage normal (bark keeps its smooth normal)
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.wind = self.bm.loops.layers.uv.new("Wind")
+        self.col = self.bm.loops.layers.float_color.new("Col")
+        self.normals = {}   # card vertices -> crown-blended normal (bark keeps its smooth normal)
 
-    def paint(self, faces, c):
-        for f in faces:
-            for l in f.loops:
-                l[self.col] = c
+    def face(self, verts, uvs, winds, cols, mat):
+        f = self.bm.faces.new(verts)
+        f.material_index = mat
+        for l, uv, w, c in zip(f.loops, uvs, winds, cols):
+            l[self.uv].uv = uv
+            l[self.wind].uv = w
+            l[self.col] = c
+        return f
 
-    def tube(self, pts, radii, ring, color_at, flare=False):
+    def tube(self, pts, radii, ring, tile, H, level, phase, flare=False):
         if flare:
-            # root flare: the trunk widens where it meets the ground
             radii = list(radii)
             radii[0] *= 1.45
             if len(radii) > 2:
                 radii[1] *= 1.12
         rings = []
         x_prev = None
+        rep = max(1, round(2 * math.pi * sum(radii) / len(radii) / tile[0]))
+        vlen = [0.0]
+        for i in range(1, len(pts)):
+            vlen.append(vlen[-1] + (pts[i] - pts[i - 1]).length)
         for i, p in enumerate(pts):
             d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
             if x_prev is None:
                 ref = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
                 x = d.cross(ref).normalized()
             else:
-                x = (x_prev - d * x_prev.dot(d)).normalized()   # carry the frame along so the tube doesn't twist
+                x = (x_prev - d * x_prev.dot(d)).normalized()
             y = d.cross(x)
             x_prev = x
+            # ring + 1 vertices: the last repeats the first with u = rep (a clean UV seam)
             rings.append([self.bm.verts.new(p + (x * math.cos(2 * math.pi * k / ring) + y * math.sin(2 * math.pi * k / ring)) * radii[i]) for k in range(ring)])
-        for i in range(len(rings) - 1):
-            c = color_at(i, len(rings))
+        n = len(pts)
+        for i in range(n - 1):
             for k in range(ring):
-                f = self.bm.faces.new((rings[i][k], rings[i][(k + 1) % ring], rings[i + 1][(k + 1) % ring], rings[i + 1][k]))
-                self.paint([f], c)
+                vs = (rings[i][k], rings[i][(k + 1) % ring], rings[i + 1][(k + 1) % ring], rings[i + 1][k])
+                us = (k / ring * rep, (k + 1) / ring * rep, (k + 1) / ring * rep, k / ring * rep)
+                vv = (vlen[i] / tile[1], vlen[i] / tile[1], vlen[i + 1] / tile[1], vlen[i + 1] / tile[1])
+                ws, cs = [], []
+                for j, vert in enumerate(vs):
+                    z = vert.co.z
+                    sway = clamp(z / max(1.0, H), 0, 1) ** 1.5
+                    t = (i + (1 if j >= 2 else 0)) / max(1, n - 1)
+                    flex = (0.0, 0.04, 0.14)[min(level, 2)] * t
+                    ws.append((sway, flex))
+                    ao = clamp(0.62 + 0.38 * clamp(z / 1.6, 0, 1), 0, 1) if level == 0 else 0.85
+                    cs.append((ao, 0.5, phase, 1.0))
+                self.face(vs, [(us[j], vv[j]) for j in range(4)], ws, cs, 0)
 
-    def blob(self, centre, radius, scale, rot, colour, jitter, rnd, subdiv, crown, speck=None):
-        m = Matrix.Translation(centre) @ rot @ Matrix.Diagonal((scale[0], scale[1], scale[2], 1.0))
-        res = bmesh.ops.create_icosphere(self.bm, subdivisions=subdiv, radius=radius, matrix=m)
-        verts = res['verts']
-        for v in verts:
-            off = v.co - centre
-            if off.length > 1e-4:
-                v.co += off.normalized() * rnd.uniform(-jitter, jitter) * radius
-        # foliage normals: mostly pointing out from the whole crown, a little from the clump, so the light wraps the
-        # crown as one soft shape instead of lighting every clump's facets on their own
-        for v in verts:
-            a = v.co - centre
-            b = v.co - crown(v.co)
-            n = (a.normalized() if a.length > 1e-4 else Vector((0, 0, 1))) * 0.4 + (b.normalized() if b.length > 1e-4 else Vector((0, 0, 1))) * 0.6
-            self.normals[v] = n.normalized()
-        faces = sorted({f for v in verts for f in v.link_faces}, key=lambda f: tuple(f.calc_center_median()))
-        self.paint(faces, colour)
-        if speck:
-            col, share, r = speck
-            self.paint([f for f in faces if r.random() < share], col)
-
-
-def bark_colour(sp, rnd):
-    base = sp['bark']
-    marks = sp.get('marks')
-
-    def at(i, n):
-        if marks and rnd.random() < 0.18:
-            c = marks
-        else:
-            k = rnd.uniform(0.88, 1.08) * (0.8 + 0.2 * i / max(1, n))
-            c = (base[0] * k, base[1] * k, base[2] * k)
-        return (clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1), 1.0)
-    return at
-
-
-def leaf_colour(sp, leaf, pos, sk, rnd):
-    h = clamp(pos.z / max(1.0, sk.height), 0, 1)
-    out = clamp(Vector((pos.x, pos.y)).length / max(1.0, sk.height * 0.45), 0, 1)
-    k = (0.5 + 0.38 * h + 0.22 * out) * rnd.uniform(0.9, 1.1)
-    return (clamp(leaf[0] * k, 0, 1), clamp(leaf[1] * k, 0, 1), clamp(leaf[2] * k, 0, 1), 1.0)
+    def card(self, base, up, side, size, cell, mirror, crown_c, H, ao, hue, phase, flutter_base=0.3):
+        """one leaf card: its bottom edge (the twig's base in the atlas cell) at base, growing along up."""
+        u0, v0, u1, v1 = cell_uv(cell)
+        if mirror:
+            u0, u1 = u1, u0
+        hs = side * (size * 0.5)
+        bl, br = base - hs, base + hs
+        tl, tr = bl + up * size, br + up * size
+        vs = [self.bm.verts.new(p) for p in (bl, br, tr, tl)]
+        n_card = side.cross(up).normalized()
+        out = (base + up * size * 0.5) - crown_c
+        if out.length > 1e-4 and n_card.dot(out) < 0:
+            n_card = -n_card
+        for v in vs:
+            cn = v.co - crown_c
+            cn = cn.normalized() if cn.length > 1e-4 else Vector((0, 0, 1))
+            self.normals[v] = (cn * 0.7 + n_card * 0.3).normalized()
+        ws = []
+        for j, v in enumerate(vs):
+            sway = clamp(v.co.z / max(1.0, H), 0, 1) ** 1.5
+            ws.append((sway, 1.0 if j >= 2 else flutter_base))
+        cs = [(ao, hue, phase, 1.0)] * 4
+        self.face(vs, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], ws, cs, 1)
 
 
-def mesh_lod(sk, sp, lod, seed, leaf):
+def rand_unit(rnd):
+    while True:
+        v = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)))
+        if 0.05 < v.length <= 1.0:
+            return v.normalized()
+
+
+def card_frame(up, rnd, face_up=0.45):
+    """a side axis for a card growing along up: random roll, biased so the card face tilts toward the sky."""
+    ref = Vector((0, 0, 1)) if abs(up.z) < 0.9 else Vector((1, 0, 0))
+    a = up.cross(ref).normalized()
+    b = up.cross(a).normalized()
+    roll = rnd.uniform(-math.pi, math.pi) * (1 - face_up)
+    return (a * math.cos(roll) + b * math.sin(roll)).normalized()
+
+
+def mesh_lod(sk, sp, lod, seed, leaf, species, autumn=False):
     rnd = random.Random(seed * 31 + lod)
     B = Builder()
-    bark = bark_colour(sp, rnd)
+    H = sk.height
     kind0 = sk.spots[0][3] if sk.spots else 'leaf'
     spruce = kind0 == 'needle'
-    for pts, radii, level in sk.branches:
+    shrubby = H < 3.0
+    tile = BARK_TILE.get(species, (1.0, 1.0))
+    for bi, (pts, radii, level) in enumerate(sk.branches):
         if lod == 2 and level > 1:
             continue
         if level >= 2 and max(p.z for p in pts) < 3.2:
-            continue   # a twig below the crown with its leaves stripped reads as a dead stick at knee height
+            continue
         if lod == 1 and level > 1 and rnd.random() < 0.5:
             continue
         if spruce and level >= 1 and (lod > 0 or rnd.random() < 0.35):
-            continue   # spruce branches hide inside the needle mats: only some at close range, none further out
-        ring = [10, 6, 5][min(level, 2)] if lod == 0 else [6, 4, 3][min(level, 2)]
+            continue
+        ring = [10, 6, 5][min(level, 2)] if lod == 0 else [7, 4, 3][min(level, 2)]
         if lod == 2:
             ring = 5 if level == 0 else 3
         if spruce and level >= 1:
             ring = 3
-        B.tube(pts, radii, ring, bark, flare=(level == 0))
+        B.tube(pts, radii, ring, tile, H, level, random.Random(seed * 7 + bi).random(), flare=(level == 0))
 
-    # the point a crown's normals radiate from: the middle of the leaves for broadleaves, the trunk for conifers
+    # the point the crown's normals radiate from (as v1): the middle of the leaves, a little low; conifers the trunk
     if kind0 == 'leaf':
         c = Vector((0, 0, 0))
         for pos, _, _, _ in sk.spots:
@@ -284,69 +333,77 @@ def mesh_lod(sk, sp, lod, seed, leaf):
         c /= max(1, len(sk.spots))
         c.z -= min(0.8, sk.height * 0.12)
         crown = lambda p, c=c: c
+        crown_r = max(1.0, max((pos - c).length + r for pos, _, r, _ in sk.spots))
     else:
         lift = 0.6 if spruce else 1.0
         crown = lambda p, lift=lift: Vector((0, 0, p.z - lift))
+        crown_r = max(1.0, max(Vector((pos.x, pos.y)).length + r for pos, _, r, _ in sk.spots))
+    cells = AUTUMN_CELLS[species] if autumn else CELLS[species]
+    size0 = CARD[species]
+    min_z = 0.05 if shrubby else 0.9 if spruce else 2.7   # nothing hangs below ~3 m on a broadleaf (the player sees under it); a spruce is green to the ground
+
+    def place(pos, d, r, count, size, spread, kind):
+        cc = crown(pos)
+        phase = random.Random(int(pos.x * 1000) ^ int(pos.y * 977) ^ seed).random()
+        for k in range(count):
+            if kind == 'needle':
+                # spruce: flat drooping sprays along the branch, plus a crossed one
+                base = pos + rand_unit(rnd) * r * 0.35 - d * size * rnd.uniform(0.1, 0.9)
+                up = (d + Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25), -0.15))).normalized()
+                side = card_frame(up, rnd, 0.85 if k % 2 == 0 else 0.2)
+            elif kind == 'tuft':
+                base = pos + rand_unit(rnd) * r * 0.25
+                up = (rand_unit(rnd) + Vector((0, 0, 0.6)) + d * 0.4).normalized()
+                side = card_frame(up, rnd, 0.3)
+                base -= up * size * 0.25
+            else:
+                off = rand_unit(rnd) * r * spread * rnd.uniform(0.2, 1.0)
+                centre = pos + off
+                out = (centre - cc)
+                out = out.normalized() if out.length > 1e-3 else Vector((0, 0, 1))
+                up = (out * 0.65 + d * 0.35 + rand_unit(rnd) * 0.45 + Vector((0, 0, 0.15))).normalized()
+                side = card_frame(up, rnd, 0.5)
+                base = centre - up * size * 0.45
+            lowest = min(base.z, (base + up * size).z) - size * 0.5 * abs(side.z)
+            if lowest < min_z:
+                continue
+            dist = ((base + up * size * 0.5) - crown(pos)).length
+            ao = clamp(0.48 + 0.52 * (dist / crown_r) ** 0.9 + 0.12 * clamp(base.z / H, 0, 1), 0.42, 1.0)
+            B.card(base, up, side, size * rnd.uniform(0.82, 1.15), rnd.choice(cells), rnd.random() < 0.5, crown(pos), H, ao,
+                   rnd.uniform(0.3, 0.7), clamp(phase + rnd.uniform(-0.08, 0.08), 0, 1))
 
     if lod < 2:
         for i, (pos, d, r, kind) in enumerate(sk.spots):
-            small = sk.height < 3.0   # a shrub has too few clumps to lose half of them
-            if lod == 1 and i % 2 == 1 and not small:
-                continue
-            rr = r * (1.0 if lod == 0 else 1.05 if small else 1.22)
-            c = leaf_colour(sp, leaf, pos, sk, rnd)
-            fl = sp.get('flowers')
-            # blossom: up close, small tufts of flower colour sitting on the clump; further out (LOD1) a tint, which is
-            # how blossom reads at a distance anyway. The same clumps bloom at every level (own random stream).
-            bloom = bool(fl) and pos.z > sk.height * 0.25 and random.Random(seed * 7 + i).random() < min(1.0, fl[1] * 2.5)
-            if bloom and lod > 0:
-                c = tuple(c[k] * 0.82 + fl[0][k] * 0.18 for k in range(3)) + (1.0,)
+            if lod == 1 and not shrubby and (i % 2 == 1 if kind == 'leaf' else random.Random(seed * 3 + i).random() < 0.4):
+                continue   # broadleaves keep their outer (tip) clumps; conifers thin evenly along the branch
             if kind == 'needle':
-                # a flattened, drooping needle mat along the branch
-                # its outer end droops, and each mat differs a little in size and tilt (flat equal plates read as a pagoda)
-                rot = Matrix.Rotation(math.atan2(d.y, d.x), 4, 'Z') @ Matrix.Rotation(rnd.uniform(0.2, 0.45), 4, 'Y') @ Matrix.Rotation(rnd.uniform(-0.25, 0.25), 4, 'X')
-                rr *= rnd.uniform(0.85, 1.2)
-                B.blob(pos - d * rr * 0.2, rr, (1.0, 0.8, 0.5), rot, c, 0.2, rnd, 1, crown)
+                count = 6 if lod == 0 else 3
+                size = size0 * max(0.8, r / 0.9) * (1.0 if lod == 0 else 1.3)
             elif kind == 'tuft':
-                rot = Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z')
-                B.blob(pos + Vector((0, 0, rr * 0.15)), rr, (1.0, 0.9, 0.7), rot, c, 0.12, rnd, 2 if lod == 0 else 1, crown)
+                count = 12 if lod == 0 else 6
+                size = size0 * max(0.9, r / 1.2) * (1.0 if lod == 0 else 1.3)
             else:
-                rot = Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z') @ Matrix.Rotation(rnd.uniform(-0.3, 0.3), 4, 'X')
-                centre = pos + d * rr * 0.25
-                B.blob(centre, rr, (1.0, 1.0, 0.8), rot, c, 0.1, rnd, 2 if lod == 0 else 1, crown)
-                if bloom and lod == 0:
-                    fr = random.Random(seed * 13 + i)
-                    for _ in range(6 if fl[1] > 0.3 else 4):
-                        out = (d + Vector((fr.uniform(-0.8, 0.8), fr.uniform(-0.8, 0.8), fr.uniform(0.0, 0.9)))).normalized()
-                        k = fr.uniform(0.9, 1.05)
-                        fc = (clamp(fl[0][0] * k, 0, 1), clamp(fl[0][1] * k, 0, 1), clamp(fl[0][2] * k, 0, 1), 1.0)
-                        spot = centre + Vector((out.x, out.y, out.z * 0.8)) * rr * 0.9
-                        B.blob(spot, rr * 0.2, (1.0, 1.0, 0.7), Matrix.Rotation(fr.uniform(0, 6.283), 4, 'Z'), fc, 0.05, fr, 1, crown)
-    elif spruce:
-        # far away a spruce is its silhouette: a stack of wide discs round the trunk, narrowing to the top
-        bands = {}
-        for pos, d, r, kind in sk.spots:
-            bands.setdefault(int(pos.z / 2.2), []).append((pos, r))
-        for band, items in sorted(bands.items()):
-            z = sum(p.z for p, _ in items) / len(items)
-            reach = max(Vector((p.x, p.y)).length + r * 0.6 for p, r in items)
-            col = leaf_colour(sp, leaf, Vector((reach * 0.6, 0, z)), sk, rnd)
-            B.blob(Vector((0, 0, z)), reach, (1.0, 1.0, 0.5), Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z'), col, 0.1, rnd, 1, crown)
+                count = max(5, round(r * (15.0 if not shrubby else 24.0))) if lod == 0 else max(3, round(r * (7.5 if not shrubby else 14.0)))
+                size = size0 * (1.0 if lod == 0 else 1.4 if not shrubby else 1.2)
+            place(pos, d, r, count, size, 0.85, kind)
     else:
-        # far away: the crown as a handful of big clumps where the small ones were
+        # far: big crown cards where the clumps were (grouped by 4.5 m), the spruce as wide drooping layers
         groups = {}
+        g = 2.2 if spruce else (1.6 if shrubby else 4.5)
         for pos, d, r, kind in sk.spots:
-            key = (round(pos.x / 4.5), round(pos.y / 4.5), round(pos.z / 4.5))
-            groups.setdefault(key, []).append((pos, r))
+            key = (round(pos.x / g), round(pos.y / g), round(pos.z / g))
+            groups.setdefault(key, []).append((pos, d, r, kind))
         for items in groups.values():
-            c = Vector((0, 0, 0))
-            for p, r in items:
-                c += p
+            c = Vector((0, 0, 0)); dd = Vector((0, 0, 0))
+            for p, d, r, k in items:
+                c += p; dd += d
             c /= len(items)
-            spread = max((p - c).length + r for p, r in items)
-            col = leaf_colour(sp, leaf, c, sk, rnd)
-            shape = (1.0, 0.9, 0.55) if kind0 == 'tuft' else (1.0, 1.0, 0.8)
-            B.blob(c, min(spread, 4.0), shape, Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z'), col, 0.1, rnd, 1, crown)
+            dd = dd.normalized() if dd.length > 1e-3 else Vector((0, 0, 1))
+            spread = max((p - c).length + r for p, _, r, _ in items)
+            kind = items[0][3]
+            n = 3 if shrubby else 7
+            size = min(max(spread * 1.3, size0 * 1.6), 5.0)
+            place(c, dd, spread * 0.6, n, size, 0.6, kind)
     return B
 
 
@@ -356,6 +413,7 @@ def export(name, builders):
     scene = bpy.context.scene
     root = bpy.data.objects.new(name, None)
     scene.collection.objects.link(root)
+    mats = [bpy.data.materials.new("Bark"), bpy.data.materials.new("Leaves")]
     tris = []
     for lod, B in enumerate(builders):
         bm = B.bm
@@ -367,6 +425,8 @@ def export(name, builders):
         me = bpy.data.meshes.new(f"{name}_LOD{lod}")
         bm.to_mesh(me)
         bm.free()
+        for m in mats:
+            me.materials.append(m)
         me.normals_split_custom_set_from_vertices(normals)
         if "Col" in me.color_attributes:
             me.color_attributes.active_color = me.color_attributes["Col"]
@@ -378,7 +438,7 @@ def export(name, builders):
     path = os.path.join(OUT, name + ".fbx")
     bpy.ops.export_scene.fbx(filepath=path, use_selection=False, object_types={'EMPTY', 'MESH'},
                              axis_forward='-Z', axis_up='Y', apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS',
-                             bake_space_transform=True, mesh_smooth_type='OFF', colors_type='SRGB',
+                             bake_space_transform=True, mesh_smooth_type='OFF', colors_type='LINEAR',
                              add_leaf_bones=False, bake_anim=False)
     print(f"TREE {name}: height {current_height:.1f} m, tris LOD0 {tris[0]}, LOD1 {tris[1]}, LOD2 {tris[2]} -> {path}")
 
@@ -405,5 +465,5 @@ for name, n in (("Laurel", 2), ("Privet", 2), ("Hawthorn", 1), ("Rhododendron", 
 for vname, species, sp, leaf, seed, kind in variants:
     sk = shrub(vname, sp, seed) if kind == "shrub" else conifer(vname, sp, seed) if kind else broadleaf(vname, sp, seed)
     current_height = sk.height
-    export(vname, [mesh_lod(sk, sp, lod, seed, leaf) for lod in range(3)])
+    export(vname, [mesh_lod(sk, sp, lod, seed, leaf, species, "Autumn" in vname) for lod in range(3)])
 print("TREES DONE", len(variants))

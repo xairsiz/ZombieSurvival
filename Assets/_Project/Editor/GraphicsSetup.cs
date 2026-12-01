@@ -60,6 +60,8 @@ namespace ZS.EditorTools
                 SetI("m_AdditionalLightsCookieResolution", 2048);
                 SetB("m_ReflectionProbeBlending", true);
                 SetB("m_ReflectionProbeBoxProjection", true);
+                // rework 2: dithered LOD cross-fade for the trees (no pop between levels)
+                SetB("m_EnableLODCrossFade", true);
                 so.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(asset);
             }
@@ -154,15 +156,18 @@ namespace ZS.EditorTools
         }
 
         // ------------------------------------------------------------------ sky, sun, fog
-        struct SkySpec { public string id, label; public float targetUp; }
+        // skyUp: how bright the panorama is shown (its exposure, as the remaster had it); targetUp: the ambient light it
+        // gives. Rework 2 lowers the ambient for a readable key light but keeps the sky bright, so fog and skyline sit
+        // darker than it.
+        struct SkySpec { public string id, label; public float targetUp, skyUp; }
 
         // the light level each sky is exposed to: SampleSH(up) of a white floor under it (art bible: day key to
         // ambient about 2:1 against a ~1.6 sun; Morriston night ambient #1C2430)
         static readonly SkySpec[] Skies =
         {
-            new SkySpec { id = "kloofendal_overcast_puresky", label = "day", targetUp = 0.42f },
-            new SkySpec { id = "kloppenheim_01_puresky", label = "dusk", targetUp = 0.2f },
-            new SkySpec { id = "kloppenheim_07_puresky", label = "night", targetUp = 0.025f },
+            new SkySpec { id = "kloofendal_overcast_puresky", label = "day", targetUp = Look.AmbientDay, skyUp = Look.SkyDay },
+            new SkySpec { id = "kloppenheim_01_puresky", label = "dusk", targetUp = Look.AmbientDusk, skyUp = Look.SkyDusk },
+            new SkySpec { id = "kloppenheim_07_puresky", label = "night", targetUp = Look.AmbientNight, skyUp = Look.SkyNight },
         };
 
         public static void SetupLighting(string genDir)
@@ -173,9 +178,9 @@ namespace ZS.EditorTools
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = DayNightCycle.Kelvin(6800f);
-            sun.intensity = 1.6f;
+            sun.intensity = Look.SunIntensity;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.6f;
+            sun.shadowStrength = Look.SunShadowDay;
             sunGo.transform.rotation = Quaternion.Euler(32f, 25f, 0f);
             var cookie = EnsureCloudCookie();
             if (cookie)
@@ -244,6 +249,9 @@ namespace ZS.EditorTools
                 Shader.SetGlobalFloat("_DV_Wetness", rig.wetnessDay);
                 Shader.SetGlobalFloat("_DV_Puddles", rig.puddles);
             }
+
+            // rework 2: the look's fog, wetness and sky values on the rig (the same call a look refresh makes)
+            ApplyLook();
 
             var ls = new LightingSettings { name = "PrototypeLighting", bakedGI = false, realtimeGI = false, autoGenerate = false };
             AssetDatabase.CreateAsset(ls, genDir + "/PrototypeLighting.lighting");
@@ -354,8 +362,9 @@ namespace ZS.EditorTools
             var res = new Color[1];
             sh.Evaluate(new[] { Vector3.up }, res);
             float upNow = Mathf.Max(1e-5f, Lum(res[0]));
-            sky.exposure = spec.targetUp / upNow;
-            sh *= sky.exposure;
+            sky.exposure = spec.skyUp / upNow;
+            sky.ambientScale = spec.targetUp / spec.skyUp;
+            sh *= sky.exposure * sky.ambientScale;
             sky.horizon = horizon * sky.exposure;
             sky.sh = new float[27];
             for (int c = 0; c < 3; c++) for (int k = 0; k < 9; k++) sky.sh[c * 9 + k] = sh[c, k];
@@ -475,55 +484,165 @@ namespace ZS.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        // ------------------------------------------------------------------ the global look volume
-        public static void CreatePostProcessing(string genDir)
+        // ------------------------------------------------------------------ rework 2: the look (ART008)
+        /// <summary>
+        /// The one look, in numbers (research: the art-direction note's P0-3; art bible A1-A5). The remaster's frames
+        /// measured 0% of pixels below 0.10 luma and saturation 0.04 by day: one grey band. The reference's rule is a
+        /// readable key light (key to fill at least 3:1 when the sun is out), deep darks, a few bright islands and fog
+        /// a little darker than the sky so roofs and trees stand out against it.
+        /// Round 1 (after1) overshot: 46% of the street below 0.10, saturation 0.35, nights at mean 0.01; round 2 eases
+        /// the fill, the contrast and the cool shadow tint.
+        /// </summary>
+        public static class Look
         {
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(profile, genDir + "/PostFX.asset");
-            // art bible A2 (global base layer) with Morriston's "Grey Sunday" grade on top (sections add local volumes)
-            var tm = profile.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral);
-            var ca = profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(0.15f);
-            ca.contrast.Override(14f);
-            ca.saturation.Override(-5f);
+            public const float SunIntensity = 2.5f;          // was 1.6: the key light
+            public const float SunShadowDay = 0.82f;         // was 0.6 (shadows 40% sun-lit read as no shadow at all); 0.88 crushed shade
+            public const float AmbientDay = 0.36f, AmbientDusk = 0.16f, AmbientNight = 0.022f;   // SH up (was 0.42/0.2/0.025)
+            public const float SkyDay = 0.62f, SkyDusk = 0.22f, SkyNight = 0.025f;                 // the sky brighter than before: round 2 still had 0% of pixels above 0.85
+            public static readonly Color FogDay = new Color32(0x7C, 0x86, 0x88, 0xFF);   // was #9AA3A8: ~15% darker than the sky's horizon
+            public static readonly Color FogNight = new Color32(0x26, 0x2D, 0x36, 0xFF); // was #2E3640: still lighter than the night ambient
+            public const float Fog95Day = 300f, Fog95Night = 130f;
+            public const float WetDay = 0.5f, WetNight = 0.6f, Puddles = 0.35f;         // a washed-down set: sky highlights on the road, readable darks
+            public const float HorizonFog = 0.75f;           // the sky keeps some value above the fogged skyline
+            public const float NightExposure = 0.1f;         // was +0.3 EV: the milky night
+            public const float PostExposure = 0.05f;         // was +0.15 (the key is brighter now)
+        }
+
+        /// <summary>Rescales one sky's exposure, ambient SH and horizon colour so its ambient (SH up) is target.</summary>
+        static void ExposeSky(SkyRig.Sky s, float target, float skyUp)
+        {
+            if (s == null || s.sh == null || s.sh.Length < 27) return;
+            var res = new Color[1];
+            s.SH.Evaluate(new[] { Vector3.up }, res);
+            float up = Lum(res[0]);
+            if (up < 1e-6f) return;
+            float a = Mathf.Max(1e-4f, s.ambientScale);
+            float upPano = up / a;                       // the exposed panorama's own light
+            float e = skyUp / upPano;                    // exposure change that shows the sky at skyUp
+            float a2 = target / skyUp;
+            float k = e * a2 / a;
+            for (int i = 0; i < s.sh.Length; i++) s.sh[i] *= k;
+            s.exposure *= e;
+            s.horizon *= e;
+            s.ambientScale = a2;
+        }
+
+        /// <summary>Puts the look on the scene's own sun, sky rig, sky material, clock and grade (build and refresh).</summary>
+        public static void ApplyLook()
+        {
+            var sun = RenderSettings.sun;
+            if (!sun) foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun)
+            {
+                sun.intensity = Look.SunIntensity;
+                sun.shadowStrength = Look.SunShadowDay;
+                EditorUtility.SetDirty(sun);
+            }
+            else Debug.LogError("[Graphics] no sun in the scene: the look is not applied");
+            var rig = Object.FindFirstObjectByType<SkyRig>();
+            if (rig)
+            {
+                ExposeSky(rig.day, Look.AmbientDay, Look.SkyDay);
+                ExposeSky(rig.dusk, Look.AmbientDusk, Look.SkyDusk);
+                ExposeSky(rig.night, Look.AmbientNight, Look.SkyNight);
+                rig.fogDay = Look.FogDay;
+                rig.fogNight = Look.FogNight;
+                rig.fogDistance95Day = Look.Fog95Day;
+                rig.fogDistance95Night = Look.Fog95Night;
+                rig.wetnessDay = Look.WetDay;
+                rig.wetnessNight = Look.WetNight;
+                rig.puddles = Look.Puddles;
+                if (rig.skyMaterial)
+                {
+                    rig.skyMaterial.SetFloat("_HorizonFog", Look.HorizonFog);
+                    rig.skyMaterial.SetFloat("_ExposureA", rig.day.exposure);
+                    EditorUtility.SetDirty(rig.skyMaterial);
+                }
+                if (rig.day.reflection) RenderSettings.reflectionIntensity = Mathf.Clamp01(rig.day.exposure);
+                RenderSettings.ambientProbe = rig.day.SH;
+                EditorUtility.SetDirty(rig);
+            }
+            RenderSettings.fogColor = Look.FogDay;
+            foreach (var dn in Object.FindObjectsByType<DayNightCycle>(FindObjectsSortMode.None))
+            {
+                dn.nightExposure = Look.NightExposure;
+                EditorUtility.SetDirty(dn);
+            }
+            foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                if (v.isGlobal && v.name == "PostProcessing" && v.sharedProfile) ConfigureProfile(v.sharedProfile);
+            Debug.Log($"[Graphics] look applied: sun {Look.SunIntensity} shadow {Look.SunShadowDay}, ambient {Look.AmbientDay}/{Look.AmbientDusk}/{Look.AmbientNight}, fog #{ColorUtility.ToHtmlStringRGB(Look.FogDay)}");
+        }
+
+        static T Get<T>(VolumeProfile p) where T : VolumeComponent
+        {
+            if (p.TryGet(out T c)) return c;
+            c = p.Add<T>(true);
+            if (AssetDatabase.Contains(p)) AssetDatabase.AddObjectToAsset(c, p);
+            return c;
+        }
+
+        /// <summary>
+        /// The global "Dead Valley look" (art bible A2; rework 2 value targets): Neutral tonemapping, more contrast than
+        /// the remaster, a saturation threshold softened so weak colours keep about 75% (blood, signs and paint stay
+        /// strong), blacks that stay black without crushing the shade, a slightly warm daylight, grain and a
+        /// top-weighted vignette. Round 2: contrast 24 -> 16, saturation +6 -> 0, lift -0.03 -> -0.005, the cool shadow
+        /// tint halved (round 1 measured saturation 0.35, mostly blue in the darks).
+        /// </summary>
+        public static void ConfigureProfile(VolumeProfile profile)
+        {
+            var tm = Get<Tonemapping>(profile); tm.active = true; tm.mode.Override(TonemappingMode.Neutral);
+            var ca = Get<ColorAdjustments>(profile); ca.active = true;
+            ca.postExposure.Override(Look.PostExposure);
+            ca.contrast.Override(16f);
+            ca.saturation.Override(0f);
             ca.colorFilter.Override(Color.white);
-            // cool, slightly green (the bible says -8; with the HDRI sky's own blue, -4 already reads cold)
-            var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(-2f); wb.tint.Override(-2f);
-            var split = profile.Add<SplitToning>(true);
-            split.shadows.Override(new Color32(0x3E, 0x55, 0x60, 0xFF));
-            split.highlights.Override(new Color32(0xCF, 0xC4, 0xA8, 0xFF));
-            split.balance.Override(-20f);
-            var smh = profile.Add<ShadowsMidtonesHighlights>(true);
-            smh.shadows.Override(new Vector4(0.97f, 1.0f, 1.02f, -0.03f));   // shadows go cool, not black
+            var wb = Get<WhiteBalance>(profile); wb.active = true; wb.temperature.Override(2f); wb.tint.Override(0f);
+            var split = Get<SplitToning>(profile); split.active = true;
+            split.shadows.Override(new Color32(0x4A, 0x58, 0x5E, 0xFF));
+            split.highlights.Override(new Color32(0xCF, 0xC0, 0xA0, 0xFF));
+            split.balance.Override(0f);
+            var smh = Get<ShadowsMidtonesHighlights>(profile); smh.active = true;
+            smh.shadows.Override(new Vector4(0.98f, 1.0f, 1.015f, -0.02f));   // a touch cool and deep, not blue
             smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
-            smh.highlights.Override(new Vector4(1f, 1f, 1f, 0f));
-            smh.shadowsStart.Override(0f); smh.shadowsEnd.Override(0.25f);
-            smh.highlightsStart.Override(0.6f); smh.highlightsEnd.Override(1f);
-            // Valve's saturation threshold: weak colours fall to ~60%, strong ones (blood, signs) stay
-            var curves = profile.Add<ColorCurves>(true);
+            smh.highlights.Override(new Vector4(1.02f, 1.0f, 0.97f, 0.02f));
+            smh.shadowsStart.Override(0f); smh.shadowsEnd.Override(0.3f);
+            smh.highlightsStart.Override(0.55f); smh.highlightsEnd.Override(1f);
+            var curves = Get<ColorCurves>(profile); curves.active = true;
             curves.satVsSat.Override(new TextureCurve(new[]
             {
-                new Keyframe(0f, 0.28f), new Keyframe(0.2f, 0.30f), new Keyframe(0.4f, 0.42f),
-                new Keyframe(0.55f, 0.5f), new Keyframe(0.75f, 0.56f), new Keyframe(1f, 0.58f)
+                new Keyframe(0f, 0.37f), new Keyframe(0.2f, 0.39f), new Keyframe(0.4f, 0.46f),
+                new Keyframe(0.55f, 0.52f), new Keyframe(0.75f, 0.56f), new Keyframe(1f, 0.58f)
             }, 0.5f, false, new Vector2(0f, 1f)));
             curves.lumVsSat.Override(new TextureCurve(new[]
             {
-                new Keyframe(0f, 0.32f), new Keyframe(0.12f, 0.40f), new Keyframe(0.3f, 0.5f), new Keyframe(1f, 0.5f)
+                new Keyframe(0f, 0.36f), new Keyframe(0.12f, 0.44f), new Keyframe(0.3f, 0.5f), new Keyframe(1f, 0.5f)
             }, 0.5f, false, new Vector2(0f, 1f)));
             curves.hueVsSat.Override(new TextureCurve(new[]
             {
                 new Keyframe(0f, 0.56f), new Keyframe(0.03f, 0.5f), new Keyframe(0.97f, 0.5f)
             }, 0.5f, true, new Vector2(0f, 1f)));
-            var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(1f, 1f, 1.01f, 0.01f));   // no crushed blacks
-            var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.0f); bloom.intensity.Override(0.15f); bloom.scatter.Override(0.65f); bloom.maxIterations.Override(5);
-            var grain = profile.Add<FilmGrain>(true);
+            var lgg = Get<LiftGammaGain>(profile); lgg.active = true;
+            lgg.lift.Override(new Vector4(1f, 1f, 1.005f, -0.005f));  // blacks under cars and in doorways; -0.03 crushed the night to 0
+            lgg.gamma.Override(new Vector4(1f, 1f, 1f, 0f));
+            lgg.gain.Override(new Vector4(1f, 1f, 1f, 0.04f));        // round 3: lets sky breaks and wet speculars reach the top
+            var bloom = Get<Bloom>(profile); bloom.active = true;
+            bloom.threshold.Override(1.0f); bloom.intensity.Override(0.2f); bloom.scatter.Override(0.65f); bloom.maxIterations.Override(5);
+            var grain = Get<FilmGrain>(profile); grain.active = true;
             grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(0.22f); grain.response.Override(0.9f);
-            var vig = profile.Add<Vignette>(true);
+            var vig = Get<Vignette>(profile); vig.active = true;
             vig.color.Override(Color.black); vig.center.Override(new Vector2(0.5f, 0.42f));
-            vig.intensity.Override(0.22f); vig.smoothness.Override(0.45f); vig.rounded.Override(false);
-            var chroma = profile.Add<ChromaticAberration>(true); chroma.intensity.Override(0f);
-            foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
+            vig.intensity.Override(0.24f); vig.smoothness.Override(0.45f); vig.rounded.Override(false);
+            var chroma = Get<ChromaticAberration>(profile); chroma.active = true; chroma.intensity.Override(0f);
+            EditorUtility.SetDirty(profile);
+        }
+
+        // ------------------------------------------------------------------ the global look volume
+        public static void CreatePostProcessing(string genDir)
+        {
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, genDir + "/PostFX.asset");
+            // art bible A2 (global base layer) with the rework-2 value targets (ConfigureProfile); sections add local volumes
+            ConfigureProfile(profile);
             EditorUtility.SetDirty(profile);
             var go = new GameObject("PostProcessing");
             var vol = go.AddComponent<Volume>();

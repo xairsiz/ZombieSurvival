@@ -26,6 +26,7 @@ namespace ZS
             [Tooltip("Azimuth (degrees, atan2(x, z)) of the brightest point near the horizon in the panorama")] public float glowAzimuth;
             [Tooltip("Average colour of the horizon band, already exposed: the fog colour that matches this sky")] public Color horizon = Color.grey;
             [Tooltip("Ambient light (L2 spherical harmonics, 27 floats: rgb x 9), already exposed")] public float[] sh = new float[27];
+            [Tooltip("Rework 2: the ambient (sh) is the exposed panorama's light times this, so the sky can stay brighter than the light it gives")] public float ambientScale = 1f;
 
             public SphericalHarmonicsL2 SH
             {

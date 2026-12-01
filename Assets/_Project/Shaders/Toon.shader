@@ -5,9 +5,11 @@
 //
 // What it adds on top of URP/Lit:
 // - merged meshes pick a real surface (brick, render, slate, asphalt...) per vertex from texture arrays built by
-//   Editor/DetailTextures.cs: albedo RGB + roughness A, and normal RG + AO B + height A, sampled triplanar in world
-//   space at each set's real-world size. The mesh's vertex colour still tints the surface: per layer, kTint says how
-//   much the vertex colour (the builder's palette) replaces the photo's own colour.
+//   Editor/DetailTextures.cs: albedo RGB + roughness A, and normal RG + AO B + height A, sampled triplanar at each
+//   set's real-world size. The mesh's vertex colour still tints the surface: per layer, kTint says how much the vertex
+//   colour (the builder's palette) replaces the photo's own colour. _LayerMapping picks the frame: 1 (the default
+//   since rework 2) is object space in metres, so brick courses and slate rows follow a rotated house; 0 is world
+//   space (the old behaviour; identical for meshes merged in world space); 2 uses the mesh's UV0 authored in metres.
 // - grime: leak streaks down walls (ambientCG leak masks) and dirt at wall bases, per layer (kGrime).
 // - wetness: the global _DV_Wetness darkens porous surfaces and raises their smoothness; _DV_Puddles fills flat
 //   ground with standing water (mirror-smooth, flat). Both are driven by DayNightCycle / the weather.
@@ -27,6 +29,7 @@ Shader "ZS/Toon"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _Smoothness ("Smoothness (-1 = from Spec Strength)", Range(-1,1)) = -1
         _Metallic ("Metallic", Range(0,1)) = 0
+        _PaletteMode ("Palette Mode (1 = Base Color tints the surface layer like a vertex colour; MaterialLibrary.Surface)", Float) = 0
         _Grime ("Grime (leaks, wall-base dirt)", Range(0,2)) = 1
         [NoScaleOffset] _GrimeMap ("Grime Map (R, B leak streaks; G cloudy dirt)", 2D) = "black" {}
         _ShadowTint ("Shadow Tint (legacy, unused)", Color) = (0.55, 0.58, 0.68, 1)
@@ -46,6 +49,7 @@ Shader "ZS/Toon"
         [NoScaleOffset] _DetailNormalArray ("Surface layers: normal RG, AO B, height A", 2DArray) = "" {}
         _HasDetailNormal ("Has Detail Normals", Float) = 0
         _DetailLayer ("Detail Layer for non-merged meshes (-1 = none)", Float) = -1
+        _LayerMapping ("Surface layer mapping: 0 world triplanar, 1 object-space triplanar (default: follows a rotated house), 2 mesh UV0 in metres", Float) = 1
     }
 
     SubShader
@@ -81,6 +85,8 @@ Shader "ZS/Toon"
             half _Smoothness;
             half _Metallic;
             half _Grime;
+            half _PaletteMode;
+            half _LayerMapping;
         CBUFFER_END
 
         // GPU Resident Drawer (BatchRendererGroup) support, as URP's LitInput.hlsl does it. Nothing is set per instance:
@@ -287,10 +293,13 @@ Shader "ZS/Toon"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 half4 baseTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
-                half4 albedo = baseTex * _BaseColor;
+                // rework 2 material library (MaterialLibrary.Surface): the base colour is the palette that tints the
+                // photo layer, as the builders' vertex colours do; older materials keep multiplying by it
+                bool paletteMode = _PaletteMode > 0.5;
+                half4 albedo = baseTex * (paletteMode ? half4(1, 1, 1, _BaseColor.a) : _BaseColor);
                 if (_AlphaClip > 0.5) clip(albedo.a - _Cutoff);
                 bool useVC = _UseVertexColor > 0.5;
-                half3 tint = useVC ? i.color.rgb : half3(1, 1, 1);
+                half3 tint = useVC ? i.color.rgb : (paletteMode ? _BaseColor.rgb : half3(1, 1, 1));
 
                 float3 nGeo = normalize(i.normalWS);
                 float3 n = nGeo;
@@ -314,6 +323,7 @@ Shader "ZS/Toon"
                 bool layered = false;
                 // screen derivatives for every sample taken inside a branch below
                 float3 dpx = ddx(i.positionWS), dpy = ddy(i.positionWS);
+                float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
 
                 // merged meshes carry the surface in vertex alpha (32 levels); single-material meshes in _DetailLayer
                 float layerF = useVC ? (i.color.a < 0.97 ? floor(i.color.a * 32.0) : -1.0) : _DetailLayer;
@@ -329,7 +339,36 @@ Shader "ZS/Toon"
                     float3 nd = n;
                     UNITY_BRANCH if (dist < 170.0)
                     {
-                        SampleLayer(i.positionWS, dpx, dpy, n, layerF, kTiles[L], kNormal[L] * _DetailStrength, _HasDetailNormal > 0.5, a, aoh, nd);
+                        // _LayerMapping (rework 2, for the buildings stream's rotated kit meshes): 0 world-space
+                        // triplanar (merged town meshes); 1 object-space triplanar in metres, so brick courses and slate
+                        // rows follow a turned house instead of the world axes; 2 the mesh's own UV0, authored in metres
+                        UNITY_BRANCH if (_LayerMapping > 1.5)
+                        {
+                            float2 uvm = i.uv * kTiles[L];
+                            a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_DetailArray, sampler_DetailArray, uvm, layerF, duvx * kTiles[L], duvy * kTiles[L]);
+                            UNITY_BRANCH if (_HasDetailNormal > 0.5)
+                            {
+                                half4 m = SAMPLE_TEXTURE2D_ARRAY_GRAD(_DetailNormalArray, sampler_DetailNormalArray, uvm, layerF, duvx * kTiles[L], duvy * kTiles[L]);
+                                aoh = m.ba;
+                                half3 t = UnpackRG(m.rg, kNormal[L] * _DetailStrength);
+                                float3 bit = i.tangentWS.w * cross(i.normalWS, i.tangentWS.xyz);
+                                nd = normalize(TransformTangentToWorld(t, half3x3(i.tangentWS.xyz, bit, i.normalWS)));
+                            }
+                        }
+                        else UNITY_BRANCH if (_LayerMapping > 0.5)
+                        {
+                            float4x4 o2w = GetObjectToWorldMatrix();
+                            float3 sc = float3(length(o2w._m00_m10_m20), length(o2w._m01_m11_m21), length(o2w._m02_m12_m22));
+                            float3x3 w2o = (float3x3)GetWorldToObjectMatrix();
+                            float3 pOS = TransformWorldToObject(i.positionWS) * sc;
+                            float3 nOS = normalize(mul(w2o, n) * sc);
+                            float3 ndOS;
+                            SampleLayer(pOS, mul(w2o, dpx) * sc, mul(w2o, dpy) * sc, nOS, layerF, kTiles[L], kNormal[L] * _DetailStrength, _HasDetailNormal > 0.5, a, aoh, ndOS);
+                            // the mapping frame is the object's rotation only (scale divided out): back to world
+                            nd = TransformObjectToWorldNormal(ndOS * sc);
+                        }
+                        else
+                            SampleLayer(i.positionWS, dpx, dpy, n, layerF, kTiles[L], kNormal[L] * _DetailStrength, _HasDetailNormal > 0.5, a, aoh, nd);
                         // far away the layer settles to its average (no tiling, no shimmer)
                         half far = smoothstep(110.0, 170.0, dist);
                         a = lerp(a, half4(mean, a.a), far);
@@ -343,6 +382,10 @@ Shader "ZS/Toon"
                     // roughness from the set; glossy materials (paint, glass) keep their gloss
                     smooth = max(1.0h - a.a, smoothFromSpec * saturate(_SpecStrength * 2.5h - 0.1h));
                     occlusion = lerp(1.0h, aoh.x, 0.85h);
+                    // rework 2: URP applies occlusion to ambient light only, so mortar joints and slate edges went flat
+                    // in the sun and the torch. A share of the layer's AO darkens the albedo itself, standing in for
+                    // micro-shadowing (research P0-4, SRP Core ComputeMicroShadowing) at no extra cost.
+                    col *= lerp(1.0h, aoh.x, 0.4h);
                     height = aoh.y;
                     n = nd;
                     metallic = max(metallic, kMetal[L]);
@@ -420,10 +463,17 @@ Shader "ZS/Toon"
                 // a faint sky-lit rim on characters and props (not on merged buildings): helps zombies read against walls
                 if (!layered && _RimStrength > 0.001)
                 {
+                    // rework 2 (research: the art-direction note's finding 12, decision X72): Fresnel^4 edges pick up
+                    // the ambient light from behind the viewer (+V) on upward-facing edges, and the sun when it is
+                    // behind the target, so a zombie's outline reads against fog and walls. Never from the flashlight.
                     half nv = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
-                    // TF2-style: Fresnel x facing up x the ambient light (upward-facing edges catch the sky)
-                    half upRim = saturate(inputData.normalWS.y * 0.7h + 0.3h);
-                    color.rgb += _RimColor.rgb * pow(1.0h - nv, _RimPower) * _RimStrength * 0.9h * upRim * inputData.bakedGI * s.occlusion;
+                    half fres = pow(1.0h - nv, max(_RimPower, 3.0h));
+                    half upRim = saturate(inputData.normalWS.y * 0.6h + 0.4h);
+                    half3 amb = SampleSH(inputData.viewDirectionWS) * upRim;
+                    Light key = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+                    half back = saturate(dot(-key.direction, inputData.viewDirectionWS)) * saturate(dot(inputData.normalWS, key.direction) * 0.5h + 0.6h);
+                    half3 keyRim = key.color * (key.shadowAttenuation * back * 0.8h);
+                    color.rgb += _RimColor.rgb * fres * _RimStrength * 2.2h * (amb + keyRim) * s.occlusion;
                 }
 
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);

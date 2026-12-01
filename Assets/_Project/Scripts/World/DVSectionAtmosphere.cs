@@ -149,7 +149,8 @@ namespace ZS
             switch ((section ?? "").ToLowerInvariant())
             {
                 case "riverside":
-                    z.day = Profile.Make("#C9A982", 455f, "#7D8FA8", "#8A7B62", "#2E2A22", 0.006f, groundY, 15f, 0.3f, 0.15f, 1.25f, 3200f, 8f, 270f, 0.85f);
+                    // rework 2: the golden haze a little less orange (the remaster's aerials turned sepia)
+                    z.day = Profile.Make("#B89E7E", 455f, "#7D8FA8", "#8A7B62", "#2E2A22", 0.006f, groundY, 15f, 0.3f, 0.15f, 1.25f, 3200f, 8f, 270f, 0.85f);
                     z.night = Profile.Make("#2B3138", 150f, "#151A22", "#12151A", "#0B0C0D", 0.012f, groundY, 15f, 0.5f, 0.3f);
                     z.signature = Profile.Make("#7B858C", 170f, "#59636E", "#454B4A", "#1C1D1C", 0.012f, groundY, 15f, 1f, 0.8f, 0.6f, 7500f, float.NaN, float.NaN, 0.4f);
                     break;
@@ -159,7 +160,9 @@ namespace ZS
                     z.signature = z.night;
                     break;
                 case "bog":
-                    z.day = Profile.Make("#C8CEC9", 55f, "#C9CFCB", "#A9AE9B", "#3B3A2C", 0.03f, groundY + 1f, 8f, 1f, 0.6f, 0.45f, 5500f, float.NaN, float.NaN, 0.35f);
+                    // rework 2: the sea fret darker than the sky and a little thinner, so reeds and dead trees layer into
+                    // it instead of the whole fen turning white (owner: "flat grey fog")
+                    z.day = Profile.Make("#A4AAA5", 75f, "#B9BFBB", "#9DA290", "#3B3A2C", 0.025f, groundY + 1f, 8f, 1f, 0.6f, 0.45f, 5500f, float.NaN, float.NaN, 0.35f);
                     z.night = Profile.Make("#3A4038", 35f, "#12140F", "#0F110D", "#090907", 0.04f, groundY + 1f, 8f, 1f, 0.6f);
                     z.signature = z.day;
                     break;
