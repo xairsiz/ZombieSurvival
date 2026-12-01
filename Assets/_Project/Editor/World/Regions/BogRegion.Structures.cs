@@ -185,7 +185,8 @@ namespace ZS.EditorTools.World
                 Col(colliders, "HeightBarrier_post", hb.MultiplyPoint3x4(new Vector3(s * hx, 1.2f, 0f)), hb.rotation, new Vector3(0.18f, 2.4f, 0.18f));
             }
             int bars = Mathf.CeilToInt(hx * 2f / 0.9f);
-            for (int i = 0; i < bars; i++) LBox(g, i % 2 == 0 ? "Yellow" : "SteelDark", hb, new Vector3(-hx + (i + 0.5f) * (hx * 2f / bars), 2.3f, 0f), new Vector3(hx * 2f / bars, 0.2f, 0.16f));
+            // hazard yellow, not the yellow-tinted tread plate: in build11's photo the bar read as a dark gantry
+            for (int i = 0; i < bars; i++) LBox(g, i % 2 == 0 ? "SignYellow" : "SteelDark", hb,new Vector3(-hx + (i + 0.5f) * (hx * 2f / bars), 2.3f, 0f), new Vector3(hx * 2f / bars, 0.2f, 0.16f));
             Col(colliders, "HeightBarrier_bar", hb.MultiplyPoint3x4(new Vector3(0f, 2.3f, 0f)), hb.rotation, new Vector3(hx * 2f, 0.2f, 0.16f));
             // dead lamp posts down the road, every 32 m on the north verge, the arm out over the road. (Ninth playtest
             // item 18: they were placed at a fixed z = 6 while the road bends from z = 0 to z = 8 towards the car park,
