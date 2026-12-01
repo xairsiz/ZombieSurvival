@@ -278,57 +278,64 @@ namespace ZS.Tests
             var p = HutSpot(out var dir, out bool hut);
             if (!hut) p = Lane(10f, out dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
-            var z = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 1.4f), Quaternion.LookRotation(-dir), null);
-            z.maxHealth = z.health = 5000f;
-            z.SetSenses(SightSense.None, HearingSense.Poor, 0f);
-            AlwaysAnimate(z);
-            yield return new WaitForSeconds(0.5f);
-            var an = z.GetComponentInChildren<Animator>();
-            var chest = an.GetBoneTransform(HumanBodyBones.Chest) ?? an.GetBoneTransform(HumanBodyBones.Spine);
-            // a punch on the chest, as in the playtest (fists: melee, no blade)
-            var info = new DamageInfo { amount = 8f, point = chest.position + z.transform.forward * 0.15f, direction = -z.transform.forward, melee = true };
-            z.TakeDamage(info);
-            yield return null;
-            yield return null;
-            var wounds = z.GetComponentsInChildren<MeshRenderer>().Where(r => r.name == "Wound").ToList();
-            Assert.Greater(wounds.Count, 0, "a punch should leave a mark");
-            // the player's own view of it, as in the playtest
-            gm.Player.LookAt(chest.position);
-            yield return null;
-            Capture(hut ? "rw3_wound_hut_view" : "rw3_wound_view");
-            Debug.Log($"[Test] wound: punched in {(hut ? "the Reserve Centre hut" : "a street")}");
-            var w = wounds[0];
-            Assert.IsTrue(ZombieGore.I.WoundNow(w, out var fresh, out var freshGloss), "the wound's look");
-            Color fl = fresh.linear;
-            Debug.Log($"[Test] wound fresh: sRGB {fresh} (linear R {fl.r:0.000}), gloss {freshGloss:0.00}, shader {w.sharedMaterial.shader.name}");
-            Assert.Greater(fl.r, 0.1f, "fresh blood should be red, not black (linear red reflectance)");
-            Assert.Greater(fresh.r, 4f * Mathf.Max(0.01f, fresh.g), "fresh blood should be red");
-            Assert.Greater(freshGloss, 0.6f, "fresh blood is wet");
-            // what is drawn: a close look along the wound's own normal, the pose held still; the wound's pixels are the
-            // ones that change when it is hidden
-            an.enabled = false;
-            // zoomed in from where you stand, else along the wound's normal, else straight out from the chest through it
-            // (in the hut the first two saw no pixel of it once: an arm in the way)
-            Vector3 outward = w.transform.position - chest.position; outward.y = 0f;
-            outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : z.transform.forward;
-            // a hunched walker's chest faces the floor: look from every side and keep the view that sees most of it
-            var eyes = new List<Vector3>();
-            if (Camera.main) eyes.Add(Camera.main.transform.position);
-            foreach (var d in new[] { w.transform.up, outward, z.transform.forward, z.transform.forward - Vector3.up * 0.8f, -z.transform.forward,
-                                      z.transform.right, -z.transform.right, Vector3.up, -Vector3.up })
-                eyes.Add(w.transform.position + d.normalized * 0.5f);
-            Vector3 eye = eyes[0];
-            Color px = Color.black; int drawn = 0; float red = 0f;
-            foreach (var e in eyes)
+            // the walkers are drawn at random (three bodies); a wound under a jacket or under a body bent double is not
+            // seen from anywhere, so up to three zombies are punched until one shows its wound (the look is checked on
+            // every one, the drawn colour on the one that shows it)
+            Zombie z = null; Animator an = null; Transform chest = null; MeshRenderer w = null;
+            Color fresh = default; float freshGloss = 0f;
+            Vector3 eye = Vector3.zero; Color px = Color.black; int drawn = 0; float red = 0f;
+            for (int attempt = 0; attempt < 3 && drawn <= 100; attempt++)
             {
-                // a view from inside the floor or a wall sees nothing of it
-                if (Physics.Linecast(w.transform.position + (e - w.transform.position).normalized * 0.05f, e, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
-                var c = Sample(e, w.transform.position, w, "rw3_wound_try", out int n, out float rd);
-                if (n > drawn) { drawn = n; px = c; red = rd; eye = e; }
+                if (z) { an.enabled = true; z.Despawn(); yield return null; }
+                z = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 1.4f), Quaternion.LookRotation(-dir), null);
+                z.maxHealth = z.health = 5000f;
+                z.SetSenses(SightSense.None, HearingSense.Poor, 0f);
+                AlwaysAnimate(z);
+                yield return new WaitForSeconds(0.5f);
+                an = z.GetComponentInChildren<Animator>();
+                chest = an.GetBoneTransform(HumanBodyBones.Chest) ?? an.GetBoneTransform(HumanBodyBones.Spine);
+                // a punch on the chest, as in the playtest (fists: melee, no blade)
+                var info = new DamageInfo { amount = 8f, point = chest.position + z.transform.forward * 0.15f, direction = -z.transform.forward, melee = true };
+                z.TakeDamage(info);
+                yield return null;
+                yield return null;
+                var wounds = z.GetComponentsInChildren<MeshRenderer>().Where(r => r.name == "Wound").ToList();
+                Assert.Greater(wounds.Count, 0, "a punch should leave a mark");
+                // the player's own view of it, as in the playtest
+                gm.Player.LookAt(chest.position);
+                yield return null;
+                Capture((hut ? "rw3_wound_hut_view" : "rw3_wound_view") + (attempt > 0 ? "_" + attempt : ""));
+                Debug.Log($"[Test] wound: punched in {(hut ? "the Reserve Centre hut" : "a street")}, {z.name}");
+                w = wounds[0];
+                Assert.IsTrue(ZombieGore.I.WoundNow(w, out fresh, out freshGloss), "the wound's look");
+                Color fl = fresh.linear;
+                Debug.Log($"[Test] wound fresh: sRGB {fresh} (linear R {fl.r:0.000}), gloss {freshGloss:0.00}, shader {w.sharedMaterial.shader.name}");
+                Assert.Greater(fl.r, 0.1f, "fresh blood should be red, not black (linear red reflectance)");
+                Assert.Greater(fresh.r, 4f * Mathf.Max(0.01f, fresh.g), "fresh blood should be red");
+                Assert.Greater(freshGloss, 0.6f, "fresh blood is wet");
+                // what is drawn, the pose held still: the wound's pixels are the ones that change when it is hidden.
+                // From where you stand, and from every side round it; the view that sees most of it is kept
+                an.enabled = false;
+                Vector3 outward = w.transform.position - chest.position; outward.y = 0f;
+                outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : z.transform.forward;
+                var eyes = new List<Vector3>();
+                if (Camera.main) eyes.Add(Camera.main.transform.position);
+                foreach (var d in new[] { w.transform.up, outward, z.transform.forward, z.transform.forward - Vector3.up * 0.8f, -z.transform.forward,
+                                          z.transform.right, -z.transform.right, Vector3.up, -Vector3.up })
+                    eyes.Add(w.transform.position + d.normalized * 0.5f);
+                eye = eyes[0]; drawn = 0;
+                foreach (var e in eyes)
+                {
+                    // a view from inside the floor or a wall sees nothing of it
+                    if (Physics.Linecast(w.transform.position + (e - w.transform.position).normalized * 0.05f, e, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                    var c = Sample(e, w.transform.position, w, "rw3_wound_try", out int n, out float rd);
+                    if (n > drawn) { drawn = n; px = c; red = rd; eye = e; }
+                }
+                Debug.Log($"[Test] wound attempt {attempt + 1}: seen over {drawn} pixels at best");
             }
             px = Sample(eye, w.transform.position, w, "rw3_wound_fresh", out drawn, out red);
             Debug.Log($"[Test] wound fresh on screen: {px} over {drawn} pixels, {red:P0} of them red");
-            Assert.Greater(drawn, 100, "the wound should be seen in the close-up");
+            Assert.Greater(drawn, 100, "the wound should be seen in the close-up (on one of three zombies)");
             // the old wound (sRGB 0.14 albedo, linear 0.017) drew under 0.1 on every channel: none of it reads as red
             Assert.Greater(red, 0.5f, "the wound should draw red, not black");
             // five minutes later: darker and duller, still blood-coloured
