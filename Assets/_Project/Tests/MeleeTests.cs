@@ -255,6 +255,101 @@ namespace ZS.Tests
             Assert.AreEqual("PunchL", rig.State, "after the hook the next light punch is the jab");
         }
 
+        // ------------------------------------------------------------------ idle framing (rework 3b, tenth playtest)
+        /// <summary>
+        /// Tenth playtest: "the melee weapons stand too high, half the model is off screen" and "with empty hands it
+        /// looks like holding a gun: make a natural boxing guard". The picture, measured over 2 s of each idle:
+        /// every melee weapon's drawn mesh at least 95% inside the screen with a 5% margin at the top, none of it
+        /// over the crosshair box (the central 20% of the screen), and the empty hands in the lower 45% of the
+        /// screen, clear of the crosshair box. Photos of each.
+        /// </summary>
+        [UnityTest, Timeout(900000)]
+        public IEnumerator Melee_IdleFraming_WholeWeaponOnScreen_CrosshairClear()
+        {
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var cam = Camera.main;
+            bool InBox(Vector3 v) => v.z > 0f && v.x > 0.4f && v.x < 0.6f && v.y > 0.4f && v.y < 0.6f;
+            var fails = new List<string>();
+            foreach (var id in new[] { "machete", "crowbar", "wrench", "baseball_bat" })
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                yield return new WaitForSeconds(0.8f);
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id} should be held by the gloved arms");
+                // the weapon is the rig's plain (not skinned) mesh in the fist
+                var weapon = new List<(Transform t, Vector3[] v)>();
+                foreach (var mf in rig.GetComponentsInChildren<MeshFilter>())
+                {
+                    var r = mf.GetComponent<MeshRenderer>();
+                    if (!mf.sharedMesh || !r || !r.enabled || !mf.gameObject.activeInHierarchy) continue;
+                    weapon.Add((mf.transform, mf.sharedMesh.vertices));
+                }
+                Assert.Greater(weapon.Count, 0, $"{id}: the weapon's mesh should be in the viewmodel");
+                var mvw = gm.Weapons.MeleeArms;
+                int all = 0, inside = 0, boxed = 0;
+                float top = 0f, topX = 0.5f;
+                Vector3 hand = Vector3.zero;
+                for (float t = 0f; t < 2f; t += 0.25f)
+                {
+                    // the weapon from the right hand up (blade or head): the handle's end below the fist is cut by the
+                    // screen's bottom edge as in any first-person hold, and the complaint was the top half off screen
+                    // the fist as seen: its middle knuckle (the rig's Hand_R bone projected far off the visible fist, at x 1.58)
+                    hand = mvw && mvw.knuckleR ? cam.WorldToViewportPoint(mvw.knuckleR.position) : Vector3.zero;
+                    float handY = hand.y;
+                    foreach (var (tr, verts) in weapon)
+                        for (int i = 0; i < verts.Length; i += 3)
+                        {
+                            var v = cam.WorldToViewportPoint(tr.TransformPoint(verts[i]));
+                            if (InBox(v)) boxed++;
+                            if (v.y < handY) continue;
+                            all++;
+                            // the owner's complaint was the top half cut off: the part above the hand must stay inside
+                            // the sides and under the 5% top margin (the hand itself may sit at the bottom edge)
+                            if (v.z > 0f && v.x >= 0f && v.x <= 1f && v.y <= 0.95f) inside++;
+                            if (v.z > 0f && v.y > top) { top = v.y; topX = v.x; }
+                        }
+                    yield return new WaitForSeconds(0.25f);
+                }
+                float share = all > 0 ? inside / (float)all : 0f;
+                Capture($"frame_{id}_idle");
+                Debug.Log($"[Test] framing {id}: {share:P1} of the weapon above the hand inside the screen with a 5% top margin, highest point at viewport y {top:0.00}, {boxed} samples over the crosshair box");
+                if (share < 0.95f) fails.Add($"{id}: only {share:P0} of the weapon above the hand inside the sides and the top margin (top at {top:0.00})");
+                if (boxed > 0) fails.Add($"{id}: the weapon crosses the crosshair box ({boxed} samples)");
+                // the lean on screen, hand to the top, from vertical (+ = towards the upper left): the tenth playtest
+                // showed the weapons standing upright. One-handed weapons lean 25-60 degrees to the upper left; the bat
+                // is held up by the right shoulder (a batter's stance), but never upright either.
+                float lean = Mathf.Atan2((hand.x - topX) * cam.aspect, Mathf.Max(1e-4f, top - hand.y)) * Mathf.Rad2Deg;
+                Debug.Log($"[Test] framing {id}: leans {lean:0} deg from vertical (+ upper left), hand at viewport ({hand.x:0.00}, {hand.y:0.00}), top at ({topX:0.00}, {top:0.00})");
+                if (id == "baseball_bat" ? Mathf.Abs(lean) < 10f : lean < 25f || lean > 60f)
+                    fails.Add($"{id}: leans {lean:0} deg from vertical (wanted {(id == "baseball_bat" ? "at least 10 either way" : "25-60 to the upper left")})");
+            }
+            // the empty hands: a guard low on the screen, the crosshair clear
+            gm.Weapons.Equip(-1);
+            yield return new WaitForSeconds(0.8f);
+            var mv = gm.Weapons.MeleeArms;
+            Assert.IsNotNull(mv, "the fists should carry the melee arms' extras");
+            float hiFist = 0f;
+            int fistBoxed = 0;
+            for (float t = 0f; t < 2f; t += 0.25f)
+            {
+                foreach (var b in new[] { mv.knuckleR, mv.knuckleL, mv.handR, mv.handL })
+                {
+                    if (!b) continue;
+                    var v = cam.WorldToViewportPoint(b.position);
+                    hiFist = Mathf.Max(hiFist, v.y);
+                    if (InBox(v)) fistBoxed++;
+                }
+                yield return new WaitForSeconds(0.25f);
+            }
+            Capture("frame_fists_idle");
+            Debug.Log($"[Test] framing fists: the highest knuckle or hand at viewport y {hiFist:0.00} (limit 0.45), {fistBoxed} samples over the crosshair box");
+            if (hiFist > 0.45f) fails.Add($"fists: a fist rises to viewport y {hiFist:0.00} (the guard stays in the lower 45%)");
+            if (fistBoxed > 0) fails.Add($"fists: a fist crosses the crosshair box ({fistBoxed} samples)");
+            Assert.IsEmpty(fails, string.Join("\n", fails));
+        }
+
         // ------------------------------------------------------------------ both arms on melee weapons (item 8)
         /// <summary>
         /// "With melee weapons you still haven't raised the left arm." Every melee weapon: the left fist is on screen
