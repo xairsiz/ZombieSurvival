@@ -64,10 +64,14 @@ namespace ZS.EditorTools
 
         static readonly MeleePack[] MeleePacks =
         {
-            // the weapon in the right fist, the left fist up in a loose guard; the bat too (a two-handed hold bent the
-            // left wrist 80-100 degrees on these arms: open work)
+            // the weapon in the right hand, the fingers closed round its handle (rework 3, ninth playtest item 4: the
+            // handle sat in front of a fixed fist), the left fist up in a loose guard
             new MeleePack { id = "melee1h", fbx = "source/R2_Melee1H.fbx", report = "source/R2_Melee1H.json",
-                            weapons = new[] { "baseball_bat", "crowbar", "machete", "wrench" }, clips = SwingClips },
+                            weapons = new[] { "crowbar", "machete", "wrench" }, clips = SwingClips },
+            // the bat in both hands (rework 3): the right hand on the handle, the left a hand's width under it near the
+            // knob, both closed round it (Tools/Blender/melee/bat.json); a forehand and an overhead chop
+            new MeleePack { id = "bat", fbx = "source/R2_Bat.fbx", report = "source/R2_Bat.json",
+                            weapons = new[] { "baseball_bat" }, clips = SwingClips },
             // the torch pointed ahead from a fist low on the right (the beam is the camera's), the left fist guarding
             new MeleePack { id = "torch", fbx = "source/R2_Torch.fbx", report = "source/R2_Torch.json", wristMax = 55f,
                             weapons = new[] { "flashlight" }, clips = SwingClips },

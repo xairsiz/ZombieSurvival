@@ -29,7 +29,9 @@ if cfg.get("swingsFrom"):                  # the torch swings like the one-hande
     _src = json.load(open(os.path.join(os.path.dirname(M.absp(_args[0])), cfg["swingsFrom"])))
     for _k in ("PunchR", "PunchL"):
         cfg[_k] = _src[_k]
-rig = M.Rig(cfg["rig"])
+# rework 3 (ninth playtest item 4): the handle's axis on the palm and the fingers closed round it ("wrap"), for a
+# handle of this radius (metres)
+rig = M.Rig(cfg["rig"], handle_radius=cfg.get("handleRadius", 0.014))
 TWO = cfg.get("twoHanded", False)
 SPACING = cfg.get("handSpacing", 0.095)
 BASE = {s: V(cfg.get("shoulders", {}).get(s, (0, 0, 0))) for s in ("R", "L")}
@@ -169,10 +171,11 @@ for name in ("PunchR", "PunchL"):
         pose, n, hit = swing_fn(cfg[name])
         clips.append((name, n, pose, hit + 1, False))
 
-LF = cfg.get("leftFingers", "fist:72")
-# the right hand round the handle: the pistol grip's own fingers wrap a 3 x 5 cm grip and read as an open hand from
-# the palm side on a round 3 cm handle (the first in-game swing photos), so a closed fist by default
-RF = cfg.get("rightFingers", "fist:80")
+LF = cfg.get("leftFingers", "fist2:90")
+# the right hand round the handle. Rework 2 closed it into a fixed 80-degree fist with the handle left on the pistol
+# grip's axis: the fingers curled through the handle and it showed in front of them (ninth playtest item 4). Now the
+# fingers close round the handle until they meet it ("wrap", melee_rig.close_fingers), the thumb over it.
+RF = cfg.get("rightFingers", "wrap")
 fing = (lambda f: {"R": RF, "L": RF}) if TWO else (lambda f: {"R": RF, "L": LF})
 report = []
 for name, n, pose, hit, loop in clips:
@@ -213,5 +216,5 @@ if cfg.get("renders"):
 
 if cfg.get("out"):
     rig.export(cfg["out"], report[0]["name"])
-    json.dump({"clips": report}, open(M.absp(cfg["report"]), "w"), indent=1)
+    json.dump({"clips": report, "hands": getattr(rig, "solves", {})}, open(M.absp(cfg["report"]), "w"), indent=1)
     print(f"REPORT {M.absp(cfg['report'])}")

@@ -193,14 +193,28 @@ def based(fn, extra=None):
     return g
 
 
-TIGHT = f"fist:{cfg.get('fist', 92)}"
+# Rework 3 (ninth playtest item 2: "the hands look as if they have no fingers, the fingers sit too far in"): the fist
+# is set by its anatomical joint angles (melee_rig 'fist': knuckles 80-89, middle joints 98-104, end joints 45-50,
+# fistAngles in the config) with the thumb solved across the index and middle fingers' middle segments. The old
+# 'fist:92' bent every joint by one scale (95, 102, 64 degrees plus 8 at the knuckle base): the fingers folded into
+# the palm and the fist read as a mitt.
+if cfg.get("fistAngles"):
+    rig.fist_spec = cfg["fistAngles"]
+TIGHT = "fist"
+
+
+def looser(k):
+    """The old 0-95 fist scale (92 = closed) as a share of the new fist."""
+    return f"fist2:{min(100, max(0, round(float(k) / 92.0 * 20.0) * 5)):.0f}"
+
+
 clips = [("Idle", IDLE_N, based(idle), fixed(TIGHT), None, True),
          ("Walk", WALK_N, based(walk), fixed(TIGHT), None, True),
-         ("Run", RUN_N, based(run, P.get("runShoulders")), fixed(f"fist:{cfg.get('runFist', 80)}"), None, True),
+         ("Run", RUN_N, based(run, P.get("runShoulders")), fixed(looser(cfg.get('runFist', 80))), None, True),
          ("Jab", JAB_N, based(jab), fixed(TIGHT), JAB_HIT + 1, False),
          ("Cross", CROSS_N, based(cross), fixed(TIGHT), CROSS_HIT + 1, False),
          ("Hook", HOOK_N, based(hook), fixed(TIGHT), HOOK_HIT + 1, False),
-         ("Inspect", INSPECT_N, based(inspect), lambda f: {s: f"fist:{insp_fing[s].at(f):.0f}" for s in ("R", "L")}, None, False)]
+         ("Inspect", INSPECT_N, based(inspect), lambda f: {s: (TIGHT if insp_fing[s].at(f) >= 90 else looser(insp_fing[s].at(f))) for s in ("R", "L")}, None, False)]
 only = cfg.get("only")
 report = []
 for name, n, pose, fing, hit, loop in clips:
@@ -216,8 +230,11 @@ if cfg.get("renders"):
             return sorted({1, max(1, h - 3), max(1, h - 1), h, min(n, h + 3), min(n, h + 7), n})
         return sorted({1, n // 4, n // 2, 3 * n // 4, n} if rep["name"] != "Inspect" else set(range(1, n + 1, 10)))
     rig.renders(M.absp(cfg["renders"]), [(r["name"], frames(r)) for r in report])
+    if cfg.get("renderAim"):
+        # the right fist magnified from the same eye (judged at the size the player sees it)
+        rig.renders(M.absp(cfg["renders"] + "_zoom"), [(r["name"], frames(r)[:2]) for r in report], fov=cfg.get("renderFov", 24.0), aim=cfg["renderAim"])
 
 if cfg.get("out"):
     rig.export(cfg["out"], report[0]["name"])
-    json.dump({"clips": report}, open(M.absp(cfg["report"]), "w"), indent=1)
+    json.dump({"clips": report, "hands": getattr(rig, "solves", {})}, open(M.absp(cfg["report"]), "w"), indent=1)
     print(f"REPORT {M.absp(cfg['report'])}")
