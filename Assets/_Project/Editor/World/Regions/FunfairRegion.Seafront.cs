@@ -106,6 +106,9 @@ namespace ZS.EditorTools.World
             foreach (var o in list)
             {
                 float s0 = Mathf.Clamp(o.x - o.y * 0.5f, 0f, len), s1 = Mathf.Clamp(o.x + o.y * 0.5f, 0f, len);
+                // MAP010 (buildings stream): the building audit checks every doorway (not the ghost train's car doors,
+                // which open onto its 0.9 m loading platform)
+                if (o.w <= 0f && colParent && !(colParent.parent && colParent.parent.name.Contains("GhostTrain"))) ZS.BuildingAudit.MarkDoor(colParent, a + dir * o.x, Quaternion.LookRotation(Vector3.Cross(dir, Vector3.up), Vector3.up), o.y, o.z, t, colParent.parent ? colParent.parent.name : colParent.name);
                 Piece(cur, s0, 0f, h);
                 if (o.w > 0f) Piece(s0, s1, 0f, o.w);
                 Piece(s0, s1, o.z, h);
@@ -745,13 +748,19 @@ namespace ZS.EditorTools.World
             fm.Box(new Vector3(-3.4f, 2.45f, -hd - 0.24f), new Vector3(0.14f, 0.5f, 0.02f), M("paintGreen"));
             fm.Emit(st, "StationWalls");   // before the door: Emit flushes everything gathered so far
             // the door, left ajar; planks nailed over the big window; sandbags at the step
-            var door = Node(st, "Door", new Vector3(-hw + 3.1f - 0.55f, 0f, -hd), -70f);
+            // MAP010: the leaf stood 70 degrees open, its far edge (and its collider) in the 1.1 m doorway of the
+            // section's safe room; it now stands open past square, along the inside wall
+            var door = Node(st, "Door", new Vector3(-hw + 3.1f - 0.55f, 0f, -hd), -95f);
             fm.Box(new Vector3(0.55f, 1.05f, 0f), new Vector3(1.08f, 2.1f, 0.05f), M("paintBlue"));
             fm.Emit(door, "DoorLeaf");
             Col(door, new Vector3(0.55f, 1.05f, 0f), new Vector3(1.08f, 2.1f, 0.06f));
             for (int i = 0; i < 4; i++)
-                fm.Box(new Vector3(-hw + 6.6f, 1.25f + i * 0.33f, -hd - 0.17f), new Vector3(1.9f, 0.2f, 0.04f), Quaternion.Euler(0f, 0f, R(-8f, 8f)), M("timber"));
-            fm.Box(new Vector3(-hw + 1.3f, 1.6f, -hd), new Vector3(1.2f, 1.2f, 0.03f), M("windowLit"));
+                fm.Box(new Vector3(-hw + 6.6f, 1.25f + i * 0.33f, -hd - 0.125f - 0.02f), new Vector3(1.9f, 0.2f, 0.04f), Quaternion.Euler(0f, 0f, R(-8f, 8f)), M("timber"));   // MAP010: on the wall face (they stood 2.5 cm off it)
+            // MAP010: this window was a pane of the emissive "lit window" fill, which from inside the safe room read as a
+            // flat cream panel; it is glass with a timber cross bar now
+            fm.Box(new Vector3(-hw + 1.3f, 1.6f, -hd), new Vector3(1.2f, 1.2f, 0.03f), M("glass"));
+            fm.Box(new Vector3(-hw + 1.3f, 1.6f, -hd), new Vector3(0.05f, 1.2f, 0.07f), M("timber"));
+            fm.Box(new Vector3(-hw + 1.3f, 1.75f, -hd), new Vector3(1.2f, 0.05f, 0.07f), M("timber"));
             // a lookout box on the roof, flagpole
             fm.Box(new Vector3(2.4f, h + 1.4f, 1.2f), new Vector3(2.4f, 2.2f, 2.4f), M("plaster"));
             fm.Box(new Vector3(2.4f, h + 1.6f, 1.2f - 1.21f), new Vector3(2.0f, 0.9f, 0.04f), M("windowLit"));
@@ -780,7 +789,7 @@ namespace ZS.EditorTools.World
             _ = desk;
             foreach (Transform piece in furn) if (!piece.GetComponent<LootSpawnPoint>()) MeshCombiner.CombineExcluding(piece, null);
             // the safe-room mark (second-pass plan WR5): a chalk cross by the door and a hurricane lamp over it
-            var mark = Node(st, "SafeRoomMark", new Vector3(-hw + 4.3f, 0f, -hd - 0.15f));
+            var mark = Node(st, "SafeRoomMark", new Vector3(-hw + 4.3f, 0f, -hd - 0.125f - 0.005f));   // MAP010: chalk on the wall face (it stood 2.5 cm off)
             var mk2 = new FunMesh();
             mk2.Box(new Vector3(0f, 1.5f, 0f), new Vector3(0.07f, 0.75f, 0.01f), Quaternion.Euler(0f, 0f, 40f), M("paintWhite"));
             mk2.Box(new Vector3(0f, 1.5f, 0f), new Vector3(0.07f, 0.75f, 0.01f), Quaternion.Euler(0f, 0f, -40f), M("paintWhite"));

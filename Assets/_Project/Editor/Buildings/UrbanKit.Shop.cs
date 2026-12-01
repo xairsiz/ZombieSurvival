@@ -92,7 +92,8 @@ namespace ZS.EditorTools
             foreach (float s in new[] { -1f, 1f })
                 Slab(k, Near, "LeanToGable", pal.wallTag, new[] { new Vector3(s * hw, h1 + 0.03f, mainBack), new Vector3(s * hw, h1 + 1.17f, mainBack), new Vector3(s * hw, h1 + 0.03f, -hd + 0.22f) }, new Vector3(-0.22f * s, 0f, 0f), pal.wall);
             if (k.Chance(0.65f))
-                Chimney(k, k.Chance(0.5f) ? hw : -hw, (hd + mainBack) * 0.5f, ridge - 0.9f, ridge + k.R(0.9f, 1.2f), 1.0f, 0.58f, k.rng.Next(2, 5), k.Chance(0.25f));
+                // MAP010: on its own side of the party wall, not half over the gable at the end of a row
+                Chimney(k, (k.Chance(0.5f) ? 1f : -1f) * (hw - 0.6f), (hd + mainBack) * 0.5f, ridge - 0.9f, ridge + k.R(0.9f, 1.2f), 1.0f, 0.58f, k.rng.Next(2, 5), k.Chance(0.25f));
             Rainwater(k, front, -hw, hw, eY - 0.135f, -hw + 0.2f, h1 + 0.45f);
             Rainwater(k, upBack, -hw, hw, eY - 0.135f, 99f, 0.05f, false, false);
             Rainwater(k, back, -hw, hw, h1 + 0.05f - 0.13f, hw - 0.3f, 0.05f, false, false);

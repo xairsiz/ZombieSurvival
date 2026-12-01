@@ -194,6 +194,9 @@ namespace ZS.EditorTools.World
         {
             var a = b.TransformPoint(new Vector3(doorX, 0, frontZ)); var e = b.TransformPoint(new Vector3(doorX, 0, frontZ + 3.5f));
             doorLanes.Add((new Vector2(a.x - C.origin.x, a.z - C.origin.z), new Vector2(e.x - C.origin.x, e.z - C.origin.z)));
+            // MAP010 (buildings stream): the building audit checks the doorways of the buildings you can go into
+            if (b.name.StartsWith("Terrace_Open") || b.name.StartsWith("Shop_") || b.name.Contains("Safehouse"))
+                ZS.BuildingAudit.MarkDoor(b, new Vector3(doorX, 0f, frontZ - 0.175f), Quaternion.identity, 1.1f, 2.1f, 0.35f, b.name);
         }
 
         bool InDoorLane(Vector2 p, float r = 1.1f)
@@ -762,7 +765,9 @@ namespace ZS.EditorTools.World
             var plate = Sign("Mans", "Y Mans", new Color(0.18f, 0.18f, 0.2f), new Color(0.88f, 0.84f, 0.7f), 2f, true);
             SignBoard(f, new Vector3(1.4f, 1.9f, 0.08f), 0.6f, 0.3f, plate, mats["trimBlack"], 0.02f);
             // the door stands half open; sandbags and boards inside; a lantern burns on the table
-            Part(f, "Door", Box(new Vector3(1.1f, 2.2f, 0.07f)), mats["paint0"], new Vector3(0.35f, 1.15f, -0.5f), new Vector3(0, -65, 0));
+            // MAP010: the leaf stood 65 degrees open across the doorway (hinged on the outer face line); it now hangs on the
+            // inner corner of the right jamb (x 0.6, z -0.3), swung 95 degrees along the hall wall, clear of the opening
+            Part(f, "Door", Box(new Vector3(1.1f, 2.2f, 0.07f)), mats["paint0"], new Vector3(0.635f + 0.55f * 0.087f, 1.15f, -0.3f - 0.55f * 0.996f), new Vector3(0, -85, 0));
             Block(f, "Step", new Vector3(0, -0.05f, 0.4f), new Vector3(2f, 0.3f, 0.8f), mats["trimStone"]);
             // the garden wall and gate piers onto the road
             var gw = new MB();
@@ -802,7 +807,8 @@ namespace ZS.EditorTools.World
             Container(B, cab, "lt_kitchen", "Larder", 1, 3, null, 0.1f);
             for (int i = 0; i < 3; i++)
                 ModelBuilder.Cyl(fur, "CleanWaterDrum", new Vector3(-hw + 0.6f + i * 0.5f, 0.42f, -hd + 0.5f), 0.22f, 0.7f, new Color(0.2f, 0.4f, 0.62f), default, 1f, 0.3f);
-            var map = BuildKit.Node(t, "MapBoard", new Vector3(-hw + 0.33f, 1.55f, 1.6f), 90).transform;
+            // MAP010: on the side wall's inner face (-hw + 0.3); it stood 2.25 cm off it
+            var map = BuildKit.Node(t, "MapBoard", new Vector3(-hw + 0.3f + 0.0075f, 1.55f, 1.6f), 90).transform;
             Deco(map, "Map", Vector3.zero, new Vector3(1.3f, 0.9f, 0.015f), new Color(0.82f, 0.78f, 0.62f), 0.005f, default, 0f);
             for (int i = 0; i < 5; i++)
                 Deco(map, "Paper", new Vector3(C.R(-0.5f, 0.5f), C.R(-0.3f, 0.3f), 0.012f), new Vector3(0.09f, 0.09f, 0.004f), new Color(0.7f, 0.12f, 0.1f), 0.03f, default, 0f);
