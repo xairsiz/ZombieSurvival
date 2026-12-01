@@ -474,67 +474,85 @@ namespace ZS.Tests
                     Assert.AreEqual(flashes + 1, Effects.I.Flashes, $"{id}: a shot should make one flash");
                     var main = Camera.main;
                     int w = ShotW, h = ShotH;
-                    // both pictures in the shot's own frame (made a frame apart, vt4, the pose moved between them and the
-                    // whole gun counted as flash: 4-19% of the screen)
-                    float timeScale = Time.timeScale;
-                    var layers = ToProbeLayer(rig.gameObject);
-                    Effects.I.ShowLastFlash(false, false);
-                    var without = RenderProbeLayer(main);
-                    Effects.I.ShowLastFlash(true, false);
-                    var with = RenderProbeLayer(main);
-                    Effects.I.ShowLastFlash(true, true);
-                    RestoreLayers(layers);
-                    Capture($"flash_{id}_{(aimed ? "aimed" : "hip")}");
-                    // covered: any visible change; the core: pixels made brighter than 0.9 (research P0-3 caps its height);
-                    // white-hot: all three channels saturated
-                    int covered = 0, hot = 0, coreTop = -1, coreBottom = h;
-                    for (int i = 0; i < with.Length; i++)
-                    {
-                        if (Differ(without[i], with[i], 12)) covered++;
-                        if (with[i].r >= 250 && with[i].g >= 250 && with[i].b >= 250 && !(without[i].r >= 250 && without[i].g >= 250 && without[i].b >= 250)) hot++;
-                        float lum = (0.2126f * with[i].r + 0.7152f * with[i].g + 0.0722f * with[i].b) / 255f;
-                        float lum0 = (0.2126f * without[i].r + 0.7152f * without[i].g + 0.0722f * without[i].b) / 255f;
-                        if (lum > 0.9f && lum0 <= 0.9f) { int y = i / w; coreTop = Mathf.Max(coreTop, y); coreBottom = Mathf.Min(coreBottom, y); }
-                    }
-                    SavePng(with, w, h, $"flash_{id}_{(aimed ? "aimed" : "hip")}_alone");
-                    float share = (float)covered / with.Length, hotShare = (float)hot / with.Length;
-                    float coreHeight = coreTop >= coreBottom ? (coreTop - coreBottom + 1f) / h : 0f;
-                    float life = Effects.I.LastFlashLife;
-                    var light = Effects.I.LastFlashLight;
+                    string mode = aimed ? "aimed" : "hip";
+                    float life = Effects.I.LastFlashLife;                       // the cards' life, read on the shot's frame
                     var kind = WeaponHandler.FlashKindOf(stack.Weapon);
-                    Debug.Log($"[Test] muzzle flash {id} {(aimed ? "aimed" : "hip")}: covers {share * 100f:0.00}% of the screen, its core {coreHeight * 100f:0.0}% of the height, white-hot {hotShare * 100f:0.000}%, shows {life * 1000f:0} ms, light {(light ? light.intensity : 0f):0.0} over {(light ? light.range : 0f):0.0} m");
-                    // the master plan's X4, three measures: (b) the flash cards' coverage (pistol, SMG and AK 3% hip / 2%
-                    // aimed; revolver and Desert Eagle 4 / 3; shotgun 6 / 5); (a) the core's height (muzzle note P0-3);
-                    // (c) every pixel the shot brightens, light spill included (10% hip / 6% aimed, shotgun 14%), below
+                    // the master plan's X4, three measures: (b) the flash's coverage (pistol, SMG and AK 3% hip / 2% aimed;
+                    // revolver and Desert Eagle 4 / 3; shotgun 6 / 5); (a) the core's height (muzzle note P0-3); (c) every
+                    // pixel the shot brightens, light spill included (10% hip / 6% aimed, shotgun 14%); and no white-out
                     float limit = kind == Effects.FlashKind.Shotgun ? (aimed ? 0.05f : 0.06f)
                                 : kind == Effects.FlashKind.Magnum || kind == Effects.FlashKind.Revolver ? (aimed ? 0.03f : 0.04f)
                                 : (aimed ? 0.02f : 0.03f);
                     float coreLimit = kind == Effects.FlashKind.Shotgun ? (aimed ? 0.14f : 0.18f)
                                     : kind == Effects.FlashKind.Magnum || kind == Effects.FlashKind.Revolver ? (aimed ? 0.09f : 0.14f)
                                     : kind == Effects.FlashKind.Rifle ? (aimed ? 0.07f : 0.12f) : (aimed ? 0.06f : 0.10f);
-                    if (share > limit) failures.Add($"{id} {(aimed ? "aimed" : "hip")}: the flash covers {share * 100f:0.0}% of the screen (limit {limit * 100f:0}%)");
-                    if (coreHeight > coreLimit) failures.Add($"{id} {(aimed ? "aimed" : "hip")}: the flash's core is {coreHeight * 100f:0.0}% of the screen's height (limit {coreLimit * 100f:0}%)");
-                    // at the hip the flash must show (aimed the slide may hide a handgun's: Half-Life 2's rule)
-                    if (!aimed && share < 0.0003f) failures.Add($"{id} hip: no flash on screen");
-                    Debug.Log($"[Test] muzzle flash {id} {(aimed ? "aimed" : "hip")} where: {Effects.I.LastFlashReport(main)}");
-                    // (c) the whole picture, light included: pixels brightened by more than 0.5 against the same frame without
-                    Effects.I.ShowLastFlash(false, false);
-                    var sceneOff = RenderScene(main);
-                    Effects.I.ShowLastFlash(true, true);
-                    var sceneOn = RenderScene(main);
-                    Time.timeScale = timeScale;
-                    int brightened = 0;
-                    for (int i = 0; i < sceneOn.Length; i++)
-                    {
-                        float l1 = (0.2126f * sceneOn[i].r + 0.7152f * sceneOn[i].g + 0.0722f * sceneOn[i].b) / 255f;
-                        float l0 = (0.2126f * sceneOff[i].r + 0.7152f * sceneOff[i].g + 0.0722f * sceneOff[i].b) / 255f;
-                        if (l1 - l0 > 0.5f) brightened++;
-                    }
-                    float brightShare = (float)brightened / sceneOn.Length;
                     float brightLimit = kind == Effects.FlashKind.Shotgun ? 0.14f : aimed ? 0.06f : 0.10f;
-                    Debug.Log($"[Test] muzzle flash {id} {(aimed ? "aimed" : "hip")}: the shot brightens {brightShare * 100f:0.00}% of the picture by more than 0.5 (limit {brightLimit * 100f:0}%)");
-                    if (brightShare > brightLimit) failures.Add($"{id} {(aimed ? "aimed" : "hip")}: the shot brightens {brightShare * 100f:0.0}% of the picture (limit {brightLimit * 100f:0}%)");
-                    if (hotShare > 0.005f) failures.Add($"{id} {(aimed ? "aimed" : "hip")}: the flash whites out {hotShare * 100f:0.0}% of the screen");
+                    // The shot's three frames as the master plan defines the flash (GUN7: frame 0 the cards, the sparks and
+                    // the light's peak; +1 the sparks in flight; +2 the sparks at half). Measured on frame 0 alone, the
+                    // machine pistol's hip shot read no flash: its handguard stands 38 mm over the bore and hides the
+                    // fireball from the eye, while the player sees the sparks clear it on frames +1 and +2 (rework 2
+                    // integration). The floor takes the best single frame; every cap is checked on every frame.
+                    float bestShare = 0f;
+                    int bestFrame = 0;
+                    var perFrame = new System.Text.StringBuilder();
+                    for (int frame = 0; frame < 3; frame++)
+                    {
+                        if (frame > 0)
+                        {
+                            yield return null;
+                            Effects.I.LayOutLastFlash();                        // as LateUpdate will, for this frame's camera
+                        }
+                        // both pictures in the same frame (made a frame apart, vt4, the pose moved between them and the whole
+                        // gun counted as flash: 4-19% of the screen)
+                        var layers = ToProbeLayer(rig.gameObject);
+                        Effects.I.SetLastFlashTestView(1);                      // nothing of the flash
+                        var without = RenderProbeLayer(main);
+                        Effects.I.SetLastFlashTestView(2);                      // what this frame shows, the light off
+                        var with = RenderProbeLayer(main);
+                        Effects.I.SetLastFlashTestView(0);
+                        RestoreLayers(layers);
+                        if (frame == 0) Capture($"flash_{id}_{mode}");
+                        // covered: any visible change; the core: pixels made brighter than 0.9 (research P0-3 caps its
+                        // height); white-hot: all three channels saturated
+                        int covered = 0, hot = 0, coreTop = -1, coreBottom = h;
+                        for (int i = 0; i < with.Length; i++)
+                        {
+                            if (Differ(without[i], with[i], 12)) covered++;
+                            if (with[i].r >= 250 && with[i].g >= 250 && with[i].b >= 250 && !(without[i].r >= 250 && without[i].g >= 250 && without[i].b >= 250)) hot++;
+                            float lum = (0.2126f * with[i].r + 0.7152f * with[i].g + 0.0722f * with[i].b) / 255f;
+                            float lum0 = (0.2126f * without[i].r + 0.7152f * without[i].g + 0.0722f * without[i].b) / 255f;
+                            if (lum > 0.9f && lum0 <= 0.9f) { int y = i / w; coreTop = Mathf.Max(coreTop, y); coreBottom = Mathf.Min(coreBottom, y); }
+                        }
+                        SavePng(with, w, h, $"flash_{id}_{mode}_f{frame}_alone");
+                        float share = (float)covered / with.Length, hotShare = (float)hot / with.Length;
+                        float coreHeight = coreTop >= coreBottom ? (coreTop - coreBottom + 1f) / h : 0f;
+                        if (share > bestShare) { bestShare = share; bestFrame = frame; }
+                        // (c) the whole picture, light included: pixels brightened by more than 0.5 against the same frame
+                        Effects.I.SetLastFlashTestView(1);
+                        var sceneOff = RenderScene(main);
+                        Effects.I.SetLastFlashTestView(0);
+                        var sceneOn = RenderScene(main);
+                        int brightened = 0;
+                        for (int i = 0; i < sceneOn.Length; i++)
+                        {
+                            float l1 = (0.2126f * sceneOn[i].r + 0.7152f * sceneOn[i].g + 0.0722f * sceneOn[i].b) / 255f;
+                            float l0 = (0.2126f * sceneOff[i].r + 0.7152f * sceneOff[i].g + 0.0722f * sceneOff[i].b) / 255f;
+                            if (l1 - l0 > 0.5f) brightened++;
+                        }
+                        float brightShare = (float)brightened / sceneOn.Length;
+                        var light = Effects.I.LastFlashLight;
+                        Debug.Log($"[Test] muzzle flash {id} {mode} frame {frame}: covers {share * 100f:0.00}% of the screen, its core {coreHeight * 100f:0.0}% of the height, white-hot {hotShare * 100f:0.000}%, brightens {brightShare * 100f:0.00}% (limit {brightLimit * 100f:0}%), light {(light && light.enabled ? light.intensity : 0f):0.0}");
+                        Debug.Log($"[Test] muzzle flash {id} {mode} frame {frame} where: {Effects.I.LastFlashReport(main)}");
+                        perFrame.Append($" f{frame} {share * 100f:0.00}%");
+                        if (share > limit) failures.Add($"{id} {mode} frame {frame}: the flash covers {share * 100f:0.0}% of the screen (limit {limit * 100f:0}%)");
+                        if (coreHeight > coreLimit) failures.Add($"{id} {mode} frame {frame}: the flash's core is {coreHeight * 100f:0.0}% of the screen's height (limit {coreLimit * 100f:0}%)");
+                        if (brightShare > brightLimit) failures.Add($"{id} {mode} frame {frame}: the shot brightens {brightShare * 100f:0.0}% of the picture (limit {brightLimit * 100f:0}%)");
+                        if (hotShare > 0.005f) failures.Add($"{id} {mode} frame {frame}: the flash whites out {hotShare * 100f:0.0}% of the screen");
+                    }
+                    Debug.Log($"[Test] muzzle flash {id} {mode}: covers{perFrame}; best frame {bestFrame} at {bestShare * 100f:0.00}% of the screen; the cards show {life * 1000f:0} ms");
+                    // at the hip the flash must show on at least one of its frames (aimed the slide may hide a handgun's:
+                    // Half-Life 2's rule); the floor is the best single frame, not the frames' pixels added up
+                    if (!aimed && bestShare < 0.0003f) failures.Add($"{id} hip: no flash on screen on any of the shot's three frames (best {bestShare * 100f:0.00}%)");
                     // one 60 Hz frame; two for the .50 and the rifle's cold first shot (each shot here comes after a pause)
                     float frames = kind == Effects.FlashKind.Magnum || kind == Effects.FlashKind.Rifle ? 2f : 1f;
                     if (life > frames / 60f + 0.001f) failures.Add($"{id}: the flash shows {life * 1000f:0} ms (allowed {frames:0} frame(s) at 60 Hz)");

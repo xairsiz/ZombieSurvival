@@ -29,7 +29,8 @@ namespace ZS
             public float life, maxLife, peak;
             // rework 2: the textured parts (star, side flames, jets), each with its own gain and fade
             public readonly List<FlashPart> parts = new List<FlashPart>();
-            public int used, bornFrame;
+            public readonly List<Spark> sparks = new List<Spark>();
+            public int used, bornFrame, sparksUsed;
             public float gain, lightLife, lightMax;
             public bool twoFrames;                  // the .50's second frame at 55%
         }
@@ -41,6 +42,14 @@ namespace ZS
             public float gain, alpha, roll;
             public bool star;                       // faces down the bore (else a card along it, faded edge-on)
             public bool billboard;                  // turned to face the camera every frame
+        }
+
+        /// <summary>A hot particle thrown out of the muzzle: a streak card facing the camera, laid along its flight.</summary>
+        class Spark
+        {
+            public MeshRenderer r;
+            public Vector3 dir;                     // in the flash root's space (+Z down the bore)
+            public float speed, length, travelled;
         }
 
         readonly List<Particle> particles = new List<Particle>();
@@ -491,6 +500,8 @@ namespace ZS
             public float smokeChance, smokeGrow;
             public int smokeMin, smokeMax;
             public Vector2 smokeSize, smokeLife, smokeAlpha;
+            public int sparkMin, sparkMax;                  // spark streaks per shot (master plan GUN7, frame 0)
+            public float sparkScale, sparkCone;             // their length against the pistol's, and the cone they fly in (degrees)
         }
 
         static FlashSpec SpecOf(FlashKind k)
@@ -499,26 +510,33 @@ namespace ZS
             {
                 case FlashKind.Magnum:      // a round .50 fireball, tongues every shot, two frames
                     return new FlashSpec { star = 0.045f, bore = 4, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.13f, flameWide = 0.03f, flameChance = 1f, flames = 2, frames = 2f, light = 3f, range = 6f,
-                                           secondChance = 0.25f, secondAt = 0.12f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                                           secondChance = 0.25f, secondAt = 0.12f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f,
+                                           sparkMin = 4, sparkMax = 8, sparkScale = 1f, sparkCone = 12f };
                 case FlashKind.Revolver:    // a 5-6 petal star, and fire out of the cylinder gap to both sides
                     return new FlashSpec { star = 0.035f, bore = 4, boreStep = 0.04f, boreSize = 0.09f, flameLen = 0.10f, flameWide = 0.024f, flameChance = 0.5f, flames = 2, jetLen = 0.05f, frames = 1f, light = 3f, range = 5f,
-                                           smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                                           smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f,
+                                           sparkMin = 4, sparkMax = 8, sparkScale = 1f, sparkCone = 12f };
                 case FlashKind.Rifle:       // a long forward cone, the brake's jet up and to the right
                     return new FlashSpec { star = 0.032f, bore = 5, boreStep = 0.045f, boreSize = 0.09f, flameLen = 0.12f, flameWide = 0.024f, flameChance = 0.5f, flames = 2, jetLen = 0.09f, frames = 1f, light = 3f, range = 5f,
-                                           secondChance = 0.3f, secondAt = 0.2f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.04f, 0.06f), smokeLife = new Vector2(0.5f, 0.9f), smokeAlpha = new Vector2(0.12f, 0.22f), smokeGrow = 6f };
+                                           secondChance = 0.3f, secondAt = 0.2f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.04f, 0.06f), smokeLife = new Vector2(0.5f, 0.9f), smokeAlpha = new Vector2(0.12f, 0.22f), smokeGrow = 6f,
+                                           sparkMin = 4, sparkMax = 6, sparkScale = 1f, sparkCone = 14f };
                 case FlashKind.Smg:         // quick: at 900 rpm it flickers, never held. Its size is the master plan's (GUN8: 0.8 x
                                             // the pistol's 12 cm star, about 10 cm across). The star atlas draws its star in the
                                             // middle half of the card, so star = 0.096 shows a 9.6 cm star. At 0.048 it showed
                                             // 4.8 cm, centred 4-5 cm under the top of the front sight and rail, which hide the
                                             // muzzle from the eye at the hip: 0.01% on screen (rework 2 integration)
                     return new FlashSpec { star = 0.096f, bore = 3, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.075f, flameWide = 0.02f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.2f, range = 4f,
-                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f };
+                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f,
+                                           // sparks: the plan's 4-8 per pistol shot (it fires a pistol round; GUN8's 0.8x scales the flash's size, not the count)
+                                           sparkMin = 4, sparkMax = 8, sparkScale = 1f, sparkCone = 16f };
                 case FlashKind.Shotgun:     // a wide, short ball
                     return new FlashSpec { star = 0.048f, bore = 3, boreStep = 0.05f, boreSize = 0.12f, flameLen = 0.15f, flameWide = 0.04f, flameChance = 1f, flames = 3, frames = 1f, light = 3f, range = 6f,
-                                           smokeChance = 1f, smokeMin = 2, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f };
+                                           smokeChance = 1f, smokeMin = 2, smokeMax = 2, smokeSize = new Vector2(0.05f, 0.08f), smokeLife = new Vector2(0.6f, 1.2f), smokeAlpha = new Vector2(0.15f, 0.25f), smokeGrow = 8f,
+                                           sparkMin = 12, sparkMax = 20, sparkScale = 1f, sparkCone = 16f };
                 default:                    // the 9 mm pistol: a compact 4-petal star
                     return new FlashSpec { star = 0.028f, bore = 4, boreStep = 0.03f, boreSize = 0.08f, flameLen = 0.08f, flameWide = 0.018f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.5f, range = 4f,
-                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f };
+                                           smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f,
+                                           sparkMin = 4, sparkMax = 8, sparkScale = 1f, sparkCone = 12f };
             }
         }
 
@@ -542,7 +560,40 @@ namespace ZS
         {
             if (lastFlash == null) return;
             for (int i = 0; i < lastFlash.parts.Count; i++) lastFlash.parts[i].r.enabled = cards && i < lastFlash.used;
+            for (int i = 0; i < lastFlash.sparks.Count; i++) lastFlash.sparks[i].r.enabled = cards && i < lastFlash.sparksUsed;
             if (lastFlash.light) lastFlash.light.enabled = light;
+        }
+
+        readonly List<bool> testShown = new List<bool>();
+        bool testLight, testHeld;
+
+        /// <summary>Tests, a frame of the last flash with and without it: 1 hides it all, 2 shows what this frame shows
+        /// (cards and sparks as they are now) with the light off, 0 puts back what the frame had. (ShowLastFlash turns every
+        /// card on, which after the cards' frame would show cards the player no longer sees.)</summary>
+        public void SetLastFlashTestView(int mode)
+        {
+            if (lastFlash == null) return;
+            var rs = new List<Renderer>();
+            foreach (var p in lastFlash.parts) rs.Add(p.r);
+            foreach (var s in lastFlash.sparks) rs.Add(s.r);
+            if (!testHeld)
+            {
+                testShown.Clear();
+                foreach (var r in rs) testShown.Add(r && r.enabled);
+                testLight = lastFlash.light && lastFlash.light.enabled;
+                testHeld = true;
+            }
+            for (int i = 0; i < rs.Count; i++) if (rs[i]) rs[i].enabled = mode != 1 && testShown[i];
+            if (lastFlash.light) lastFlash.light.enabled = mode == 0 && testLight;
+            if (mode == 0) testHeld = false;
+        }
+
+        /// <summary>Tests: lays the last flash out for this frame's camera now, as LateUpdate will.</summary>
+        public void LayOutLastFlash()
+        {
+            if (lastFlash == null || !lastFlash.go || !lastFlash.go.activeSelf) return;
+            if (lastFlash.life > 0f) ApplyFlash(lastFlash, lastFlash.maxLife > 0f ? lastFlash.life / lastFlash.maxLife : 0f);
+            ApplySparks(lastFlash);
         }
 
         /// <summary>Whether the last flash is still on screen (seconds left).</summary>
@@ -565,6 +616,15 @@ namespace ZS
                 Vector3 c = cam.WorldToViewportPoint(r.bounds.center);
                 sb.Append($"; card {i}: on {r.enabled}, active {r.gameObject.activeInHierarchy}, layer {r.gameObject.layer}, at ({c.x:0.000}, {c.y:0.000}, {c.z:0.000} m), size {r.bounds.size.magnitude:0.000} m, material {(r.sharedMaterial ? r.sharedMaterial.name : "none")}");
             }
+            sb.Append($"; sparks {lastFlash.sparksUsed}");
+            for (int i = 0; i < Mathf.Min(lastFlash.sparksUsed, 8); i++)
+            {
+                var sp = lastFlash.sparks[i];
+                var t = sp.r.transform;
+                Vector3 tail = cam.WorldToViewportPoint(t.TransformPoint(new Vector3(0f, -0.5f, 0f))), head = cam.WorldToViewportPoint(t.TransformPoint(new Vector3(0f, 0.5f, 0f)));
+                Vector3 side = t.TransformVector(Vector3.right);
+                sb.Append($"; spark {i}: on {sp.r.enabled}, {sp.length * 100f:0} cm, tail ({tail.x:0.000}, {tail.y:0.000}) head ({head.x:0.000}, {head.y:0.000}, {head.z:0.00} m), {side.magnitude * 1000f:0.0} mm wide");
+            }
             return sb.ToString();
         }
 
@@ -582,6 +642,144 @@ namespace ZS
                 flameMeshes[i] = CardMesh(4 + i, false);
             }
             if (smokeMat) smoke = MakeSmokeSystem(smokeMat);
+            if (flashMat) { sparkMat = MakeSparkMaterial(flashMat); sparkMesh = SparkMesh(); }
+        }
+
+        // ------------------------------------------------------------------ spark streaks (master plan GUN7, frame 0)
+        Material sparkMat;
+        Mesh sparkMesh;
+
+        /// <summary>"Reduce muzzle flash" (master plan GUN7, an accessibility option): flash size, light and sparks halved.
+        /// Read from PlayerPrefs "dv.reduceMuzzleFlash" (1 on); no menu toggle yet (the UI stream's).</summary>
+        public static bool ReduceMuzzleFlash
+        {
+            get => PlayerPrefs.GetInt("dv.reduceMuzzleFlash", 0) == 1;
+            set => PlayerPrefs.SetInt("dv.reduceMuzzleFlash", value ? 1 : 0);
+        }
+
+        /// <summary>The flash's own material (same shader, premultiplied blending) on a streak drawn here: a soft line,
+        /// brightest at its head, in a 2,000 K orange stored premultiplied. Its green stays under the core threshold even
+        /// at the HDR gain, so a streak reads hot orange, never a white core.</summary>
+        static Material MakeSparkMaterial(Material flash)
+        {
+            const int W = 16, H = 64;
+            // linear: the premultiplied values are used as stored (read as sRGB, the colour shrank against its alpha and
+            // the streaks drew as faint grey lines; wpn-3f1)
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false, true) { name = "SparkStreak", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W - 0.5f, v = (y + 0.5f) / H;
+                    float across = Mathf.Exp(-(u * u) / (2f * 0.16f * 0.16f));
+                    float along = Mathf.Pow(v, 0.7f) * (1f - Mathf.SmoothStep(0.88f, 1f, v));   // tail fades in, the head is brightest
+                    float a = Mathf.Clamp01(across * along * 1.15f);
+                    px[y * W + x] = new Color(1f * a, 0.15f * a, 0.015f * a, a);   // about 1,900-2,000 K, linear
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var m = new Material(flash) { name = "MuzzleSparks" };
+            m.SetTexture("_BaseMap", tex);
+            m.SetTextureScale("_BaseMap", Vector2.one);
+            m.SetTextureOffset("_BaseMap", Vector2.zero);
+            return m;
+        }
+
+        /// <summary>A streak card: x across (unit width), y along its flight from the tail (-0.5) to the head (0.5).</summary>
+        static Mesh SparkMesh()
+        {
+            var m = new Mesh { name = "SparkStreak" };
+            m.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
+            m.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            m.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>
+        /// The shot's spark streaks (master plan GUN7, frame 0): unburnt powder and hot fragments thrown in a small cone
+        /// round the bore, each a streak as long as it flies in one 60 Hz frame (speed / 60, 4-25 cm). Spread evenly round
+        /// the bore with a random start, so some always fly up past the gun's top: on a gun whose handguard stands over the
+        /// muzzle (the machine pistol) the fireball itself is hidden from the eye at the hip, and hip fire showed no flash at
+        /// all (rework 2 integration). Aimed, only below the bore (GUN7's ADS damping), fewer and shorter, so nothing
+        /// crosses the front post.
+        /// </summary>
+        void SpawnSparks(Flash f, FlashSpec spec, float aim, bool suppressed, bool reduce)
+        {
+            f.sparksUsed = 0;
+            if (!sparkMat || suppressed || spec.sparkMax <= 0) return;
+            int n = Random.Range(spec.sparkMin, spec.sparkMax + 1);
+            if (aim > 0.5f) n = Mathf.Max(1, Mathf.RoundToInt(n * 0.5f));
+            if (reduce) n = Mathf.Max(1, n / 2);
+            float phase = Random.Range(0f, 360f);
+            for (int i = 0; i < n; i++)
+            {
+                if (f.sparksUsed >= f.sparks.Count)
+                {
+                    var go = new GameObject("Spark");
+                    go.transform.SetParent(f.go.transform, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = sparkMesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = sparkMat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                    f.sparks.Add(new Spark { r = mr });
+                }
+                var sp = f.sparks[f.sparksUsed++];
+                // round the bore: 0 is up, 180 down; aimed, only the lower half
+                float round = aim > 0.5f ? 180f + Mathf.Lerp(-60f, 60f, (i + 0.5f) / n) + Random.Range(-10f, 10f)
+                                         : phase + i * 360f / n + Random.Range(-15f, 15f);
+                float off = spec.sparkCone * Random.Range(0.7f, 1f) * (aim > 0.5f ? 0.6f : 1f);
+                sp.dir = Quaternion.AngleAxis(round, Vector3.forward) * (Quaternion.AngleAxis(-off, Vector3.right) * Vector3.forward);
+                // burning powder leaves the muzzle far faster than 15 m/s, so most streaks reach the 25 cm clamp (12-30 m/s:
+                // 20-25 cm); the shorter ones hid under a handguard over the muzzle at the hip (wpn-spark2, -3)
+                sp.speed = Random.Range(12f, 30f) * spec.sparkScale * (aim > 0.5f ? 0.6f : 1f);
+                sp.length = Mathf.Clamp(sp.speed / 60f, 0.04f, 0.25f);
+                sp.travelled = 0f;
+                sp.r.enabled = true;
+            }
+            for (int i = f.sparksUsed; i < f.sparks.Count; i++) f.sparks[i].r.enabled = false;
+            ApplySparks(f);
+        }
+
+        /// <summary>Lays each streak along its flight, facing the camera: whole on the shot's frame and the next (in flight),
+        /// half as bright on the one after, then gone (GUN7's frames +1 and +2).</summary>
+        void ApplySparks(Flash f)
+        {
+            if (f.sparksUsed == 0 || !f.go) return;
+            int age = Time.frameCount - f.bornFrame;
+            var cam = Camera.main;
+            var root = f.go.transform;
+            float bright = age <= 1 ? 1f : age == 2 ? 0.5f : 0f;
+            for (int i = 0; i < f.sparksUsed; i++)
+            {
+                var sp = f.sparks[i];
+                if (bright <= 0f) { sp.r.enabled = false; continue; }
+                var t = sp.r.transform;
+                // the streak is the spark's path this frame, tail to head, seen from the eye: a card through its middle,
+                // facing the eye, as long as the path's part across the line of sight. (Laid flat across the view at its
+                // full length, a spark flying mostly away from the eye drew 300 px across the screen; wpn-spark7.)
+                // flown so far: one 60 Hz frame's path per frame since the shot, as GUN7 counts the flash in frames (a
+                // slow frame, as a test's, must not throw them out of sight in one step)
+                sp.travelled = Mathf.Max(0, age) * sp.speed / 60f;
+                Vector3 w0 = root.TransformPoint(sp.dir * (0.01f + sp.travelled)), w1 = root.TransformPoint(sp.dir * (0.01f + sp.travelled + sp.length));
+                Vector3 mid = (w0 + w1) * 0.5f;
+                Vector3 view = cam ? (mid - cam.transform.position).normalized : root.forward;
+                Vector3 span = Vector3.ProjectOnPlane(w1 - w0, view);
+                float len = span.magnitude;
+                t.position = mid;
+                t.rotation = Quaternion.LookRotation(view, len > 1e-6f ? span / len : (cam ? cam.transform.up : root.up));
+                // the root carries the viewmodel lens's stretch across the view (the gun's own): the card's local length
+                // undoes it so the streak spans exactly its path; its width keeps it, as the gun does
+                float k = Mathf.Max(1e-4f, root.TransformVector(root.InverseTransformDirection(t.up)).magnitude);
+                t.localScale = new Vector3(0.009f, Mathf.Max(len, 0.004f) / k, 1f);
+                flashBlock.SetColor("_BaseColor", new Color(3.5f * bright, 3.5f * bright, 3.5f * bright, bright));
+                sp.r.SetPropertyBlock(flashBlock);
+            }
         }
 
         /// <summary>A card on one cell of the 4 x 2 flash atlas. A star lies across the bore (XY), centred; a flame lies
@@ -699,7 +897,8 @@ namespace ZS
             root.localPosition = Vector3.zero;
             root.localRotation = Quaternion.identity;
             f.used = 0;
-            float size = Random.Range(0.85f, 1.15f) * sup * (coldRifle ? 1.25f : 1f);   // small, medium or large at random
+            bool reduce = ReduceMuzzleFlash;
+            float size = Random.Range(0.85f, 1.15f) * sup * (coldRifle ? 1.25f : 1f) * (reduce ? 0.5f : 1f);   // small, medium or large at random
             if (flashMat)
             {
                 // the star across the bore, 1.2 cm ahead of the muzzle face (the gun and the front sight, drawn in front of
@@ -774,7 +973,7 @@ namespace ZS
             // the horde at night. Lives 50 ms, easing out.
             f.light.transform.localPosition = new Vector3(0f, 0f, 0.5f);
             f.light.range = spec.range;
-            f.peak = spec.light * (suppressed ? 0.25f : 1f) * Mathf.Lerp(1f, 0.8f, aim);
+            f.peak = spec.light * (suppressed ? 0.25f : 1f) * Mathf.Lerp(1f, 0.8f, aim) * (reduce ? 0.5f : 1f);
             f.light.intensity = f.peak;
             f.light.enabled = true;
             f.lightLife = f.lightMax = 0.05f;
@@ -787,6 +986,7 @@ namespace ZS
             lastFlash = f;
             Flashes++;
             ApplyFlash(f, 1f);
+            SpawnSparks(f, spec, aim, suppressed, reduce);
             // a thin wisp of smoke from the muzzle, left in the world (the player walks out of it); aimed, fainter and kept
             // below the line of sight. The first shot after a pause always smokes (a cold barrel); the rest by chance
             bool coldShot = Time.time - lastShotAt > 0.5f;
@@ -890,7 +1090,10 @@ namespace ZS
             flashes.RemoveAll(x => !x.go);
             foreach (var f in flashes)
             {
-                if (f.life <= 0f && f.lightLife <= 0f) continue;
+                // the sparks fly on through frames +1 and +2 (laid out in LateUpdate, after the camera moves); the flash
+                // stays up while they do, even when a slow frame has run its light out
+                bool sparksOn = f.sparksUsed > 0 && Time.frameCount - f.bornFrame < 3;
+                if (f.life <= 0f && f.lightLife <= 0f && !sparksOn) continue;
                 // the frame it was fired on shows it whole, whatever the order of this Update and the shot's
                 if (Time.frameCount != f.bornFrame)
                 {
@@ -903,7 +1106,7 @@ namespace ZS
                 }
                 // the light eases out over its 50 ms
                 if (f.light && f.lightMax > 0f) { float u = Mathf.Clamp01(f.lightLife / f.lightMax); f.light.intensity = f.peak * u * u; }
-                if ((f.life <= 0f && f.lightLife <= 0f) || !f.go.transform.parent)
+                if ((f.life <= 0f && f.lightLife <= 0f && !sparksOn) || !f.go.transform.parent)
                 {
                     f.life = 0f;
                     f.lightLife = 0f;
@@ -917,7 +1120,10 @@ namespace ZS
         {
             // the side cards fade as they turn edge-on to the camera, which moved this frame
             foreach (var f in flashes)
+            {
                 if (f.life > 0f && f.go && f.go.activeSelf) ApplyFlash(f, f.maxLife > 0f ? f.life / f.maxLife : 0f);
+                if (f.sparksUsed > 0 && f.go && f.go.activeSelf) ApplySparks(f);
+            }
         }
     }
 }
