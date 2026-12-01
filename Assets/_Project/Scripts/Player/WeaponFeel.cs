@@ -272,11 +272,28 @@ namespace ZS
         static Material brass, red;
         public static int Ejected { get; private set; }
 
-        public static void Eject(Vector3 at, Quaternion gun, Vector3 carried, bool shotgun)
+        /// <summary>A revolver's empties: the ejector rod pushes them out of the upturned cylinder and they fall.</summary>
+        public static void Drop(Vector3 at, Quaternion gun, Vector3 carried)
+        {
+            int before = Ejected;
+            Eject(at, gun, carried, CaseKind.Magnum);
+            if (Ejected == before) return;
+            var s = pool.Count > 0 ? pool.ToArray()[pool.Count - 1] : null;
+            if (s && s.rb) s.rb.linearVelocity = carried + Vector3.down * Random.Range(0.3f, 1.0f) + Random.insideUnitSphere * 0.4f;
+        }
+
+        /// <summary>The case a gun throws: its size and how it flies (rework 2; research "Muzzle flash, shell ejection
+        /// and gun smoke VFX", P1-3: a pistol's land 1-3 m to the right-rear, an AK's 3-6 m to the right-front).</summary>
+        public enum CaseKind { Pistol, Magnum, Smg, Rifle, Hull }
+
+        public static void Eject(Vector3 at, Quaternion gun, Vector3 carried, bool shotgun) => Eject(at, gun, carried, shotgun ? CaseKind.Hull : CaseKind.Pistol);
+
+        public static void Eject(Vector3 at, Quaternion gun, Vector3 carried, CaseKind kind)
         {
             if (!Effects.I) return;
+            bool shotgun = kind == CaseKind.Hull;
             ShellCasing s = null;
-            if (pool.Count >= 48) { s = pool.Dequeue(); if (!s) s = null; }
+            if (pool.Count >= 96) { s = pool.Dequeue(); if (!s) s = null; }
             if (!s)
             {
                 if (!caseMesh)
@@ -304,15 +321,29 @@ namespace ZS
             }
             s.hull = shotgun;
             s.GetComponent<MeshRenderer>().sharedMaterial = shotgun ? red : brass;
-            // a 9 mm case is about 19 x 10 mm, a rifle case 39 x 11, a 12-gauge hull 70 x 20 (cylinder: 2 units tall)
-            s.transform.localScale = shotgun ? new Vector3(0.02f, 0.035f, 0.02f) : new Vector3(0.010f, 0.012f, 0.010f);
+            // a 9 mm case is about 19 x 10 mm, a .357 or .50 case 33 x 10-14, a rifle case 39 x 11, a 12-gauge hull 70 x 20
+            // (cylinder: 2 units tall)
+            s.transform.localScale = kind == CaseKind.Hull ? new Vector3(0.02f, 0.035f, 0.02f)
+                                   : kind == CaseKind.Rifle ? new Vector3(0.011f, 0.0195f, 0.011f)
+                                   : kind == CaseKind.Magnum ? new Vector3(0.012f, 0.0165f, 0.012f)
+                                   : new Vector3(0.0099f, 0.0095f, 0.0099f);
             s.transform.SetPositionAndRotation(at, gun * Quaternion.Euler(0f, 0f, 90f));
             s.gameObject.SetActive(true);
             s.rb.isKinematic = false;
             Vector3 right = gun * Vector3.right, up = gun * Vector3.up, back = gun * Vector3.back;
-            s.rb.linearVelocity = carried + right * Random.Range(1.6f, 2.4f) + up * Random.Range(1.0f, 1.7f) + back * Random.Range(0.1f, 0.5f);
-            s.rb.angularVelocity = Random.insideUnitSphere * 25f;
-            s.until = Time.time + 4f;
+            // thrown relative to the gun (right, up, back), plus the carried velocity; an AK throws its cases forward
+            Vector3 v;
+            switch (kind)
+            {
+                case CaseKind.Magnum: v = right * Random.Range(2.8f, 3.6f) + up * Random.Range(1.6f, 2.2f) + back * Random.Range(0.2f, 0.5f); break;
+                case CaseKind.Smg: v = right * Random.Range(2.2f, 3.0f) + up * Random.Range(0.8f, 1.3f) + back * Random.Range(0.2f, 0.5f); break;
+                case CaseKind.Rifle: v = right * Random.Range(3.5f, 4.8f) + up * Random.Range(1.0f, 1.5f) - back * Random.Range(0.4f, 0.9f); break;
+                case CaseKind.Hull: v = right * Random.Range(1.6f, 2.4f) + up * Random.Range(1.5f, 2.0f); break;
+                default: v = right * Random.Range(2.4f, 3.2f) + up * Random.Range(1.0f, 1.6f) + back * Random.Range(0.3f, 0.7f); break;
+            }
+            s.rb.linearVelocity = carried + v;
+            s.rb.angularVelocity = Random.insideUnitSphere.normalized * Random.Range(15f, 25f);
+            s.until = Time.time + 8f;
             s.bounces = 0;
             s.nextTick = 0f;
             pool.Enqueue(s);

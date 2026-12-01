@@ -54,9 +54,35 @@ namespace ZS.EditorTools
             public Vector2 rake = new Vector2(108f, 122f);
             public float wristMax = 10f;
             public bool handInView = true;                 // false: the right hand is never seen (the AK's sits behind the eye)
+            // Rework 2 (WPN006; eighth playtest: "the Deagle is held crooked, the grip looks bad, aimed my hand covers half
+            // the gun"; "aimed, the machine pistol's front sight doesn't show and the rear one covers the screen"):
+            // the shoulders stay on the body (RiggedViewModel.bodyArms) and the gun is placed, not the arm stretched out:
+            public bool bodyArms;
+            public Vector3 hipGrip;                        // the right wrist at the hip, view space (right, up, ahead; 0: the package's hold)
+            public Vector2 hipTurn;                        // the bore at the hip: yaw (+ right) and pitch (+ up), degrees; never canted
+            public float adsRear;                          // aimed: the eye to the rear sight, metres (0: the old formula)
+            public float adsWrist;                         // aimed: the eye to the right wrist along the sight line, metres (overrides adsRear)
+            public float frontReach = 0.22f;               // the front sight is the top of this share of the gun from the muzzle
+            public bool aimSights;                         // aim along the sight line, rear notch or aperture to the front post
+            public float adsPush;                          // aimed: the gun this much further from the eye (metres)
+            // (low, so the forearms rise steeply into view from below and leave it quickly; a little ahead of the eye, as the
+            // rig's 50 cm arms are short for a body, so the aimed hands reach 40 cm out)
+            public Vector3 shoulderR = new Vector3(0.16f, -0.34f, 0.04f), shoulderL = new Vector3(-0.16f, -0.34f, 0.04f);
         }
 
         static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao };
+
+        // The handguns' hold (rework 2, WPN006): the right wrist low on the right, 27 cm out, the gun turned 6 degrees in
+        // (its left flank shows, the muzzle on the crosshair) and 3 up, never canted; aimed, the wrist 30 cm out on the
+        // sight line, the hands under the sights. Shared by the pistol, the revolver and the Desert Eagle (the same hands
+        // and clips). In the viewmodel lens's space (WeaponHandler: the guns are drawn as if by their own camera, 50
+        // degrees at the hip and 46 aimed, whatever the world's field of view; master plan X1).
+        // (Aimed by the wrist, not by the plan's rear-sight eye relief of 0.28-0.38 m: on these rigs the rear sight sits
+        // 11-20 cm ahead of the wrist, so that eye relief would bring the revolver's wrist to 10-13 cm from the eye,
+        // inside the lens keep-out sphere of GUN2. The rear sights end up 0.41-0.50 m out.)
+        static readonly Vector3 HandgunGrip = new Vector3(0.10f, -0.13f, 0.27f);
+        static readonly Vector2 HandgunTurn = new Vector2(-6f, 3f);
+        const float HandgunWrist = 0.30f;
 
         static readonly Pack[] Packs =
         {
@@ -79,6 +105,7 @@ namespace ZS.EditorTools
                 // eye with the wrist cocked 43 degrees, an upright fist under the gun (seventh playtest). Now the hand
                 // follows the grip's rake, the arm reaches out with a straight wrist and enters from the lower right.
                 id = "glock", folder = "ccransh_Pistol_fbx", fbx = "source/Armpist_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
@@ -91,20 +118,24 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
                 // the pistol rig's reload takes a magazine out of the grip; the revolver swings its cylinder out instead
                 // (procedural, WeaponHandler.ReloadPose): "it reloads with the pistol's animation" (sixth playtest)
-                craneParts = new[] { "wheel_low", "wheel_pan_low", "wheel_rot_low", "handle_low" }, spinParts = new[] { "wheel_low", "wheel_pan_low" }, craneArm = "wheel_rot_low",
+                // rounds_low: the cartridges in the chambers (Tools/Blender/vm_rounds.py), turning with the cylinder
+                craneParts = new[] { "wheel_low", "wheel_pan_low", "wheel_rot_low", "handle_low", "rounds_low" }, spinParts = new[] { "wheel_low", "wheel_pan_low", "rounds_low" }, craneArm = "wheel_rot_low",
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
                 {
                     { "M_WP_Revolver", new Mat { baseMap = "textures/M_WP_Revolver_Image_0.png", normal = "textures/M_WP_Revolver_Image_3.png", mask = "packed/revolver_MetalSmooth.png" } },
+                    { "Cartridge", new Mat { baseMap = "textures/Cartridge_Base.png", mask = "packed/Cartridge_MetalSmooth.png" } },
                     { "arms", ArmMat("textures/armColor.png", "textures/armNormal.png", "packed/arm_MetalSmooth.png", "textures/armAO.png") },
                 },
             },
             new Pack
             {
                 id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
@@ -123,6 +154,11 @@ namespace ZS.EditorTools
                 // to straighten the wrist (23 degrees, from 19); the wrist itself is below the screen, so the limit is 25
                 id = "uzi", folder = "ccransh_SMG_fbx", fbx = "source/PistolArm_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 wristMax = 25f,
+                // aimed along its sights at a set eye relief (eighth playtest: "the front sight doesn't show and the rear
+                // one covers the whole screen": it was aimed along the bore, 5 degrees under its sight line, with the
+                // rear sight a few centimetres from the eye). Its front post stands 19 cm behind the muzzle, behind the
+                // rail handguard; no stock, so it is held out like a pistol (research: 0.28-0.34 m to the rear sight)
+                aimSights = true, adsRear = 0.30f, frontReach = 0.45f, bodyArms = true,
                 clips = new Dictionary<string, string> { { "Idle", "KDW_DPose_Idle" }, { "Walk", "KDW_Walk" }, { "Run", "KDW_Run" }, { "Fire", "KDW_Shot" },
                                                          { "Reload", "KDW_Reload_fast" }, { "ReloadEmpty", "KDW_Reload_full" }, { "Draw", "KDW_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -143,6 +179,9 @@ namespace ZS.EditorTools
                 // the package holds the receiver and the right glove at the cheek: they filled the lower right of the
                 // screen (sixth playtest: "the pump covers too much of my screen"); out and down a little
                 hip = new Vector3(0.015f, -0.025f, 0.1f),
+                // aimed, the trigger hand sat 5-10 cm in front of the eye at the bottom of the view (master plan GUN2: no
+                // arm in view nearer than 10 cm; vt3)
+                adsPush = 0.06f,
                 // the package's reload loads four shells in one 6.8 s take; stretched over the game's loading it pushed
                 // all four in within a second for one missing shell ("it loads far too fast; as many as are missing, at
                 // the game's pace", sixth playtest). Cut where the hand comes back for the next shell (measured in
@@ -371,6 +410,165 @@ namespace ZS.EditorTools
             return pts;
         }
 
+        /// <summary>The gun's triangles in the current pose, world space, three points each (skinned like GunPoints).</summary>
+        static List<Vector3> GunTriangles(Transform root, string armsMaterial, Transform gun)
+        {
+            var tris = new List<Vector3>();
+            foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr.sharedMaterials.Any(m => m && m.name.StartsWith(armsMaterial))) continue;
+                var mesh = smr.sharedMesh;
+                if (!mesh) continue;
+                var verts = mesh.vertices;
+                var weights = mesh.boneWeights;
+                var binds = mesh.bindposes;
+                var bones = smr.bones;
+                bool unweightedOnGun = (smr.rootBone ? smr.rootBone : smr.transform).IsChildOf(gun);
+                var at = new Vector3[verts.Length];
+                var on = new bool[verts.Length];
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    int bi = weights.Length == verts.Length ? weights[i].boneIndex0 : -1;
+                    if (bi >= 0 && bi < bones.Length && bones[bi] && bi < binds.Length)
+                    {
+                        on[i] = bones[bi].IsChildOf(gun);
+                        at[i] = (bones[bi].localToWorldMatrix * binds[bi]).MultiplyPoint3x4(verts[i]);
+                    }
+                    else { on[i] = unweightedOnGun; at[i] = smr.transform.TransformPoint(verts[i]); }
+                }
+                var t = mesh.triangles;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                    if (on[t[i]] && on[t[i + 1]] && on[t[i + 2]]) { tris.Add(at[t[i]]); tris.Add(at[t[i + 1]]); tris.Add(at[t[i + 2]]); }
+            }
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mf = mr.GetComponent<MeshFilter>();
+                if (!mf || !mf.sharedMesh || !mr.transform.IsChildOf(gun)) continue;
+                var v = mf.sharedMesh.vertices;
+                var t = mf.sharedMesh.triangles;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    tris.Add(mr.transform.TransformPoint(v[t[i]])); tris.Add(mr.transform.TransformPoint(v[t[i + 1]])); tris.Add(mr.transform.TransformPoint(v[t[i + 2]]));
+                }
+            }
+            return tris;
+        }
+
+        /// <summary>Whether the segment from a to b passes through a triangle (Moller-Trumbore).</summary>
+        static bool SegmentHits(Vector3 a, Vector3 b, Vector3 p0, Vector3 p1, Vector3 p2)
+        {
+            Vector3 d = b - a, e1 = p1 - p0, e2 = p2 - p0, h = Vector3.Cross(d, e2);
+            float det = Vector3.Dot(e1, h);
+            if (Mathf.Abs(det) < 1e-12f) return false;
+            float f = 1f / det;
+            Vector3 s = a - p0;
+            float u = f * Vector3.Dot(s, h);
+            if (u < 0f || u > 1f) return false;
+            Vector3 q = Vector3.Cross(s, e1);
+            float v = f * Vector3.Dot(d, q);
+            if (v < 0f || u + v > 1f) return false;
+            float t = f * Vector3.Dot(e2, q);
+            return t > 0f && t < 1f;
+        }
+
+        /// <summary>
+        /// The rear sight's aiming point (rework 2, WPN006; eighth playtest: "aimed, the machine pistol's front sight
+        /// doesn't show and the rear one covers the screen"). Lines of sight are tried from behind the gun through the
+        /// rear sight, at heights a quarter millimetre apart, to the front post's tip; the heights where nothing of the
+        /// gun blocks the line are the sight's opening. Bounded above and below, it's an aperture: aim through its
+        /// middle. Open upwards, it's a notch: aim level with the blade tops (the post's top level with them, centred).
+        /// rearEnd: the rear sight is searched for in this share of the gun from the back.
+        /// </summary>
+        static Vector3 RearSightPoint(List<Vector3> pts, List<Vector3> tris, Vector3 bore, Vector3 up, Vector3 right, Vector3 muzzle, Vector3 front,
+                                      float minA, float len, float rearEnd, out string kind)
+        {
+            kind = "none";
+            float X(Vector3 q) => Vector3.Dot(q - muzzle, right);
+            float H(Vector3 q) => Vector3.Dot(q - muzzle, up);
+            var cand = pts.Where(q => Vector3.Dot(q, bore) < minA + len * rearEnd && Mathf.Abs(X(q)) < 0.012f).ToList();
+            if (cand.Count == 0) return front;
+            var topQ = cand.OrderByDescending(H).First();
+            float hTop = H(topQ), aTop = Vector3.Dot(topQ, bore);
+            Vector3 Base(float h) => muzzle + bore * (aTop - Vector3.Dot(muzzle, bore)) + up * h;
+            // only triangles between the rear sight and the front post, near the plane of symmetry, matter
+            float aFront = Vector3.Dot(front, bore);
+            var near = new List<Vector3>();
+            for (int i = 0; i + 2 < tris.Count; i += 3)
+            {
+                Vector3 p0 = tris[i], p1 = tris[i + 1], p2 = tris[i + 2];
+                float a0 = Mathf.Min(Vector3.Dot(p0, bore), Mathf.Min(Vector3.Dot(p1, bore), Vector3.Dot(p2, bore)));
+                float a1 = Mathf.Max(Vector3.Dot(p0, bore), Mathf.Max(Vector3.Dot(p1, bore), Vector3.Dot(p2, bore)));
+                float x0 = Mathf.Min(X(p0), Mathf.Min(X(p1), X(p2))), x1 = Mathf.Max(X(p0), Mathf.Max(X(p1), X(p2)));
+                if (a1 < aTop - 0.15f || a0 > aFront - 0.002f || x0 > 0.01f || x1 < -0.01f) continue;
+                near.Add(p0); near.Add(p1); near.Add(p2);
+            }
+            var open = new List<(float h, bool clear)>();
+            for (float h = hTop - 0.035f; h <= hTop + 0.004f; h += 0.00025f)
+            {
+                Vector3 r = Base(h);
+                Vector3 toFront = front - r;
+                Vector3 eye = r - toFront.normalized * 0.15f;
+                Vector3 end = front - toFront.normalized * 0.003f;            // stop short of the post's own tip
+                bool clear = true;
+                for (int i = 0; i + 2 < near.Count && clear; i += 3)
+                    if (SegmentHits(eye, end, near[i], near[i + 1], near[i + 2])) clear = false;
+                open.Add((h, clear));
+            }
+            // runs of clear heights
+            var runs = new List<(float lo, float hi, bool toTop)>();
+            for (int i = 0; i < open.Count; i++)
+            {
+                if (!open[i].clear) continue;
+                int j = i;
+                while (j + 1 < open.Count && open[j + 1].clear) j++;
+                runs.Add((open[i].h, open[j].h, j == open.Count - 1));
+                i = j;
+            }
+            var hole = runs.Where(r => !r.toTop && r.hi - r.lo >= 0.0009f && r.lo > open[0].h).OrderByDescending(r => r.hi).FirstOrDefault();
+            if (hole.hi > hole.lo)
+            {
+                kind = $"aperture {(hole.hi - hole.lo) * 1000f:0.0} mm tall";
+                return Base((hole.lo + hole.hi) * 0.5f);
+            }
+            var top = runs.FirstOrDefault(r => r.toTop);
+            kind = top.hi > top.lo ? $"notch, opening from {(hTop - top.lo) * 1000f:0.0} mm under the blade tops" : "solid (no clear line)";
+            return Base(hTop);
+        }
+
+        /// <summary>The gun's side profile on its plane of symmetry for the build log: along the bore every 6 mm, the
+        /// heights where a vertical line crosses the gun's surface (where the sights and their openings are).</summary>
+        static string SightProfile(List<Vector3> tris, Vector3 bore, Vector3 up, Vector3 right, Vector3 muzzle, float minA, float maxA)
+        {
+            var sb = new System.Text.StringBuilder();
+            float m0 = Vector3.Dot(muzzle, bore);
+            for (float a = maxA - 0.003f; a > minA; a -= 0.006f)
+            {
+                Vector3 bottom = muzzle + bore * (a - m0) - up * 0.02f, topP = bottom + up * 0.12f;
+                var hs = new List<float>();
+                for (int i = 0; i + 2 < tris.Count; i += 3)
+                {
+                    Vector3 p0 = tris[i], p1 = tris[i + 1], p2 = tris[i + 2];
+                    Vector3 d = topP - bottom, e1 = p1 - p0, e2 = p2 - p0, h = Vector3.Cross(d, e2);
+                    float det = Vector3.Dot(e1, h);
+                    if (Mathf.Abs(det) < 1e-12f) continue;
+                    float f = 1f / det;
+                    Vector3 s = bottom - p0;
+                    float u = f * Vector3.Dot(s, h);
+                    if (u < 0f || u > 1f) continue;
+                    Vector3 q = Vector3.Cross(s, e1);
+                    float v = f * Vector3.Dot(d, q);
+                    if (v < 0f || u + v > 1f) continue;
+                    float t = f * Vector3.Dot(e2, q);
+                    if (t > 0f && t < 1f) hs.Add(-0.02f + t * 0.12f);
+                }
+                if (hs.Count == 0) continue;
+                hs.Sort();
+                sb.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "\n  {0,5:0.0} cm behind the muzzle: ", (m0 - a) * 100f));
+                sb.Append(string.Join(" ", hs.Select(x => (x * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))));
+            }
+            return sb.ToString();
+        }
+
         /// <summary>
         /// How the slide (bolt carrier, pump) moves in a clip, in the body bone's own space: from where it starts to the
         /// farthest point it reaches. Slides run parallel to the barrel, so this is the bore's direction; the mesh's
@@ -475,9 +673,9 @@ namespace ZS.EditorTools
         /// cylinder, the extractor star, the arm and the ejector rod, so the reload can swing them out to the left; and
         /// a spin pivot on the cylinder's axis for a chamber per shot.
         /// </summary>
-        static void BuildCrane(Pack p, GameObject rig, Transform body, Vector3 bore, Vector3 up, out Transform crane, out Transform spin)
+        static void BuildCrane(Pack p, GameObject rig, Transform body, Vector3 bore, Vector3 up, Vector3 muzzle, out Transform crane, out Transform spin, out Transform gap)
         {
-            crane = spin = null;
+            crane = spin = gap = null;
             var parts = rig.GetComponentsInChildren<MeshRenderer>(true).Where(r => p.craneParts.Any(k => r.name.StartsWith(k))).ToList();
             List<Vector3> Verts(string key)
             {
@@ -504,6 +702,9 @@ namespace ZS.EditorTools
             var rot = Quaternion.LookRotation(bore, up);
             crane = Anchor(body, "Crane", pivot, rot);
             spin = Anchor(crane, "Cylinder", axis, rot);
+            // the gap between the cylinder's front face and the barrel, on the bore line (the flash's side jets)
+            float face = wheel.Max(q => Vector3.Dot(q, bore));
+            gap = Anchor(body, "CylinderGap", muzzle + bore * (face - Vector3.Dot(muzzle, bore) + 0.001f), rot);
             foreach (var r in parts)
                 r.transform.SetParent(p.spinParts.Any(k => r.name.StartsWith(k)) ? spin : crane, true);
             Debug.Log($"[Viewmodel] {p.id}: crane pivot {Vector3.Distance(pivot, axis) * 100f:0.0} cm under the cylinder's axis, carrying {string.Join(", ", parts.Select(r => r.name))}");
@@ -773,7 +974,8 @@ namespace ZS.EditorTools
             var tipPts = pts.Where(q => Vector3.Dot(q, bore) > maxA - 0.012f).ToList();
             Vector3 muzzlePos = tipPts.Aggregate(Vector3.zero, (a, b) => a + b) / tipPts.Count;
             Vector3 OnCentre(Vector3 q) => q - right * Vector3.Dot(q - muzzlePos, right);   // into the plane of symmetry
-            var front = pts.Where(q => Vector3.Dot(q, bore) > maxA - len * 0.22f).ToList();
+            // (the machine pistol's front post stands 19 cm behind its muzzle, behind the rail handguard: frontReach 0.45)
+            var front = pts.Where(q => Vector3.Dot(q, bore) > maxA - len * p.frontReach).ToList();
             Vector3 frontSight = OnCentre(front.OrderByDescending(q => Vector3.Dot(q, up)).First());
             var mid = pts.Where(q => { float a = Vector3.Dot(q, bore); return a > minA + len * 0.35f && a < minA + len * 0.65f; }).ToList();
             Vector3 top = OnCentre(mid.Count > 0 ? mid.OrderByDescending(q => Vector3.Dot(q, up)).First() : frontSight);
@@ -787,17 +989,18 @@ namespace ZS.EditorTools
             Vector3 aimDir = bore;
             float sightToBore = 0f;
             Vector3 rearSight = top;
-            if (len < 0.4f)
+            string rearKind = "the bore";
+            if (len < 0.4f || p.aimSights)
             {
-                var rear = pts.Where(q => Vector3.Dot(q, bore) < minA + len * 0.45f && Mathf.Abs(Vector3.Dot(q - muzzlePos, right)) < 0.01f).ToList();
-                if (rear.Count > 0)
-                {
-                    rearSight = OnCentre(rear.OrderByDescending(q => Vector3.Dot(q, up)).First());
-                    Vector3 line = (frontSight - rearSight).normalized;
-                    sightToBore = Vector3.SignedAngle(bore, line, right);
-                    if (Mathf.Abs(sightToBore) < 12f) aimDir = line;
-                    else Debug.LogError($"[Viewmodel] {p.id}: the sight line runs {sightToBore:0} deg to the bore; aiming along the bore");
-                }
+                // the rear sight's opening, found by lines of sight to the front post (rework 2: the machine pistol was
+                // aimed along its bore, 5 degrees off its sight line, and its tall rear sight hid the front post)
+                var tris = GunTriangles(rig.transform, p.armsMaterial, body);
+                rearSight = RearSightPoint(pts, tris, bore, up, right, muzzlePos, frontSight, minA, len, len < 0.4f ? 0.45f : 0.75f, out rearKind);
+                if (p.aimSights) Debug.Log($"[Viewmodel] {p.id}: side profile on the plane of symmetry (mm above the bore line):{SightProfile(tris, bore, up, right, muzzlePos, minA, maxA)}");
+                Vector3 line = (frontSight - rearSight).normalized;
+                sightToBore = Vector3.SignedAngle(bore, line, right);
+                if (Mathf.Abs(sightToBore) < 12f) aimDir = line;
+                else Debug.LogError($"[Viewmodel] {p.id}: the sight line runs {sightToBore:0} deg to the bore; aiming along the bore");
             }
             var aimRot = Quaternion.LookRotation(aimDir, Vector3.ProjectOnPlane(up, aimDir));
 
@@ -810,12 +1013,37 @@ namespace ZS.EditorTools
             model.sight = Anchor(go.transform, "Sight", frontSight, aimRot);   // rigid: aiming must not chase the clip
             model.hipOffset = p.hip;
             model.hipEuler = Vector3.zero;
+            string placed = "the package's hold";
+            var wrist = FindDeep(rig.transform, "Hand_R");
+            Vector3 wristPos = wrist ? wrist.position : body.position;
+            if (p.hipGrip != Vector3.zero)
+            {
+                // the gun placed at the hip, upright (rework 2: the hold canted the handguns 15 degrees and held them out at
+                // arm's length, a tiny gun at the end of a long sleeve): the rig turns so the bore points along hipTurn
+                // with the sights upright, and moves so the right wrist lands on hipGrip; the shoulders stay on the body.
+                // (The first try placed the gun's body bone there: it sits 13 cm ahead of the wrist, so the wrist came to
+                // 21 cm from the eye and the sleeve filled the lower right of the screen.)
+                var want = Quaternion.Euler(-p.hipTurn.y, p.hipTurn.x, 0f);
+                var turn = want * Quaternion.Inverse(fwd);
+                model.hipEuler = turn.eulerAngles;
+                model.hipOffset = p.hipGrip - turn * wristPos;
+                placed = $"wrist at {p.hipGrip}, bore yaw {p.hipTurn.x:0} pitch {p.hipTurn.y:0}, upright";
+            }
             model.oneHanded = true;                                              // no procedural left arm
             // aiming: the front sight on the view axis, at about the distance it is held at, and the gun squared up:
             // the bore along the view and the sights upright (the hip idles cant the pistols about 20 degrees)
             // (a long gun comes in to the shoulder; a handgun stays out at arm's length, or the glove fills the screen)
             // (handguns a little further than measured: aimed, the glove and the sleeve still filled the lower middle)
             model.adsDistance = Mathf.Max(0.2f, frontSight.z * (len < 0.4f ? 1.14f : 0.9f));
+            // rework 2: the eye relief as data, the rear sight's distance from the eye (the machine pistol's rear sight
+            // sat a few centimetres from the eye and filled the screen, eighth playtest)
+            float sightSpan = Vector3.Dot(frontSight - rearSight, aimDir);
+            if (p.adsRear > 0f) model.adsDistance = p.adsRear + Mathf.Max(0f, sightSpan);
+            // handguns: placed by the wrist, the arms' reach (the rear sight sits 11-20 cm ahead of the wrist on these guns;
+            // aimed at a set rear-sight distance, the revolver's wrist came to 10 cm from the eye and its sleeve filled
+            // the lower half of the view)
+            if (p.adsWrist > 0f) model.adsDistance = p.adsWrist + Vector3.Dot(frontSight - wristPos, aimDir);
+            model.adsDistance += p.adsPush;
             model.adsEuler = Quaternion.Inverse(aimRot).eulerAngles;
             float boreOff = Vector3.Angle(bore, Vector3.forward);
             if (Mathf.Abs(cant) > 40f || boreOff > 35f)
@@ -834,8 +1062,14 @@ namespace ZS.EditorTools
                 Debug.LogError($"[Viewmodel] {p.id}: the visible gun is rolled {meshRoll:0.0} deg about its bore against the bone it is aimed by; it will aim tilted (refit it: Tools/Blender/vm_assemble.py)");
 
             DressRenderers(p, rig);
-            Transform crane = null, spin = null;
-            if (p.craneParts != null) BuildCrane(p, rig, body, bore, up, out crane, out spin);
+            // every surface of a viewmodel is opaque (master plan GUN6): a transparent or alpha-clipped surface 30 cm from
+            // the eye reads as a hole (the revolver's "transparent chambers", eighth playtest). Read what Unity set.
+            foreach (var r in rig.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m && ((m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f) || (m.HasProperty("_AlphaClip") && m.GetFloat("_AlphaClip") > 0.5f) || m.renderQueue >= 2450))
+                        Debug.LogError($"[Viewmodel] {p.id}: {m.name} on {r.name} is transparent or alpha-clipped (queue {m.renderQueue}); a viewmodel's surfaces must be opaque");
+            Transform crane = null, spin = null, gapAnchor = null;
+            if (p.craneParts != null) BuildCrane(p, rig, body, bore, up, muzzlePos, out crane, out spin, out gapAnchor);
 
             // animation
             var animator = rig.GetComponent<Animator>() ?? rig.AddComponent<Animator>();
@@ -881,6 +1115,13 @@ namespace ZS.EditorTools
             vm.sightToBore = sightToBore;
             vm.crane = crane;
             vm.cylinder = spin;
+            vm.cylinderGap = gapAnchor;
+            // the revolver's cartridges (Tools/Blender/vm_rounds.py): the reload hides them from the dump to the loader
+            vm.rounds = rig.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.name.StartsWith("rounds_low"));
+            if (p.craneParts != null && !vm.rounds) Debug.LogError($"[Viewmodel] {p.id}: no cartridges in the cylinder (rounds_low); its chambers will show through (rebuild with Tools/Blender/vm_assemble.py rounds=wheel_low)");
+            vm.bodyArms = p.bodyArms;
+            vm.bodyShoulderR = p.shoulderR;
+            vm.bodyShoulderL = p.shoulderL;
             // the gun turns about the hand (the body bone sits in the grip), not the eye: a recoil or reload turn of
             // the rig about the camera swung the whole gun across the view
             vm.handPivot = go.transform.InverseTransformPoint(body.position);
@@ -892,7 +1133,8 @@ namespace ZS.EditorTools
             Debug.Log($"[Viewmodel] {p.id}: turned {yaw:0} deg; gun {len:0.00} m long; muzzle {muzzlePos.z:0.00} m ahead, {muzzlePos.y:0.00} up, {muzzlePos.x:0.00} right; " +
                       $"bore from the slide in {travelClip ?? "none"} ({body.TransformVector(travel).magnitude * 100f:0.0} cm, starts at {slideStart:0.00}s), " +
                       $"held {boreOff:0.0} deg off the view, cant {cant:0.0} deg; visible gun's mirror plane {meshRoll:0.0} deg off the bone's (gap {gapBest * 1000f:0.00} mm, {gapZero * 1000f:0.00} mm unrolled); front sight {frontSight}, {sightOverBore.y * 100f:0.0} cm over the muzzle, sight line {sightSlope:0.0} deg to the bore, aimed along {(Mathf.Abs(sightToBore) > 0f ? $"the sights ({sightToBore:0.0} deg to the bore)" : "the bore")}; " +
-                      $"ADS distance {model.adsDistance:0.00}, turn {model.adsEuler}; shown only in reloads: {(parked.Count > 0 ? string.Join(", ", parked.Select(r => r.name)) : "none")}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}");
+                      $"rear sight: {rearKind}, {sightSpan * 100f:0.0} cm behind the front post; hip: {placed}; arms {(p.bodyArms ? "from the body's shoulders" : "the package's")}; " +
+                      $"ADS distance {model.adsDistance:0.00} (rear sight {model.adsDistance - Mathf.Max(0f, sightSpan):0.00} m from the eye), turn {model.adsEuler}; shown only in reloads: {(parked.Count > 0 ? string.Join(", ", parked.Select(r => r.name)) : "none")}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}");
             return go;
         }
 

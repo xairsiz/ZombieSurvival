@@ -1,0 +1,2017 @@
+{
+ "package": "remington",
+ "file": "C:/Users/basla/DV-remaster/wt-weapons/SourceAssets/Sketchfab/ccransh_Remington_fbx/source/Arm_remington.fbx",
+ "blender": "5.3.0",
+ "fps": 60.0,
+ "bones": {
+  "Root": {
+   "parent": null,
+   "head": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tail": [
+    0.0,
+    0.0,
+    0.2158
+   ],
+   "roll_axis_z": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Arm_L",
+    "Arm_R",
+    "Head_Cam"
+   ]
+  },
+  "Arm_L": {
+   "parent": "Root",
+   "head": [
+    0.0,
+    0.0,
+    0.2158
+   ],
+   "tail": [
+    0.2187,
+    0.0534,
+    0.1671
+   ],
+   "roll_axis_z": [
+    0.1563,
+    0.2351,
+    0.9593
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "UpArm_L"
+   ]
+  },
+  "UpArm_L": {
+   "parent": "Arm_L",
+   "head": [
+    0.2187,
+    0.0534,
+    0.1671
+   ],
+   "tail": [
+    0.26,
+    -0.135,
+    0.0276
+   ],
+   "roll_axis_z": [
+    0.6785,
+    0.5275,
+    -0.5113
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Forearm_L"
+   ]
+  },
+  "Forearm_L": {
+   "parent": "UpArm_L",
+   "head": [
+    0.26,
+    -0.135,
+    0.0276
+   ],
+   "tail": [
+    0.2591,
+    -0.1447,
+    0.0256
+   ],
+   "roll_axis_z": [
+    0.3287,
+    0.1613,
+    -0.9305
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "BoneTwist_03.L"
+   ]
+  },
+  "BoneTwist_03.L": {
+   "parent": "Forearm_L",
+   "head": [
+    0.26,
+    -0.135,
+    0.0276
+   ],
+   "tail": [
+    0.2522,
+    -0.2051,
+    0.015
+   ],
+   "roll_axis_z": [
+    -0.1871,
+    0.1941,
+    -0.963
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "BoneTwist_02.L"
+   ]
+  },
+  "BoneTwist_02.L": {
+   "parent": "BoneTwist_03.L",
+   "head": [
+    0.2522,
+    -0.2051,
+    0.015
+   ],
+   "tail": [
+    0.2429,
+    -0.2978,
+    -0.006
+   ],
+   "roll_axis_z": [
+    0.3281,
+    0.1772,
+    -0.9279
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "BoneTwist_01.L"
+   ]
+  },
+  "BoneTwist_01.L": {
+   "parent": "BoneTwist_02.L",
+   "head": [
+    0.2429,
+    -0.2978,
+    -0.006
+   ],
+   "tail": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "roll_axis_z": [
+    0.3208,
+    0.1678,
+    -0.9322
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "BoneTwist_01.L_end"
+   ]
+  },
+  "BoneTwist_01.L_end": {
+   "parent": "BoneTwist_01.L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2266,
+    -0.5179,
+    -0.0512
+   ],
+   "roll_axis_z": [
+    0.3208,
+    0.1678,
+    -0.9322
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Arm_R": {
+   "parent": "Root",
+   "head": [
+    0.0,
+    0.0,
+    0.2158
+   ],
+   "tail": [
+    -0.2187,
+    0.0534,
+    0.1671
+   ],
+   "roll_axis_z": [
+    -0.1563,
+    0.2351,
+    0.9593
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "UpArm_R"
+   ]
+  },
+  "UpArm_R": {
+   "parent": "Arm_R",
+   "head": [
+    -0.2187,
+    0.0534,
+    0.1671
+   ],
+   "tail": [
+    -0.26,
+    -0.135,
+    0.0276
+   ],
+   "roll_axis_z": [
+    -0.6785,
+    0.5275,
+    -0.5113
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Forearm_R"
+   ]
+  },
+  "Forearm_R": {
+   "parent": "UpArm_R",
+   "head": [
+    -0.26,
+    -0.135,
+    0.0276
+   ],
+   "tail": [
+    -0.2591,
+    -0.1447,
+    0.0256
+   ],
+   "roll_axis_z": [
+    -0.3287,
+    0.1613,
+    -0.9305
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "BoneTwist_03.R"
+   ]
+  },
+  "BoneTwist_03.R": {
+   "parent": "Forearm_R",
+   "head": [
+    -0.26,
+    -0.135,
+    0.0276
+   ],
+   "tail": [
+    -0.2522,
+    -0.2051,
+    0.015
+   ],
+   "roll_axis_z": [
+    0.1871,
+    0.1941,
+    -0.963
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "BoneTwist_02.R"
+   ]
+  },
+  "BoneTwist_02.R": {
+   "parent": "BoneTwist_03.R",
+   "head": [
+    -0.2522,
+    -0.2051,
+    0.015
+   ],
+   "tail": [
+    -0.2429,
+    -0.2978,
+    -0.006
+   ],
+   "roll_axis_z": [
+    -0.3281,
+    0.1772,
+    -0.9279
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "BoneTwist_01.R"
+   ]
+  },
+  "BoneTwist_01.R": {
+   "parent": "BoneTwist_02.R",
+   "head": [
+    -0.2429,
+    -0.2978,
+    -0.006
+   ],
+   "tail": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "roll_axis_z": [
+    -0.3208,
+    0.1678,
+    -0.9322
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "BoneTwist_01.R_end"
+   ]
+  },
+  "BoneTwist_01.R_end": {
+   "parent": "BoneTwist_01.R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2266,
+    -0.5179,
+    -0.0512
+   ],
+   "roll_axis_z": [
+    -0.3208,
+    0.1678,
+    -0.9322
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Head_Cam": {
+   "parent": "Root",
+   "head": [
+    0.0,
+    0.0,
+    0.2158
+   ],
+   "tail": [
+    0.0,
+    0.0,
+    0.2599
+   ],
+   "roll_axis_z": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Head_Cam_end"
+   ]
+  },
+  "Head_Cam_end": {
+   "parent": "Head_Cam",
+   "head": [
+    0.0,
+    0.0,
+    0.2599
+   ],
+   "tail": [
+    0.0,
+    0.0,
+    0.304
+   ],
+   "roll_axis_z": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "IK_Hand_Cntrl_L": {
+   "parent": null,
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2446,
+    -0.4094,
+    -0.0276
+   ],
+   "roll_axis_z": [
+    -0.1497,
+    -0.9879,
+    -0.0398
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Hand_L"
+   ]
+  },
+  "Hand_L": {
+   "parent": "IK_Hand_Cntrl_L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2328,
+    -0.4174,
+    -0.0308
+   ],
+   "roll_axis_z": [
+    0.2904,
+    0.1526,
+    -0.9447
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.004",
+    "Bone_L.008",
+    "Bone_L.012",
+    "Bone_L.016",
+    "Bone_L.020"
+   ]
+  },
+  "Bone_L.004": {
+   "parent": "Hand_L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2147,
+    -0.5236,
+    -0.0095
+   ],
+   "roll_axis_z": [
+    0.2938,
+    -0.2052,
+    -0.9336
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.005"
+   ]
+  },
+  "Bone_L.005": {
+   "parent": "Bone_L.004",
+   "head": [
+    0.2147,
+    -0.5236,
+    -0.0095
+   ],
+   "tail": [
+    0.2039,
+    -0.5649,
+    -0.0204
+   ],
+   "roll_axis_z": [
+    0.2972,
+    0.1706,
+    -0.9394
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.006"
+   ]
+  },
+  "Bone_L.006": {
+   "parent": "Bone_L.005",
+   "head": [
+    0.2039,
+    -0.5649,
+    -0.0204
+   ],
+   "tail": [
+    0.1882,
+    -0.5895,
+    -0.0291
+   ],
+   "roll_axis_z": [
+    0.408,
+    0.0617,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.007"
+   ]
+  },
+  "Bone_L.007": {
+   "parent": "Bone_L.006",
+   "head": [
+    0.1882,
+    -0.5895,
+    -0.0291
+   ],
+   "tail": [
+    0.1592,
+    -0.6118,
+    -0.0421
+   ],
+   "roll_axis_z": [
+    0.4132,
+    -0.0091,
+    -0.9106
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.007_end"
+   ]
+  },
+  "Bone_L.007_end": {
+   "parent": "Bone_L.007",
+   "head": [
+    0.1592,
+    -0.6118,
+    -0.0421
+   ],
+   "tail": [
+    0.1302,
+    -0.634,
+    -0.055
+   ],
+   "roll_axis_z": [
+    0.4132,
+    -0.0091,
+    -0.9106
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_L.008": {
+   "parent": "Hand_L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.225,
+    -0.5227,
+    -0.0339
+   ],
+   "roll_axis_z": [
+    0.2015,
+    0.0275,
+    -0.9791
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.009"
+   ]
+  },
+  "Bone_L.009": {
+   "parent": "Bone_L.008",
+   "head": [
+    0.225,
+    -0.5227,
+    -0.0339
+   ],
+   "tail": [
+    0.2009,
+    -0.5644,
+    -0.0533
+   ],
+   "roll_axis_z": [
+    0.2414,
+    0.2914,
+    -0.9256
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.010"
+   ]
+  },
+  "Bone_L.010": {
+   "parent": "Bone_L.009",
+   "head": [
+    0.2009,
+    -0.5644,
+    -0.0533
+   ],
+   "tail": [
+    0.1782,
+    -0.5897,
+    -0.066
+   ],
+   "roll_axis_z": [
+    0.292,
+    0.2071,
+    -0.9337
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.011"
+   ]
+  },
+  "Bone_L.011": {
+   "parent": "Bone_L.010",
+   "head": [
+    0.1782,
+    -0.5897,
+    -0.066
+   ],
+   "tail": [
+    0.1536,
+    -0.6042,
+    -0.0788
+   ],
+   "roll_axis_z": [
+    0.3201,
+    0.2604,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.011_end"
+   ]
+  },
+  "Bone_L.011_end": {
+   "parent": "Bone_L.011",
+   "head": [
+    0.1536,
+    -0.6042,
+    -0.0788
+   ],
+   "tail": [
+    0.129,
+    -0.6186,
+    -0.0915
+   ],
+   "roll_axis_z": [
+    0.3201,
+    0.2604,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_L.012": {
+   "parent": "Hand_L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2284,
+    -0.5168,
+    -0.0635
+   ],
+   "roll_axis_z": [
+    0.1723,
+    0.2914,
+    -0.941
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.013"
+   ]
+  },
+  "Bone_L.013": {
+   "parent": "Bone_L.012",
+   "head": [
+    0.2284,
+    -0.5168,
+    -0.0635
+   ],
+   "tail": [
+    0.2018,
+    -0.5524,
+    -0.083
+   ],
+   "roll_axis_z": [
+    0.1386,
+    0.3929,
+    -0.9091
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.014"
+   ]
+  },
+  "Bone_L.014": {
+   "parent": "Bone_L.013",
+   "head": [
+    0.2018,
+    -0.5524,
+    -0.083
+   ],
+   "tail": [
+    0.1782,
+    -0.566,
+    -0.0933
+   ],
+   "roll_axis_z": [
+    0.1092,
+    0.4754,
+    -0.873
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.015"
+   ]
+  },
+  "Bone_L.015": {
+   "parent": "Bone_L.014",
+   "head": [
+    0.1782,
+    -0.566,
+    -0.0933
+   ],
+   "tail": [
+    0.1546,
+    -0.5809,
+    -0.1041
+   ],
+   "roll_axis_z": [
+    0.1466,
+    0.4155,
+    -0.8977
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.015_end"
+   ]
+  },
+  "Bone_L.015_end": {
+   "parent": "Bone_L.015",
+   "head": [
+    0.1546,
+    -0.5809,
+    -0.1041
+   ],
+   "tail": [
+    0.131,
+    -0.5958,
+    -0.1148
+   ],
+   "roll_axis_z": [
+    0.1466,
+    0.4155,
+    -0.8977
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_L.016": {
+   "parent": "Hand_L",
+   "head": [
+    0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    0.2172,
+    -0.501,
+    -0.0896
+   ],
+   "roll_axis_z": [
+    0.9438,
+    0.0366,
+    -0.3286
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.017"
+   ]
+  },
+  "Bone_L.017": {
+   "parent": "Bone_L.016",
+   "head": [
+    0.2172,
+    -0.501,
+    -0.0896
+   ],
+   "tail": [
+    0.1979,
+    -0.526,
+    -0.1058
+   ],
+   "roll_axis_z": [
+    -0.1241,
+    0.6057,
+    -0.786
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.018"
+   ]
+  },
+  "Bone_L.018": {
+   "parent": "Bone_L.017",
+   "head": [
+    0.1979,
+    -0.526,
+    -0.1058
+   ],
+   "tail": [
+    0.1824,
+    -0.5343,
+    -0.1116
+   ],
+   "roll_axis_z": [
+    -0.0604,
+    0.638,
+    -0.7677
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.019"
+   ]
+  },
+  "Bone_L.019": {
+   "parent": "Bone_L.018",
+   "head": [
+    0.1824,
+    -0.5343,
+    -0.1116
+   ],
+   "tail": [
+    0.1589,
+    -0.545,
+    -0.1196
+   ],
+   "roll_axis_z": [
+    -0.0147,
+    0.6189,
+    -0.7853
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_L.019_end"
+   ]
+  },
+  "Bone_L.019_end": {
+   "parent": "Bone_L.019",
+   "head": [
+    0.1589,
+    -0.545,
+    -0.1196
+   ],
+   "tail": [
+    0.1355,
+    -0.5557,
+    -0.1275
+   ],
+   "roll_axis_z": [
+    -0.0147,
+    0.6189,
+    -0.7853
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_L.020": {
+   "parent": "Hand_L",
+   "head": [
+    0.2103,
+    -0.4438,
+    -0.013
+   ],
+   "tail": [
+    0.1727,
+    -0.4686,
+    0.007
+   ],
+   "roll_axis_z": [
+    0.6457,
+    -0.6352,
+    0.4237
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.021"
+   ]
+  },
+  "Bone_L.021": {
+   "parent": "Bone_L.020",
+   "head": [
+    0.1727,
+    -0.4686,
+    0.007
+   ],
+   "tail": [
+    0.1511,
+    -0.4928,
+    0.018
+   ],
+   "roll_axis_z": [
+    0.7692,
+    -0.5137,
+    0.3801
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.022"
+   ]
+  },
+  "Bone_L.022": {
+   "parent": "Bone_L.021",
+   "head": [
+    0.1511,
+    -0.4928,
+    0.018
+   ],
+   "tail": [
+    0.1297,
+    -0.5207,
+    0.019
+   ],
+   "roll_axis_z": [
+    0.7348,
+    -0.5514,
+    0.3951
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_L.022_end"
+   ]
+  },
+  "Bone_L.022_end": {
+   "parent": "Bone_L.022",
+   "head": [
+    0.1297,
+    -0.5207,
+    0.019
+   ],
+   "tail": [
+    0.1082,
+    -0.5486,
+    0.0199
+   ],
+   "roll_axis_z": [
+    0.7348,
+    -0.5514,
+    0.3951
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "IK_PoleTrgt_L": {
+   "parent": null,
+   "head": [
+    0.3736,
+    0.1044,
+    -0.1833
+   ],
+   "tail": [
+    0.4204,
+    0.1711,
+    -0.242
+   ],
+   "roll_axis_z": [
+    -0.8199,
+    0.0772,
+    -0.5673
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "IK_PoleTrgt_L_end"
+   ]
+  },
+  "IK_PoleTrgt_L_end": {
+   "parent": "IK_PoleTrgt_L",
+   "head": [
+    0.4204,
+    0.1711,
+    -0.242
+   ],
+   "tail": [
+    0.4673,
+    0.2379,
+    -0.3006
+   ],
+   "roll_axis_z": [
+    -0.8199,
+    0.0772,
+    -0.5673
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "IK_Hand_Cntrl_R": {
+   "parent": null,
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2446,
+    -0.4094,
+    -0.0276
+   ],
+   "roll_axis_z": [
+    0.1497,
+    -0.9879,
+    -0.0398
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Hand_R"
+   ]
+  },
+  "Hand_R": {
+   "parent": "IK_Hand_Cntrl_R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2328,
+    -0.4174,
+    -0.0308
+   ],
+   "roll_axis_z": [
+    -0.2904,
+    0.1526,
+    -0.9447
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.004",
+    "Bone_R.008",
+    "Bone_R.012",
+    "Bone_R.016",
+    "Bone_R.020"
+   ]
+  },
+  "Bone_R.004": {
+   "parent": "Hand_R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2147,
+    -0.5236,
+    -0.0095
+   ],
+   "roll_axis_z": [
+    -0.2938,
+    -0.2052,
+    -0.9336
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.005"
+   ]
+  },
+  "Bone_R.005": {
+   "parent": "Bone_R.004",
+   "head": [
+    -0.2147,
+    -0.5236,
+    -0.0095
+   ],
+   "tail": [
+    -0.2039,
+    -0.5649,
+    -0.0204
+   ],
+   "roll_axis_z": [
+    -0.2972,
+    0.1706,
+    -0.9394
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.006"
+   ]
+  },
+  "Bone_R.006": {
+   "parent": "Bone_R.005",
+   "head": [
+    -0.2039,
+    -0.5649,
+    -0.0204
+   ],
+   "tail": [
+    -0.1882,
+    -0.5895,
+    -0.0291
+   ],
+   "roll_axis_z": [
+    -0.408,
+    0.0617,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.007"
+   ]
+  },
+  "Bone_R.007": {
+   "parent": "Bone_R.006",
+   "head": [
+    -0.1882,
+    -0.5895,
+    -0.0291
+   ],
+   "tail": [
+    -0.1592,
+    -0.6118,
+    -0.0421
+   ],
+   "roll_axis_z": [
+    -0.4132,
+    -0.0091,
+    -0.9106
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.007_end"
+   ]
+  },
+  "Bone_R.007_end": {
+   "parent": "Bone_R.007",
+   "head": [
+    -0.1592,
+    -0.6118,
+    -0.0421
+   ],
+   "tail": [
+    -0.1302,
+    -0.634,
+    -0.055
+   ],
+   "roll_axis_z": [
+    -0.4132,
+    -0.0091,
+    -0.9106
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_R.008": {
+   "parent": "Hand_R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.225,
+    -0.5227,
+    -0.0339
+   ],
+   "roll_axis_z": [
+    -0.2015,
+    0.0275,
+    -0.9791
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.009"
+   ]
+  },
+  "Bone_R.009": {
+   "parent": "Bone_R.008",
+   "head": [
+    -0.225,
+    -0.5227,
+    -0.0339
+   ],
+   "tail": [
+    -0.2009,
+    -0.5644,
+    -0.0533
+   ],
+   "roll_axis_z": [
+    -0.2414,
+    0.2914,
+    -0.9256
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.010"
+   ]
+  },
+  "Bone_R.010": {
+   "parent": "Bone_R.009",
+   "head": [
+    -0.2009,
+    -0.5644,
+    -0.0533
+   ],
+   "tail": [
+    -0.1782,
+    -0.5897,
+    -0.066
+   ],
+   "roll_axis_z": [
+    -0.292,
+    0.2071,
+    -0.9337
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.011"
+   ]
+  },
+  "Bone_R.011": {
+   "parent": "Bone_R.010",
+   "head": [
+    -0.1782,
+    -0.5897,
+    -0.066
+   ],
+   "tail": [
+    -0.1536,
+    -0.6042,
+    -0.0788
+   ],
+   "roll_axis_z": [
+    -0.3201,
+    0.2604,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.011_end"
+   ]
+  },
+  "Bone_R.011_end": {
+   "parent": "Bone_R.011",
+   "head": [
+    -0.1536,
+    -0.6042,
+    -0.0788
+   ],
+   "tail": [
+    -0.129,
+    -0.6186,
+    -0.0915
+   ],
+   "roll_axis_z": [
+    -0.3201,
+    0.2604,
+    -0.9109
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_R.012": {
+   "parent": "Hand_R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2284,
+    -0.5168,
+    -0.0635
+   ],
+   "roll_axis_z": [
+    -0.1723,
+    0.2914,
+    -0.941
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.013"
+   ]
+  },
+  "Bone_R.013": {
+   "parent": "Bone_R.012",
+   "head": [
+    -0.2284,
+    -0.5168,
+    -0.0635
+   ],
+   "tail": [
+    -0.2018,
+    -0.5524,
+    -0.083
+   ],
+   "roll_axis_z": [
+    -0.1386,
+    0.3929,
+    -0.9091
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.014"
+   ]
+  },
+  "Bone_R.014": {
+   "parent": "Bone_R.013",
+   "head": [
+    -0.2018,
+    -0.5524,
+    -0.083
+   ],
+   "tail": [
+    -0.1782,
+    -0.566,
+    -0.0933
+   ],
+   "roll_axis_z": [
+    -0.1092,
+    0.4754,
+    -0.873
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.015"
+   ]
+  },
+  "Bone_R.015": {
+   "parent": "Bone_R.014",
+   "head": [
+    -0.1782,
+    -0.566,
+    -0.0933
+   ],
+   "tail": [
+    -0.1546,
+    -0.5809,
+    -0.1041
+   ],
+   "roll_axis_z": [
+    -0.1466,
+    0.4155,
+    -0.8977
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.015_end"
+   ]
+  },
+  "Bone_R.015_end": {
+   "parent": "Bone_R.015",
+   "head": [
+    -0.1546,
+    -0.5809,
+    -0.1041
+   ],
+   "tail": [
+    -0.131,
+    -0.5958,
+    -0.1148
+   ],
+   "roll_axis_z": [
+    -0.1466,
+    0.4155,
+    -0.8977
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_R.016": {
+   "parent": "Hand_R",
+   "head": [
+    -0.2348,
+    -0.4079,
+    -0.0286
+   ],
+   "tail": [
+    -0.2172,
+    -0.501,
+    -0.0896
+   ],
+   "roll_axis_z": [
+    -0.9438,
+    0.0366,
+    -0.3286
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.017"
+   ]
+  },
+  "Bone_R.017": {
+   "parent": "Bone_R.016",
+   "head": [
+    -0.2172,
+    -0.501,
+    -0.0896
+   ],
+   "tail": [
+    -0.1979,
+    -0.526,
+    -0.1058
+   ],
+   "roll_axis_z": [
+    0.1241,
+    0.6057,
+    -0.786
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.018"
+   ]
+  },
+  "Bone_R.018": {
+   "parent": "Bone_R.017",
+   "head": [
+    -0.1979,
+    -0.526,
+    -0.1058
+   ],
+   "tail": [
+    -0.1824,
+    -0.5343,
+    -0.1116
+   ],
+   "roll_axis_z": [
+    0.0604,
+    0.638,
+    -0.7677
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.019"
+   ]
+  },
+  "Bone_R.019": {
+   "parent": "Bone_R.018",
+   "head": [
+    -0.1824,
+    -0.5343,
+    -0.1116
+   ],
+   "tail": [
+    -0.1589,
+    -0.545,
+    -0.1196
+   ],
+   "roll_axis_z": [
+    0.0147,
+    0.6189,
+    -0.7853
+   ],
+   "deform": true,
+   "connect": true,
+   "children": [
+    "Bone_R.019_end"
+   ]
+  },
+  "Bone_R.019_end": {
+   "parent": "Bone_R.019",
+   "head": [
+    -0.1589,
+    -0.545,
+    -0.1196
+   ],
+   "tail": [
+    -0.1355,
+    -0.5557,
+    -0.1275
+   ],
+   "roll_axis_z": [
+    0.0147,
+    0.6189,
+    -0.7853
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Bone_R.020": {
+   "parent": "Hand_R",
+   "head": [
+    -0.2103,
+    -0.4438,
+    -0.013
+   ],
+   "tail": [
+    -0.1727,
+    -0.4686,
+    0.007
+   ],
+   "roll_axis_z": [
+    -0.6457,
+    -0.6352,
+    0.4237
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.021"
+   ]
+  },
+  "Bone_R.021": {
+   "parent": "Bone_R.020",
+   "head": [
+    -0.1727,
+    -0.4686,
+    0.007
+   ],
+   "tail": [
+    -0.1511,
+    -0.4928,
+    0.018
+   ],
+   "roll_axis_z": [
+    -0.7692,
+    -0.5137,
+    0.3801
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.022"
+   ]
+  },
+  "Bone_R.022": {
+   "parent": "Bone_R.021",
+   "head": [
+    -0.1511,
+    -0.4928,
+    0.018
+   ],
+   "tail": [
+    -0.1297,
+    -0.5207,
+    0.019
+   ],
+   "roll_axis_z": [
+    -0.7348,
+    -0.5514,
+    0.3951
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Bone_R.022_end"
+   ]
+  },
+  "Bone_R.022_end": {
+   "parent": "Bone_R.022",
+   "head": [
+    -0.1297,
+    -0.5207,
+    0.019
+   ],
+   "tail": [
+    -0.1082,
+    -0.5486,
+    0.0199
+   ],
+   "roll_axis_z": [
+    -0.7348,
+    -0.5514,
+    0.3951
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "IK_PoleTrgt_R": {
+   "parent": null,
+   "head": [
+    -0.3736,
+    0.1044,
+    -0.1833
+   ],
+   "tail": [
+    -0.4204,
+    0.1711,
+    -0.242
+   ],
+   "roll_axis_z": [
+    0.8199,
+    0.0772,
+    -0.5673
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "IK_PoleTrgt_R_end"
+   ]
+  },
+  "IK_PoleTrgt_R_end": {
+   "parent": "IK_PoleTrgt_R",
+   "head": [
+    -0.4204,
+    0.1711,
+    -0.242
+   ],
+   "tail": [
+    -0.4673,
+    0.2379,
+    -0.3006
+   ],
+   "roll_axis_z": [
+    0.8199,
+    0.0772,
+    -0.5673
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Body": {
+   "parent": null,
+   "head": [
+    -0.0,
+    0.0771,
+    -0.0427
+   ],
+   "tail": [
+    -0.0,
+    -0.1374,
+    0.1331
+   ],
+   "roll_axis_z": [
+    -0.0,
+    -0.634,
+    -0.7733
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Slide",
+    "Trig",
+    "Load"
+   ]
+  },
+  "Slide": {
+   "parent": "Body",
+   "head": [
+    0.0,
+    -0.37,
+    0.02
+   ],
+   "tail": [
+    0.0,
+    -0.58,
+    0.02
+   ],
+   "roll_axis_z": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Slide_end"
+   ]
+  },
+  "Slide_end": {
+   "parent": "Slide",
+   "head": [
+    0.0,
+    -0.58,
+    0.02
+   ],
+   "tail": [
+    0.0,
+    -0.79,
+    0.02
+   ],
+   "roll_axis_z": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Trig": {
+   "parent": "Body",
+   "head": [
+    0.0,
+    -0.056,
+    0.006
+   ],
+   "tail": [
+    0.0,
+    -0.058,
+    -0.018
+   ],
+   "roll_axis_z": [
+    0.0,
+    0.9965,
+    -0.083
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Trig_end"
+   ]
+  },
+  "Trig_end": {
+   "parent": "Trig",
+   "head": [
+    0.0,
+    -0.058,
+    -0.018
+   ],
+   "tail": [
+    0.0,
+    -0.06,
+    -0.042
+   ],
+   "roll_axis_z": [
+    0.0,
+    0.9965,
+    -0.083
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "Load": {
+   "parent": "Body",
+   "head": [
+    0.0,
+    -0.1545,
+    0.0164
+   ],
+   "tail": [
+    0.0,
+    -0.2528,
+    0.0154
+   ],
+   "roll_axis_z": [
+    0.0002,
+    0.0097,
+    -1.0
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "Load_end"
+   ]
+  },
+  "Load_end": {
+   "parent": "Load",
+   "head": [
+    0.0,
+    -0.2528,
+    0.0154
+   ],
+   "tail": [
+    0.0,
+    -0.3511,
+    0.0145
+   ],
+   "roll_axis_z": [
+    0.0002,
+    0.0097,
+    -1.0
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  },
+  "12ge_low": {
+   "parent": null,
+   "head": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tail": [
+    0.0,
+    -0.063,
+    0.0
+   ],
+   "roll_axis_z": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "deform": true,
+   "connect": false,
+   "children": [
+    "12ge_low_end"
+   ]
+  },
+  "12ge_low_end": {
+   "parent": "12ge_low",
+   "head": [
+    0.0,
+    -0.063,
+    0.0
+   ],
+   "tail": [
+    0.0,
+    -0.126,
+    0.0
+   ],
+   "roll_axis_z": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "deform": true,
+   "connect": true,
+   "children": []
+  }
+ },
+ "hands": {
+  "L:Hand_L": {
+   "hand": "Hand_L",
+   "parents": [
+    "IK_Hand_Cntrl_L"
+   ],
+   "thumb": "Bone_L.004",
+   "fingers": [
+    [
+     "Bone_L.004",
+     "Bone_L.005",
+     "Bone_L.006",
+     "Bone_L.007",
+     "Bone_L.007_end"
+    ],
+    [
+     "Bone_L.008",
+     "Bone_L.009",
+     "Bone_L.010",
+     "Bone_L.011",
+     "Bone_L.011_end"
+    ],
+    [
+     "Bone_L.012",
+     "Bone_L.013",
+     "Bone_L.014",
+     "Bone_L.015",
+     "Bone_L.015_end"
+    ],
+    [
+     "Bone_L.016",
+     "Bone_L.017",
+     "Bone_L.018",
+     "Bone_L.019",
+     "Bone_L.019_end"
+    ],
+    [
+     "Bone_L.020",
+     "Bone_L.021",
+     "Bone_L.022",
+     "Bone_L.022_end"
+    ]
+   ],
+   "under_forearm": false
+  },
+  "R:Hand_R": {
+   "hand": "Hand_R",
+   "parents": [
+    "IK_Hand_Cntrl_R"
+   ],
+   "thumb": "Bone_R.004",
+   "fingers": [
+    [
+     "Bone_R.004",
+     "Bone_R.005",
+     "Bone_R.006",
+     "Bone_R.007",
+     "Bone_R.007_end"
+    ],
+    [
+     "Bone_R.008",
+     "Bone_R.009",
+     "Bone_R.010",
+     "Bone_R.011",
+     "Bone_R.011_end"
+    ],
+    [
+     "Bone_R.012",
+     "Bone_R.013",
+     "Bone_R.014",
+     "Bone_R.015",
+     "Bone_R.015_end"
+    ],
+    [
+     "Bone_R.016",
+     "Bone_R.017",
+     "Bone_R.018",
+     "Bone_R.019",
+     "Bone_R.019_end"
+    ],
+    [
+     "Bone_R.020",
+     "Bone_R.021",
+     "Bone_R.022",
+     "Bone_R.022_end"
+    ]
+   ],
+   "under_forearm": false
+  }
+ },
+ "twist_bones": [
+  "BoneTwist_03.L",
+  "BoneTwist_02.L",
+  "BoneTwist_01.L",
+  "BoneTwist_01.L_end",
+  "BoneTwist_03.R",
+  "BoneTwist_02.R",
+  "BoneTwist_01.R",
+  "BoneTwist_01.R_end"
+ ],
+ "head_cam_rest_axes": {
+  "x": [
+   1.0,
+   0.0,
+   -0.0
+  ],
+  "y": [
+   0.0,
+   0.0,
+   1.0
+  ],
+  "z": [
+   0.0,
+   -1.0,
+   0.0
+  ]
+ },
+ "cameras": "no camera in the FBX",
+ "actions": [
+  {
+   "name": "Armature|Armature|SG_FPS_Idle",
+   "frames": [
+    1.0,
+    150.0
+   ]
+  },
+  {
+   "name": "Armature|Armature|SG_FPS_Reload",
+   "frames": [
+    1.0,
+    410.0
+   ]
+  },
+  {
+   "name": "Armature|Armature|SG_FPS_Shot",
+   "frames": [
+    1.0,
+    60.0
+   ]
+  },
+  {
+   "name": "Armature|Armature|SG_FPS_Walk",
+   "frames": [
+    1.0,
+    60.0
+   ]
+  }
+ ],
+ "arm_meshes": {}
+}
