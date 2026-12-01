@@ -122,6 +122,8 @@ namespace ZS.EditorTools
             public const float FallSpeed = 1.25f, GetUpSpeed = 1.45f, Blend = 0.25f;
         }
         static Knock knock;
+        static Dictionary<string, AnimationClip> traversal;
+        static bool HasTraversal => traversal != null && traversal.Count >= 3 && traversal.Values.All(c => c);
 
         struct BodyPose { public float hips; public Vector3 forward, head; }
 
@@ -552,7 +554,8 @@ namespace ZS.EditorTools
             lib.goreDrops = SaveMaterial($"{dir}/Gore_Drops.mat", ZombieGore.MakeParticleMaterial(drop, false));
             lib.goreMist = SaveMaterial($"{dir}/Gore_Mist.mat", ZombieGore.MakeParticleMaterial(soft, true));
             lib.goreFlesh = SaveMaterial($"{dir}/Gore_Flesh.mat", ZombieGore.MakeLit(Color.white, 0.45f, true, null));
-            lib.goreWound = SaveMaterial($"{dir}/Gore_Wound.mat", ZombieGore.MakeLit(ZombieGore.WoundColour, 0.6f, false, null));
+            // rework 3: wet red blood on URP Lit that dries per wound (ZombieGore), not the black toon patch
+            lib.goreWound = SaveMaterial($"{dir}/Gore_Wound.mat", ZombieGore.MakeWoundMaterial());
             var poolNormal = SaveTexture($"{dir}/GorePoolNormal.png", ZombieGore.PoolNormalTexture(256, 5), true);
             lib.gorePool = SaveMaterial($"{dir}/Gore_Pool.mat", ZombieGore.MakePoolMaterial(splat, poolNormal));
             lib.goreStump = SaveMaterial($"{dir}/Gore_Stump.mat", ZombieGore.MakeLit(new Color(0.42f, 0.07f, 0.07f), 0.5f, false, null));
@@ -733,6 +736,34 @@ namespace ZS.EditorTools
                 var back = reach.AddTransition(crawl);
                 back.hasExitTime = true; back.exitTime = 10f; back.hasFixedDuration = true; back.duration = 0.3f;     // a one-frame pose: held a third of a second
             }
+            // rework 3: vaulting, climbing and dropping (ZOM006). The game drives the clip's time (TraverseT follows
+            // Zombie.Traverse's segments); the base layer's IK pass puts the hands and the lead foot on the wall top
+            if (mv.upright && HasTraversal)
+            {
+                ac.AddParameter("Traverse", AnimatorControllerParameterType.Trigger);
+                ac.AddParameter("TraverseKind", AnimatorControllerParameterType.Int);
+                ac.AddParameter("Traversing", AnimatorControllerParameterType.Bool);
+                ac.AddParameter("TraverseT", AnimatorControllerParameterType.Float);
+                int k = 1;
+                foreach (var name in new[] { ZombieTraversalClips.Vault, ZombieTraversalClips.Climb, ZombieTraversalClips.Drop })
+                {
+                    var st = sm.AddState(name, new Vector3(900, (k - 1) * 70, 0));
+                    st.motion = traversal[name];
+                    st.timeParameterActive = true; st.timeParameter = "TraverseT";
+                    var tin = sm.AddAnyStateTransition(st);
+                    tin.AddCondition(AnimatorConditionMode.If, 0f, "Traverse");
+                    tin.AddCondition(AnimatorConditionMode.Equals, k, "TraverseKind");
+                    tin.AddCondition(AnimatorConditionMode.IfNot, 0f, "Legless");
+                    tin.hasExitTime = false; tin.hasFixedDuration = true; tin.duration = 0.12f; tin.canTransitionToSelf = true;
+                    var tout = st.AddTransition(loco);
+                    tout.AddCondition(AnimatorConditionMode.IfNot, 0f, "Traversing");
+                    tout.hasExitTime = false; tout.hasFixedDuration = true; tout.duration = 0.2f;
+                    k++;
+                }
+                var layers = ac.layers;
+                layers[0].iKPass = true;
+                ac.layers = layers;
+            }
             if (mv.upright)
             {
                 ac.AddParameter("Feed", AnimatorControllerParameterType.Bool);
@@ -869,6 +900,7 @@ namespace ZS.EditorTools
             if (knock != null) { drv.downTime = knock.downTime + 0.15f; drv.fallsBackward = knock.backward; drv.downYaw = knock.yaw; }
             // rework 2: a standing zombie that loses a leg crawls on its own Animator (MakeController's Legless states)
             drv.hasLegless = look.moves.upright;
+            drv.hasTraversal = look.moves.upright && HasTraversal;          // rework 3: the vault, climb and drop clips
             drv.legCrawlReference = clips["Crawl"].speed;
             if (crawl || look.moves.upright)
             {
@@ -961,6 +993,15 @@ namespace ZS.EditorTools
             PrototypeBuilder.EnsureFolder(TexDir);
             if (!ImportXBot() || !ImportClips()) return false;
             FitKnockdown();
+            // rework 3: the vault, climb and drop clips, authored on the X Bot from the idle (ZombieTraversalClips)
+            traversal = null;
+            try
+            {
+                PrototypeBuilder.EnsureFolder(CtrlDir);
+                traversal = ZombieTraversalClips.Build(AssetDatabase.LoadAssetAtPath<GameObject>($"{AnimDir}/XBot.fbx"), xbotAvatar, clips["Idle1"].clip, CtrlDir);
+            }
+            catch (System.Exception e) { Debug.LogException(e); traversal = null; }
+            if (traversal == null || traversal.Count < 3) Debug.LogError("[Mixamo] the traversal clips were not built: zombies cross walls without them");
             return true;
         }
 

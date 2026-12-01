@@ -47,6 +47,16 @@ namespace ZS
         [Tooltip("Ground speed of the crawl clip, animation-skeleton m/s")] public float legCrawlReference = 0.43f;
         [Tooltip("The bones that touch the ground once it crawls")] public Transform[] legGroundBones;
 
+        [Header("Rework 3: vault, climb and drop clips (set by the importer)")]
+        [Tooltip("The controller has the Traverse_Vault/Climb/Drop states, driven by TraverseT, and the IK pass")]
+        public bool hasTraversal;
+        public static readonly int TraverseId = Animator.StringToHash("Traverse");
+        public static readonly int TraverseKindId = Animator.StringToHash("TraverseKind");
+        public static readonly int TraversingId = Animator.StringToHash("Traversing");
+        public static readonly int TraverseTId = Animator.StringToHash("TraverseT");
+        ZombieTraversalIK traversalIK;
+        int lastTraversals;
+
         public bool CanKnockdown => hasKnockdown && animator && animator.enabled && !crawling;
         public bool CanIdleAct => hasFeed && animator && !crawling;
         public bool CanCrawl => hasLegless && animator && animator.enabled && !crawling;
@@ -92,6 +102,45 @@ namespace ZS
             if (!zombie) zombie = GetComponent<Zombie>();
             if (!animator) animator = GetComponentInChildren<Animator>();
             agent = GetComponent<NavMeshAgent>();
+            if (hasTraversal && animator)
+            {
+                traversalIK = animator.GetComponent<ZombieTraversalIK>();
+                if (!traversalIK) traversalIK = animator.gameObject.AddComponent<ZombieTraversalIK>();
+                traversalIK.zombie = zombie;
+                traversalIK.enabled = false;
+            }
+        }
+
+        /// <summary>The crossing clip under way: the Animator follows the zombie's segments (rework 3).</summary>
+        void UpdateTraversal()
+        {
+            var kind = zombie.Traversal;
+            bool on = kind != TraverseKind.None;
+            if (zombie.Traversals != lastTraversals)
+            {
+                lastTraversals = zombie.Traversals;
+                if (on)
+                {
+                    animator.ResetTrigger(AttackId);
+                    animator.ResetTrigger(HitId);
+                    animator.SetInteger(TraverseKindId, (int)kind);
+                    animator.SetTrigger(TraverseId);
+                }
+            }
+            animator.SetBool(TraversingId, on);
+            animator.SetFloat(TraverseTId, on ? zombie.TraverseClipTime : 0f);
+            if (traversalIK && traversalIK.enabled != on) traversalIK.enabled = on;
+        }
+
+        /// <summary>Which clip the Animator shows now (tests): the current state's name hash, or the next one in a blend.</summary>
+        public bool InTraverseState(out string name)
+        {
+            name = null;
+            if (!animator || !animator.isActiveAndEnabled) return false;
+            var cur = animator.GetCurrentAnimatorStateInfo(0);
+            foreach (var n in new[] { "Traverse_Vault", "Traverse_Climb", "Traverse_Drop" })
+                if (cur.shortNameHash == Animator.StringToHash(n)) { name = n; return true; }
+            return false;
         }
 
         void Start()
@@ -205,7 +254,9 @@ namespace ZS
                 animator.ResetTrigger(HitId);
                 animator.SetTrigger(DownId);
             }
+            if (hasTraversal) UpdateTraversal();
             if (zombie.KnockedDown) { lastAttack = zombie.AttackAnim; lastStagger = zombie.StaggerAnim; lastBangs = zombie.Bangs; lastVaults = zombie.Vaults; lastBites = zombie.BitesMade; return; }
+            if (hasTraversal && zombie.Traversal != TraverseKind.None) { lastAttack = zombie.AttackAnim; lastStagger = zombie.StaggerAnim; lastVaults = zombie.Vaults; return; }
 
             // idle life: kneeling over a body, or beating on a wall (one attack clip per blow)
             if (hasFeed && zombie.Feeding != feedShown) { feedShown = zombie.Feeding; animator.SetBool(FeedId, feedShown); }
@@ -220,7 +271,8 @@ namespace ZS
             }
 
             // rework 2: clambering over a fence and the bite at the end of a grab each play a blow
-            if (zombie.Vaults != lastVaults || zombie.BitesMade != lastBites)
+            // (rework 3: a body with the crossing clips plays those instead; the blow stays for older controllers)
+            if ((zombie.Vaults != lastVaults && !hasTraversal) || zombie.BitesMade != lastBites)
             {
                 lastVaults = zombie.Vaults; lastBites = zombie.BitesMade;
                 if (attackCount > 0)

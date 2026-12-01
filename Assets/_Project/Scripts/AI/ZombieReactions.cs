@@ -164,8 +164,10 @@ namespace ZS
                     }
                     else if (info.melee)
                     {
+                        // blunt: a split and a smear a little smaller than before (rework 3: the 19 cm blob of a punch
+                        // read as a sticker). Its thickness stays: thinner, it sank under the skin and was not seen at all
                         var s = w.transform.localScale;
-                        w.transform.localScale = new Vector3(s.x * 1.25f, s.y * 0.6f, s.z * 1.25f);
+                        w.transform.localScale = new Vector3(s.x * 0.95f, s.y * 0.6f, s.z * 0.95f);
                     }
                     wounds.Add(w);
                 }

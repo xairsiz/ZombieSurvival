@@ -82,9 +82,26 @@ namespace ZS
         // dark arterial red, never cartoon red (the post exposure lifts everything: first photos read as paint)
         static readonly Color Arterial = new Color(0.19f, 0.01f, 0.012f);
         static readonly Color Dark = new Color(0.09f, 0.005f, 0.006f);
+        /// <summary>
+        /// Rework 3 (ninth playtest item 3, "the blood on the zombies turns black after a punch"): the old wound colour,
+        /// sRGB 0.14 red (1.7% reflectance in linear light) on the matte toon shader, drew every wound black in shade.
+        /// Wounds are now fresh, wet blood (URP Lit, glossy) that dries darker and duller over minutes.
+        /// </summary>
         public static readonly Color WoundColour = new Color(0.14f, 0.012f, 0.014f);
-        public static readonly Color PoolColour = new Color(0.13f, 0.01f, 0.012f);
+        public static readonly Color WoundFresh = new Color(0.46f, 0.035f, 0.035f);
+        public static readonly Color WoundDry = new Color(0.27f, 0.06f, 0.045f);
+        public const float WoundFreshGloss = 0.78f, WoundDryGloss = 0.28f;
+        /// <summary>Seconds until a wound has dried (it darkens and dulls gradually, most in the first half).</summary>
+        public static float WoundDrySeconds = 240f;
+        // rework 3: sRGB 0.13 red under a 0.9 gloss read as a grey-black stain in the photos; a pool is very dark red
+        public static readonly Color PoolColour = new Color(0.26f, 0.018f, 0.02f);
+        public const float PoolGloss = 0.82f;
         public const float PoolSpec = 0.6f;
+        /// <summary>
+        /// Surfaces blood may be painted on: the static world only. A drivable car (Vehicle layer) drives away from a
+        /// splat placed on it, and the splat stayed hanging in the air (ninth playtest item 13).
+        /// </summary>
+        public const int BloodSurfaceMask = 1 << Layers.Default;
 
         void Awake()
         {
@@ -96,8 +113,19 @@ namespace ZS
             Material dropMat = lib && lib.goreDrops ? lib.goreDrops : MakeParticleMaterial(DropTexture(), false);
             Material mistMat = lib && lib.goreMist ? lib.goreMist : MakeParticleMaterial(SoftTexture(), true);
             Material fleshMat = lib && lib.goreFlesh ? lib.goreFlesh : MakeLit(Color.white, 0.45f, true, null);
-            woundMat = lib && lib.goreWound ? lib.goreWound : MakeLit(WoundColour, 0.6f, false, null);
+            woundMat = lib && lib.goreWound && IsWetWound(lib.goreWound) ? lib.goreWound : MakeWoundMaterial();
             poolMat = lib && lib.gorePool ? lib.gorePool : MakePoolMaterial(SplatTexture(), null);
+            // a pool saved by an older build blends premultiplied ("preserve specular"): its gloss and ripples drew a grey
+            // square round every pool (ninth playtest). Plain alpha blending fades the reflection with the shape.
+            if (poolMat && poolMat.HasProperty("_SrcBlend") && ((int)poolMat.GetFloat("_SrcBlend") != (int)BlendMode.SrcAlpha
+                || (poolMat.HasProperty("_BaseColor") && poolMat.GetColor("_BaseColor") != PoolColour)))
+            {
+                poolMat = new Material(poolMat) { name = poolMat.name + " (alpha)" };
+                poolMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                poolMat.SetFloat("_BlendModePreserveSpecular", 0f);
+                poolMat.SetColor("_BaseColor", PoolColour);
+                if (poolMat.HasProperty("_Smoothness")) poolMat.SetFloat("_Smoothness", PoolGloss);
+            }
             stumpMat = lib && lib.goreStump ? lib.goreStump : MakeLit(new Color(0.42f, 0.07f, 0.07f), 0.5f, false, null);
             boneMat = MakeLit(new Color(0.78f, 0.73f, 0.62f), 0.25f, false, null);
             quad = FlatQuad();
@@ -248,7 +276,81 @@ namespace ZS
             go.transform.SetPositionAndRotation(worldPos, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             go.transform.localScale = new Vector3(size * Random.Range(0.8f, 1.2f), thickness, size * Random.Range(0.7f, 1.3f));
             go.transform.SetParent(bone, true);
+            Wet(mr, Time.time);
+            wounds.Add((mr, Time.time));
             return go;
+        }
+
+        // ------------------------------------------------------------------ wounds drying (rework 3)
+        readonly List<(MeshRenderer r, float born)> wounds = new List<(MeshRenderer, float)>();
+        int woundCursor;
+        MaterialPropertyBlock woundBlock;
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), SmoothnessId = Shader.PropertyToID("_Smoothness");
+        /// <summary>Test hook: seconds added to every wound's age (to see a wound minutes later without waiting).</summary>
+        public static float WoundAgeOffset;
+
+        /// <summary>How dry a wound of this age is: 0 fresh, 1 dry. Most of the change in the first half.</summary>
+        public static float Dryness(float age) => 1f - Mathf.Pow(1f - Mathf.Clamp01(age / Mathf.Max(1f, WoundDrySeconds)), 2f);
+
+        /// <summary>The colour and gloss a wound of this age shows (fresh: red and wet; dry: dark brown-red, dull).</summary>
+        public static void WoundLook(float age, out Color colour, out float gloss)
+        {
+            float k = Dryness(age);
+            colour = Color.Lerp(WoundFresh, WoundDry, k);
+            gloss = Mathf.Lerp(WoundFreshGloss, WoundDryGloss, k);
+        }
+
+        void Wet(MeshRenderer r, float born)
+        {
+            if (!r) return;
+            woundBlock ??= new MaterialPropertyBlock();
+            WoundLook(Time.time - born + WoundAgeOffset, out var c, out var g);
+            r.GetPropertyBlock(woundBlock);
+            woundBlock.SetColor(BaseColorId, c);
+            woundBlock.SetFloat(SmoothnessId, g);
+            r.SetPropertyBlock(woundBlock);
+        }
+
+        /// <summary>The look of a wound now (tests and probes).</summary>
+        public bool WoundNow(Renderer r, out Color colour, out float gloss)
+        {
+            colour = default; gloss = 0f;
+            if (!r) return false;
+            woundBlock ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(woundBlock);
+            colour = woundBlock.GetColor(BaseColorId);
+            gloss = woundBlock.GetFloat(SmoothnessId);
+            return true;
+        }
+
+        void Update()
+        {
+            // a few wounds a frame: drying is slow, nobody sees a frame's difference
+            int n = Mathf.Min(wounds.Count, 24);
+            for (int i = 0; i < n && wounds.Count > 0; i++)
+            {
+                if (woundCursor >= wounds.Count) woundCursor = 0;
+                var w = wounds[woundCursor];
+                if (!w.r) { wounds.RemoveAt(woundCursor); continue; }
+                Wet(w.r, w.born);
+                woundCursor++;
+            }
+        }
+
+        static bool IsWetWound(Material m) => m && m.shader && m.shader.name == "Universal Render Pipeline/Lit";
+
+        /// <summary>Fresh blood on skin: URP Lit, opaque, glossy; the colour and gloss are set per wound as it dries.</summary>
+        public static Material MakeWoundMaterial()
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (!sh) return MakeLit(WoundFresh, 0.8f, false, null);
+            var m = new Material(sh) { name = "Gore_WoundWet" };
+            m.SetColor("_BaseColor", WoundFresh);
+            m.SetFloat("_Smoothness", WoundFreshGloss);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_SpecularHighlights", 1f);
+            m.SetFloat("_EnvironmentReflections", 1f);
+            return m;
         }
 
         /// <summary>A raw stump (meat with a ring of bone) where a head or limb was.</summary>
@@ -299,7 +401,8 @@ namespace ZS
             for (int i = 0; i < 4; i++)
             {
                 Vector3 d = i < 3 ? (dir + Random.insideUnitSphere * 0.35f + Vector3.down * 0.15f).normalized : Vector3.down;
-                if (Physics.Raycast(c, d, out var hit, 5f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) Splat(hit.point, hit.normal, Random.Range(0.35f, 0.7f));
+                if (Physics.Raycast(c, d, out var hit, 5f, Layers.WorldMask, QueryTriggerInteraction.Ignore) && OnBloodSurface(hit))
+                    Splat(hit.point, hit.normal, Random.Range(0.35f, 0.7f));
             }
             AudioFX.Play("gore_dismember", c, 1f, 0.85f, 0.08f, 40f);
             AudioFX.Play("bone_break", c, 0.9f, 0.8f, 0.1f, 30f);
@@ -326,6 +429,13 @@ namespace ZS
         public void Splat(Vector3 point, Vector3 normal, float size)
         {
             if (Level == GoreLevel.Off) return;
+            size *= Reduced ? 0.6f : 1f;
+            // rework 3: a projected decal wraps the surface it lands on and never sticks out past an edge; the flat
+            // quad below is the fallback, sized down until the surface carries all of it
+            var fx = Effects.I;
+            if (fx && fx.HasRealBlood) { fx.Splat(point, normal, size * 0.8f); return; }
+            size = SupportedSize(point, normal, size);
+            if (size < 0.12f) return;
             GameObject go = splats.Count >= 40 ? splats.Dequeue() : null;
             if (!go)
             {
@@ -336,9 +446,44 @@ namespace ZS
                 mr.shadowCastingMode = ShadowCastingMode.Off;
             }
             go.transform.SetPositionAndRotation(point + normal * 0.008f, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-            float s = size * (Reduced ? 0.6f : 1f);
-            go.transform.localScale = new Vector3(s, 1f, s * Random.Range(0.6f, 1.2f));
+            go.transform.localScale = new Vector3(size, 1f, size * Random.Range(0.6f, 1.0f));
             splats.Enqueue(go);
+        }
+
+        /// <summary>A hit blood may be painted on: the static world (not a car that drives off with it, not a trigger).</summary>
+        public static bool OnBloodSurface(in RaycastHit hit)
+        {
+            var c = hit.collider;
+            if (!c || c.isTrigger || (BloodSurfaceMask & (1 << c.gameObject.layer)) == 0) return false;
+            var rb = c.attachedRigidbody;
+            return !rb || rb.isKinematic && !c.GetComponentInParent<Vehicle>();
+        }
+
+        /// <summary>
+        /// Whether the surface carries a flat patch of this width here: the ground (or wall) found within 3 cm of the
+        /// plane under its centre and round its rim. Shrinks the patch until it does (0 when even a small one hangs off).
+        /// A flat quad laid at a step's edge stuck out over the drop (ninth playtest: the pool over the stage edge).
+        /// </summary>
+        public static float SupportedSize(Vector3 point, Vector3 normal, float size, int rays = 12)
+        {
+            normal = normal.sqrMagnitude > 1e-4f ? normal.normalized : Vector3.up;
+            Vector3 t = Perp(normal), b = Vector3.Cross(normal, t);
+            float s = size;
+            while (s >= 0.12f)
+            {
+                bool ok = true;
+                float r = s * 0.5f;              // the blob reaches about half the quad's width from its centre
+                for (int i = 0; i < rays && ok; i++)
+                {
+                    float a = i * Mathf.PI * 2f / rays;
+                    Vector3 p = point + (t * Mathf.Cos(a) + b * Mathf.Sin(a)) * r;
+                    ok = Physics.Raycast(p + normal * 0.1f, -normal, out var h, 0.13f, BloodSurfaceMask, QueryTriggerInteraction.Ignore)
+                         && OnBloodSurface(h) && Vector3.Dot(h.normal, normal) > 0.8f;
+                }
+                if (ok) return s;
+                s *= 0.8f;
+            }
+            return 0f;
         }
 
         readonly Queue<GameObject> pools = new Queue<GameObject>();
@@ -348,8 +493,12 @@ namespace ZS
         public void Pool(Vector3 at, float radius, Transform owner)
         {
             if (Level == GoreLevel.Off) return;
-            if (!Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out var hit, 2.5f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out var hit, 2.5f, BloodSurfaceMask, QueryTriggerInteraction.Ignore) || !OnBloodSurface(hit)) return;
             if (Vector3.Angle(hit.normal, Vector3.up) > 35f) return;
+            // rework 3: no bigger than the floor under it carries (a pool by a step's edge hung out over the drop)
+            radius *= Reduced ? 0.6f : 1f;
+            radius = SupportedSize(hit.point, hit.normal, radius * 2f, 16) * 0.5f;
+            if (radius < 0.1f) return;
             GameObject go;
             if (pools.Count >= 28) { go = pools.Dequeue(); if (go) { var oldGrow = go.GetComponent<GorePool>(); if (oldGrow) Destroy(oldGrow); } }
             else go = null;
@@ -367,7 +516,7 @@ namespace ZS
             go.transform.SetPositionAndRotation(hit.point + hit.normal * poolLift, Quaternion.FromToRotation(Vector3.up, hit.normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             go.SetActive(true);
             var grow = go.AddComponent<GorePool>();
-            grow.target = radius * (Reduced ? 0.6f : 1f);
+            grow.target = radius;
             grow.owner = owner;
             pools.Enqueue(go);
         }
@@ -454,8 +603,9 @@ namespace ZS
                     float r = Mathf.Sqrt(u * u + v * v) * 2f;
                     float body = Mathf.Clamp01(1f - r * r);                                           // thicker in the middle
                     float clots = Mathf.PerlinNoise(u * 22f + so, v * 22f) * 0.5f + Mathf.PerlinNoise(u * 55f, v * 55f + so) * 0.25f;
-                    float ripple = Mathf.Sin(r * 60f + Mathf.PerlinNoise(u * 6f, v * 6f) * 8f) * 0.06f;
-                    hgt[y * size + x] = body * 0.6f + clots * 0.35f + ripple;
+                    // rework 3: no ripple rings. A sine of the radius drew concentric rings in the reflection, which
+                    // read as a grey target over every corpse (ninth playtest); blood is thick and does not ripple
+                    hgt[y * size + x] = body * 0.6f + clots * 0.35f;
                 }
             var t = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = "GorePoolNormal", wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size];
@@ -485,10 +635,16 @@ namespace ZS
             var m = new Material(sh) { name = "Gore_PoolWet" };
             m.SetTexture("_BaseMap", baseMap);
             m.SetColor("_BaseColor", PoolColour);
-            m.SetFloat("_Smoothness", 0.9f);
+            m.SetFloat("_Smoothness", PoolGloss);
             m.SetFloat("_Metallic", 0f);
             m.SetFloat("_Surface", 1f);
             m.SetFloat("_Blend", 0f);
+            // rework 3: plain alpha, NOT "preserve specular". URP's material check turns Alpha + preserve specular
+            // (its default) into premultiplied blending (One, OneMinusSrcAlpha, _ALPHAPREMULTIPLY_ON), which keeps the
+            // reflection where alpha is 0: the whole 1 m quad showed as a glossy grey square (ninth playtest, item 13).
+            // The same lesson as the cars' glass ("premultiplied transparency keeps reflections at zero alpha").
+            m.SetFloat("_BlendModePreserveSpecular", 0f);
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
