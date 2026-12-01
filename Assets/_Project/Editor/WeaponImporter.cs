@@ -97,8 +97,10 @@ namespace ZS.EditorTools
             // crowbar, machete and torch are textured CC0 models from Poly Haven (SourceAssets/Rework2/melee, packed to
             // GLB by Tools/Blender/melee_gltf2glb.py; Credits/melee.md), through the textured path the wrench uses.
             // The bat's nails mod no longer shows on the model (the CreativeTrio bat carried the nails).
+            // rework 3: held in both hands, the grip point (the right hand's middle) 15.5 cm up from the knob so the
+            // left hand, a hand's width under it, rests on the knob instead of hanging off the end
             new Spec { kind = WeaponModelKind.BaseballBat, file = "SourceAssets/Rework2/melee/baseball_bat/baseball_bat.glb", melee = true, pbr = true, length = 0.86f,
-                grip = new Vector3(0.5f, 0.12f, 0.5f) },
+                grip = new Vector3(0.5f, 0.18f, 0.5f) },
             // the wrench: holgcool's 18-inch pipe wrench (Sketchfab, CC BY), textured; the stylised CreativeTrio wrench read
             // as a flat grey toy next to the real guns (sixth playtest)
             // held on the taped part of the handle (17-48% from its end in the photos)

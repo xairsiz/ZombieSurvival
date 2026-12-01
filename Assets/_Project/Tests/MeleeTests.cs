@@ -177,7 +177,10 @@ namespace ZS.Tests
         /// cross, left jab while the button is kept up; after a pause the combo starts with the jab again. A punch that
         /// lands freezes the arms (hit-stop) and the zombie takes the damage.
         /// </summary>
-        [UnityTest]
+        // the first test of a run also loads the scene: in rework 3's filtered run (mtests10, memory-gated with two
+        // other Unity jobs) that load alone took about 160 s, and this test, first by name, ran past the 180 s
+        // default before it logged a single punch
+        [UnityTest, Timeout(600000)]
         public IEnumerator Fists_Combo_Alternates_Resets_AndHitStops()
         {
             var p = Lane(4f, out var dir);
@@ -329,6 +332,231 @@ namespace ZS.Tests
                 gm.Inventory.Remove(stack.def, 1);
                 yield return null;
             }
+        }
+
+        // ------------------------------------------------------------------ the grip (ninth playtest item 4)
+        /// <summary>
+        /// "The baseball bat is not held in the hand, it sits in front of the fingers; the same for every melee weapon"
+        /// (ninth playtest, v3 0:42-1:15: the machete's handle passes in front of the closed right fist). Every melee
+        /// weapon, in the idle and at the middle and the moment of impact of both swings: the handle's axis (the held
+        /// model's up through its grip point) runs through the hand between the palm and the fingers. Each finger goes
+        /// round the handle from its knuckle to its tip (the angle it sweeps round the axis), none of its joints lies
+        /// inside the handle, and its tip ends on the handle. Measured on the bones the game draws, in the weapon's own
+        /// metric space. Rework 2's hand (a fixed 80-degree fist on the pistol grip's axis) swept 40-50 degrees with
+        /// its middle joints 0.5-3 cm from the axis: the fingers curled through the handle.
+        /// </summary>
+        [UnityTest, Timeout(900000)]
+        public IEnumerator Melee_Grip_HandleThroughPalm_FingersWrapped()
+        {
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            var fails = new List<string>();
+            foreach (var id in new[] { "machete", "crowbar", "wrench", "baseball_bat" })
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                yield return new WaitForSeconds(0.6f);
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id} should be held by the gloved arms");
+                var anim = rig.animator;
+                var root = anim.transform;
+                var held = FindDeep(root, "Held");
+                Assert.IsNotNull(held, $"{id}: no held weapon under the hand");
+                float r = HandleRadius(held, out string rNote);
+                var clips = new Dictionary<string, AnimationClip>();
+                foreach (var c in anim.runtimeAnimatorController.animationClips) clips[c.name] = c;
+                var samples = new List<(string label, string clip, float t)> { ("idle", "Idle", 0.5f) };
+                foreach (var (clip, hit) in new[] { ("PunchR", rig.punchRHit), ("PunchL", rig.punchLHit) })
+                    if (clips.ContainsKey(clip)) { samples.Add(($"{clip}_mid", clip, hit * 0.5f)); samples.Add(($"{clip}_impact", clip, hit)); }
+                anim.enabled = false;
+                bool twoHanded = false;
+                foreach (var (label, clipName, t) in samples)
+                {
+                    var clip = clips[clipName];
+                    clip.SampleAnimation(anim.gameObject, t);
+                    yield return null;
+                    clip.SampleAnimation(anim.gameObject, t);
+                    foreach (var side in new[] { "R", "L" })
+                    {
+                        var g = MeasureGrip(root, held, r, side);
+                        // the left hand counts when it is on the handle (the bat's two-handed hold); a guarding fist is not
+                        if (side == "L") { if (g.knuckleOff > 0.06f) continue; twoHanded = true; }
+                        Debug.Log($"[Test] grip {id} {label} {side} (handle radius {r * 100f:0.00} cm, {rNote}): {g.report}");
+                        foreach (var f in g.fingers)
+                        {
+                            if (f.sweep < 120f) fails.Add($"{id} {label} {side} {f.name}: goes {f.sweep:0} deg round the handle (needs 120: it should wrap it)");
+                            if (f.nearest < 0.005f) fails.Add($"{id} {label} {side} {f.name}: a joint {f.nearest * 100f:0.0} cm off the handle's surface (inside the handle or the glove through it)");
+                            if (f.tip > 0.025f) fails.Add($"{id} {label} {side} {f.name}: the tip ends {f.tip * 100f:0.0} cm off the handle (should close on it)");
+                        }
+                        // the thumb closes over the handle: its tip on the handle, its bones outside it
+                        if (g.thumbTip > 0.025f || g.thumbNearest < 0.0f) fails.Add($"{id} {label} {side} thumb: its tip {g.thumbTip * 100f:0.0} cm off the handle, its joints >= {g.thumbNearest * 100f:0.0} cm (should close over it, outside it)");
+                    }
+                    Capture($"grip_{id}_{label}");
+                }
+                if (id == "baseball_bat" && !twoHanded) Debug.LogWarning("[Test] grip: the bat is held one-handed (the left hand is not on the handle)");
+                anim.enabled = true;
+                gm.Weapons.Equip(-1);
+                gm.Inventory.Remove(stack.def, 1);
+                yield return null;
+            }
+            Assert.IsEmpty(fails, "the fingers should wrap every handle:\n" + string.Join("\n", fails));
+        }
+
+        struct FingerGrip { public string name; public float sweep, nearest, tip; }
+        struct GripMeasure { public List<FingerGrip> fingers; public float knuckleOff, thumbTip, thumbNearest; public string report; }
+        static readonly string[] FingerNames = { "index", "middle", "ring", "little" };
+        static readonly int[][] FingerBones = { new[] { 5, 6, 7 }, new[] { 9, 10, 11 }, new[] { 13, 14, 15 }, new[] { 17, 18, 19 } };
+
+        /// <summary>One hand round the held handle, in the weapon's own space (its up is the handle): for each finger,
+        /// the angle its knuckle, middle and end joints and tip sweep round the axis, the nearest of its middle and end
+        /// joints and tip to the handle's surface (a finger's bones run a centimetre or more inside its glove), and its
+        /// tip's distance from the surface.</summary>
+        static GripMeasure MeasureGrip(Transform root, Transform held, float r, string side)
+        {
+            Vector3 L(Vector3 w) => held.InverseTransformPoint(w);
+            Vector3 Rad(Vector3 q) => new Vector3(q.x, 0f, q.z);
+            var m = new GripMeasure { fingers = new List<FingerGrip>() };
+            var sb = new System.Text.StringBuilder();
+            var k5 = L(FingerBone(root, side, 5).position);
+            var k17 = L(FingerBone(root, side, 17).position);
+            m.knuckleOff = Mathf.Min(Rad(k5).magnitude, Rad(k17).magnitude) - r;
+            for (int i = 0; i < 4; i++)
+            {
+                var b = FingerBones[i];
+                var pts = new[] { L(FingerBone(root, side, b[0]).position), L(FingerBone(root, side, b[1]).position), L(FingerBone(root, side, b[2]).position), L(FingerTip(root, side, b[2])) };
+                float sweep = 0f;
+                for (int k = 1; k < pts.Length; k++) sweep += Vector3.SignedAngle(Rad(pts[k - 1]), Rad(pts[k]), Vector3.up);
+                float nearest = 9f;
+                for (int k = 1; k < pts.Length; k++) nearest = Mathf.Min(nearest, Rad(pts[k]).magnitude - r);
+                float tip = Rad(pts[3]).magnitude - r;
+                m.fingers.Add(new FingerGrip { name = FingerNames[i], sweep = Mathf.Abs(sweep), nearest = nearest, tip = tip });
+                sb.Append($"{FingerNames[i]} sweeps {Mathf.Abs(sweep):0} deg, joints >= {nearest * 100f:0.0} cm off the handle, tip {tip * 100f:0.0} cm; ");
+            }
+            var th = new[] { L(FingerBone(root, side, 21).position), L(FingerBone(root, side, 22).position), L(FingerTip(root, side, 22)) };
+            m.thumbTip = Rad(th[2]).magnitude - r;
+            m.thumbNearest = Mathf.Min(Rad(th[0]).magnitude, Mathf.Min(Rad(th[1]).magnitude, Rad(th[2]).magnitude)) - r;
+            sb.Append($"thumb tip {m.thumbTip * 100f:0.0} cm off the handle, its joints >= {m.thumbNearest * 100f:0.0} cm");
+            m.report = sb.ToString();
+            return m;
+        }
+
+        static Transform FingerBone(Transform root, string side, int n)
+        {
+            var t = FindDeep(root, $"Bone_{side}.{n:000}");
+            Assert.IsNotNull(t, $"the arms should have Bone_{side}.{n:000}");
+            return t;
+        }
+
+        /// <summary>A finger's tip: its end bone's leaf (Bone_x.007_end) or, without one, the end bone carried on 3.5 cm.</summary>
+        static Vector3 FingerTip(Transform root, string side, int n)
+        {
+            var e = FindDeep(root, $"Bone_{side}.{n:000}_end");
+            if (e) return e.position;
+            var a = FingerBone(root, side, n - 1).position;
+            var b = FingerBone(root, side, n).position;
+            return b + (b - a).normalized * 0.035f;
+        }
+
+        /// <summary>The held handle's radius at the grip, in its own space: the median distance of its mesh's vertices
+        /// within 3 cm of the grip point from its axis (1.4 cm when the mesh can't be read).</summary>
+        static float HandleRadius(Transform held, out string note)
+        {
+            var ds = new List<float>();
+            foreach (var mf in held.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (!mesh || !mesh.isReadable) continue;
+                foreach (var v in mesh.vertices)
+                {
+                    var q = held.InverseTransformPoint(mf.transform.TransformPoint(v));
+                    if (Mathf.Abs(q.y) < 0.03f) ds.Add(new Vector2(q.x, q.z).magnitude);
+                }
+            }
+            if (ds.Count < 8) { note = "mesh not readable, 1.4 cm assumed"; return 0.014f; }
+            ds.Sort();
+            note = $"measured from {ds.Count} vertices";
+            return ds[ds.Count / 2];
+        }
+
+        static Transform FindDeep(Transform t, string n)
+        {
+            if (t.name == n) return t;
+            foreach (Transform c in t) { var f = FindDeep(c, n); if (f) return f; }
+            return null;
+        }
+
+        // ------------------------------------------------------------------ the fists' fingers (ninth playtest item 2)
+        /// <summary>
+        /// "The hands look as if they have no fingers; the fingers sit too far in" (ninth playtest, v1 3:00-3:42: the fists
+        /// read as mitts). A fist is right when its knuckles form the front and each finger shows its segments: the
+        /// bends between its bone lines (knuckle, middle and end joints) add up to a real fist's 250-270 degrees, not
+        /// past 285 (the finger folding into the palm) nor under 225 (a claw), the end joint under 80, and the thumb's
+        /// end segment lies across the index and middle fingers' middle segments. Measured on both fists in the guard,
+        /// the jab's and the cross's blow, on the bones the game draws. Rework 2's fist read 105-122 / 109-140 / 89-105
+        /// (303-354 in all) and left the thumb off to the side (its end 4.3-5.6 cm from those segments).
+        /// </summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator Fists_FingersCurled_ThumbAcross()
+        {
+            var p = Lane(6f, out var dir);
+            gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
+            gm.Weapons.Equip(-1);
+            yield return new WaitForSeconds(0.7f);
+            var rig = gm.Weapons.Rigged;
+            Assert.IsNotNull(rig, "the fists should be the gloved arms");
+            var anim = rig.animator;
+            var root = anim.transform;
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (var c in anim.runtimeAnimatorController.animationClips) clips[c.name] = c;
+            var fails = new List<string>();
+            anim.enabled = false;
+            foreach (var (label, clipName, t) in new[] { ("guard", "Idle", 0.5f), ("jab", "PunchL", rig.punchLHit), ("cross", "PunchR", rig.punchRHit) })
+            {
+                var clip = clips[clipName];
+                clip.SampleAnimation(anim.gameObject, t);
+                yield return null;
+                clip.SampleAnimation(anim.gameObject, t);
+                foreach (var side in new[] { "R", "L" })
+                {
+                    var sb = new System.Text.StringBuilder();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var b = FingerBones[i];
+                        Vector3 meta = FingerBone(root, side, b[0] - 1).position, k = FingerBone(root, side, b[0]).position;
+                        Vector3 pip = FingerBone(root, side, b[1]).position, dip = FingerBone(root, side, b[2]).position, tip = FingerTip(root, side, b[2]);
+                        float mcp = Vector3.Angle(k - meta, pip - k), pipA = Vector3.Angle(pip - k, dip - pip), dipA = Vector3.Angle(dip - pip, tip - dip);
+                        float curl = mcp + pipA + dipA;
+                        sb.Append($"{FingerNames[i]} {mcp:0}/{pipA:0}/{dipA:0} (curl {curl:0}); ");
+                        // a real fist bends its knuckle about 90 degrees, its middle joint about 100-110 and its end
+                        // joint about 60-70: 250-270 in all. Past 285 the finger folds into the palm (rework 2: 303-354)
+                        if (curl > 285f) fails.Add($"{label} {side} {FingerNames[i]}: curled {curl:0} deg in all (a fist's is 250-270; past 285 the finger folds into the palm)");
+                        if (curl < 225f) fails.Add($"{label} {side} {FingerNames[i]}: curled only {curl:0} deg (an open claw, not a fist)");
+                        if (dipA > 80f) fails.Add($"{label} {side} {FingerNames[i]}: end joint bent {dipA:0} deg (past 80 the pad folds into the palm)");
+                    }
+                    Vector3 t0 = FingerBone(root, side, 22).position, t1 = FingerTip(root, side, 22);
+                    float toIndex = SegSeg(t0, t1, FingerBone(root, side, 6).position, FingerBone(root, side, 7).position);
+                    float toMiddle = SegSeg(t0, t1, FingerBone(root, side, 10).position, FingerBone(root, side, 11).position);
+                    Debug.Log($"[Test] fist {label} {side}: knuckle/middle/end joints {sb}thumb's end {toIndex * 100f:0.0} cm from the index's middle segment, {toMiddle * 100f:0.0} from the middle finger's");
+                    if (Mathf.Min(toIndex, toMiddle) > 0.03f) fails.Add($"{label} {side}: the thumb's end is {Mathf.Min(toIndex, toMiddle) * 100f:0.0} cm from the index and middle fingers (it should lie across them, within 3 cm bone to bone)");
+                }
+                Capture($"fists_fingers_{label}");
+            }
+            anim.enabled = true;
+            Assert.IsEmpty(fails, "the fist should be anatomical:\n" + string.Join("\n", fails));
+        }
+
+        /// <summary>The least distance between two segments (sampled along the first).</summary>
+        static float SegSeg(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            float best = 9f;
+            for (int i = 0; i <= 8; i++)
+            {
+                var q = Vector3.Lerp(a, b, i / 8f);
+                var cd = d - c;
+                float s = Mathf.Clamp01(Vector3.Dot(q - c, cd) / Mathf.Max(1e-9f, cd.sqrMagnitude));
+                best = Mathf.Min(best, Vector3.Distance(q, c + cd * s));
+            }
+            return best;
         }
 
         /// <summary>The wrist's bend from straight, degrees: the bind pose's forearm carried by the hand against the
