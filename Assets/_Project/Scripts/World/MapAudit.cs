@@ -803,16 +803,20 @@ namespace ZS
         /// <summary>Is any visible surface inside the box (a collider's bounds, shrunk a little)?</summary>
         static bool VisibleIn(Bounds box, Transform owner)
         {
-            var inner = new Bounds(box.center, Vector3.Max(box.size * 0.8f, box.size - Vector3.one * 0.1f));
+            // the collider's box grown by 2 cm: a solid that matches its collider has its faces ON the box (the first
+            // version shrank the box and called every tight-fitting bollard invisible); the ground under it never counts
+            var inner = new Bounds(box.center, box.size + Vector3.one * 0.04f);
+            float floor = box.min.y + 0.05f;
+            bool Shows(Tri t) => !(Mathf.Abs(t.n.y) > 0.9f && Mathf.Max(t.a.y, Mathf.Max(t.b.y, t.c.y)) < floor) && TriBox(t, inner);
             if (!hash.TryGetValue(Key(Mathf.FloorToInt(box.center.x / Cell), Mathf.FloorToInt(box.center.z / Cell)), out var list)) return false;
             foreach (var e in list)
             {
-                if (e.cls == Cls.Water || !e.b.Intersects(inner)) continue;
+                if (e.cls == Cls.Water || e.cls == Cls.Carriageway || e.cls == Cls.Pavement || e.cls == Cls.Overlay || !e.b.Intersects(inner)) continue;
                 if (!e.readable) return true;   // an imported model whose bounds reach in: trust it
                 if (e.mesh.vertexCount > 60000) return true;
                 if (e.mesh.vertexCount < 3000)
                 {
-                    foreach (var t in Tris(e)) if (TriBox(t, inner)) return true;
+                    foreach (var t in Tris(e)) if (Shows(t)) return true;
                     continue;
                 }
                 var g = Grid(e, true);
@@ -821,7 +825,7 @@ namespace ZS
                     for (int z = z0; z <= z1; z++)
                         if (g.TryGetValue(Key(x, z), out var tl))
                             foreach (var t in tl)
-                                if (TriBox(t, inner)) return true;
+                                if (Shows(t)) return true;
             }
             return false;
         }
