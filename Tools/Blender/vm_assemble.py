@@ -14,7 +14,10 @@ from mathutils import Vector, Matrix
 argv = sys.argv[sys.argv.index("--") + 1:]
 # drop=a,b: parts to leave out (the Desert Eagle model shows a loose cartridge beside the gun)
 drop = [k for a in argv if a.startswith("drop=") for k in a[5:].split(",") if k]
-argv = [a for a in argv if not a.startswith("drop=")]
+# rounds=<cylinder part>: load a revolver's chambers with cartridges (vm_rounds.py; rework 2: the Colt Python's chambers
+# were empty bores the street showed through, eighth playtest)
+rounds_key = next((a[7:] for a in argv if a.startswith("rounds=")), None)
+argv = [a for a in argv if not a.startswith("drop=") and not a.startswith("rounds=")]
 pistol, gun, out, texdir, barrel_key, grip_key, top_key = argv[:7]
 scale = float(argv[7]) if len(argv) > 7 else 1.0
 texdir = os.path.abspath(texdir); out = os.path.abspath(out)
@@ -142,6 +145,15 @@ holder.matrix_world = Matrix.Translation(anchor_old - anchor_new) @ holder.matri
 bpy.context.view_layer.update()
 print(f"NEW gun {len(parts)} parts, length {L:.3f} m (old {old_len:.3f}), moved {tuple(round(v, 3) for v in (anchor_old - anchor_new))}")
 
+if rounds_key:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import vm_rounds
+    cyl = [o for o in parts if o.name.startswith(rounds_key)]
+    # the rig's forward is -Y: the cylinder's axis points that way, at the barrel
+    ro = vm_rounds.add_rounds(cyl, Vector((0.0, -1.0, 0.0)), texdir, os.path.join(os.path.dirname(texdir), "packed"))
+    parts.append(ro)
+    new.append(ro)
+
 # parent every part to the body bone, keeping where it is
 bone = arm.data.bones.get("PBody")
 if not bone:
@@ -160,6 +172,8 @@ bpy.data.objects.remove(holder, do_unlink=True)
 # textures of the new gun, as files (Unity binds them by name)
 saved = []
 for m in {s.material for o in parts for s in o.material_slots if s.material}:
+    if m.name == "Cartridge":
+        continue                       # vm_rounds.py saved its own atlas and mask
     for n in m.node_tree.nodes if m.use_nodes else []:
         if n.type == 'TEX_IMAGE' and n.image:
             role = "+".join(sorted({l.to_socket.name for l in n.outputs[0].links} | {l.to_node.type for l in n.outputs[0].links}))

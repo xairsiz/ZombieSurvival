@@ -208,8 +208,14 @@ namespace ZS.EditorTools
                 var data = camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
                 data.renderPostProcessing = false;
                 data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                // the viewmodel lens (rework 2): as in the game, the guns are drawn as if by a 50-degree camera (46 aimed),
+                // the scale across the view put on only while rendering, after the arms are solved
+                var lensT = new GameObject("ViewmodelLens").transform;
+                lensT.SetParent(camGo.transform, false);
                 var pivot = new GameObject("WeaponPivot").transform;
-                pivot.SetParent(camGo.transform, false);
+                pivot.SetParent(lensT, false);
+                float lensK = 1f;
+                void Lens(bool on) => lensT.localScale = on ? new Vector3(lensK, lensK, 1f) : Vector3.one;
                 var db = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Project/Data/ItemDatabase.asset");
                 var sb = new StringBuilder();
                 string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "../Logs/Shots"));
@@ -217,10 +223,12 @@ namespace ZS.EditorTools
 
                 void Save(string name, int w = 1280, int h = 720)
                 {
+                    Lens(true);
                     var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
                     cam.targetTexture = rt;
                     cam.Render();
                     cam.Render();                                                 // the first frame may miss a new shader
+                    Lens(false);
                     var prev = RenderTexture.active;
                     RenderTexture.active = rt;
                     var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
@@ -232,6 +240,38 @@ namespace ZS.EditorTools
                     Object.DestroyImmediate(rt);
                     Object.DestroyImmediate(tex);
                 }
+
+                // rework 2: measured pictures. Grab renders without saving; coverage compares two renders pixel by pixel
+                Color32[] Grab(int w = 640, int h = 360)
+                {
+                    Lens(true);
+                    var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    cam.Render();
+                    Lens(false);
+                    var prev = RenderTexture.active;
+                    RenderTexture.active = rt;
+                    var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                    tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                    tex.Apply();
+                    RenderTexture.active = prev;
+                    var px = tex.GetPixels32();
+                    cam.targetTexture = null;
+                    Object.DestroyImmediate(rt);
+                    Object.DestroyImmediate(tex);
+                    return px;
+                }
+                bool[] Differs(Color32[] a, Color32[] b, int thr = 10)
+                {
+                    var m = new bool[a.Length];
+                    for (int i = 0; i < a.Length; i++)
+                        m[i] = Mathf.Max(Mathf.Abs(a[i].r - b[i].r), Mathf.Max(Mathf.Abs(a[i].g - b[i].g), Mathf.Abs(a[i].b - b[i].b))) > thr;
+                    return m;
+                }
+                float Share(bool[] m) { int n = 0; foreach (var x in m) if (x) n++; return (float)n / m.Length; }
+                camGo.tag = "MainCamera";                                              // the flash fades its side cards by the main camera
+                var fx = new GameObject("Effects").AddComponent<Effects>();
 
                 foreach (var id in PhotoIds)
                 {
@@ -254,28 +294,79 @@ namespace ZS.EditorTools
                         if (c && an) c.SampleAnimation(an.gameObject, Mathf.Min(time, c.length));
                         if (vm) foreach (var b in vm.foldAway) if (b) b.localScale = Vector3.zero;
                     }
+                    bool lensed = vm && def != null && def.IsFirearm;
                     void Hip()
                     {
                         cam.fieldOfView = 68f;
+                        lensK = lensed ? ViewmodelLens.KFor(68f, ViewmodelLens.HipFov) : 1f;
                         pivot.localPosition = wm ? wm.hipOffset : Vector3.zero;
                         pivot.localRotation = Quaternion.Euler(wm ? wm.hipEuler : Vector3.zero);
                     }
                     string HandOnScreen()
                     {
                         if (!hand) return "no Hand_R";
+                        Lens(true);
                         Vector3 v = cam.WorldToViewportPoint(hand.position);
+                        Lens(false);
                         return string.Format(System.Globalization.CultureInfo.InvariantCulture, "right wrist at viewport ({0:0.00}, {1:0.00}), {2:0.00} m ahead", v.x, v.y, v.z);
+                    }
+                    // the arms: from the body's shoulders (rework 2) or, aimed, re-reached from their hip places
+                    void Arms(bool aimed)
+                    {
+                        if (!vm) return;
+                        if (vm.bodyArms) vm.SolveBody(camGo.transform);
+                        else if (aimed) vm.ReachAt(camGo.transform, 1f);
+                    }
+                    // which renderers are the arms and which the gun, by material (VM_id_arms, the pump's VM_.._Mat): a skinned
+                    // mesh's bone list holds the whole skeleton, so the gun's "bones" include the hands too
+                    var armR = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s => s.sharedMaterials.Any(m => m && (m.name.EndsWith("_arms") || m.name.EndsWith("_Mat")))).Cast<Renderer>().ToArray();
+                    var gunR = go.GetComponentsInChildren<Renderer>(true).Where(r => r.enabled && !armR.Contains(r)).ToArray();
+                    string Measure(string pose)
+                    {
+                        // the share of the screen the gun and the arms take, and how much of the gun the hands hide
+                        foreach (var r in armR) r.enabled = false;
+                        foreach (var r in gunR) r.enabled = false;
+                        var empty = Grab();
+                        foreach (var r in gunR) r.enabled = true;
+                        var gunOnly = Grab();
+                        foreach (var r in armR) r.enabled = true;
+                        var all = Grab();
+                        var gunMask = Differs(empty, gunOnly);
+                        var allMask = Differs(empty, all);
+                        var hidden = Differs(gunOnly, all);
+                        int gunPx = 0, gunHidden = 0;
+                        for (int i = 0; i < gunMask.Length; i++) if (gunMask[i]) { gunPx++; if (hidden[i]) gunHidden++; }
+                        return string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}: viewmodel covers {1:0.0}% of the screen, the gun {2:0.0}%, the hands hide {3:0}% of the gun",
+                            pose, Share(allMask) * 100f, Share(gunMask) * 100f, gunPx > 0 ? 100f * gunHidden / gunPx : 0f);
+                    }
+                    string Flash(string name, float aim)
+                    {
+                        // the shot's flash: its cards' share of the screen (rendered with and without them, the light off)
+                        if (!wm || !wm.muzzle) return "no muzzle";
+                        var before = Grab();
+                        fx.MuzzleFlash(wm.muzzle, WeaponHandler.FlashKindOf(def), aim, false, vm ? vm.cylinderGap : null);
+                        fx.ShowLastFlash(true, false);
+                        var cards = Grab();
+                        fx.ShowLastFlash(true, true);
+                        Save(name);
+                        fx.ShowLastFlash(false, false);
+                        var mask = Differs(before, cards, 12);
+                        return string.Format(System.Globalization.CultureInfo.InvariantCulture, "flash covers {0:0.00}% of the screen", Share(mask) * 100f);
                     }
                     Hip();
                     Pose("Idle", 0f);
                     if (vm) { vm.EnsureArms(); vm.CaptureHip(camGo.transform); }
+                    Arms(false);
                     Save($"vmprobe_{tag}_{id}_hip");
                     sb.AppendLine($"{id}: hip {HandOnScreen()}" + (vm ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        "; grip rule: wrist bend {0:0.0} deg (limit {1:0}), knuckle line {2:0.0} deg to the bore, forearm from the lower right {3}", vm.wristBend, vm.wristLimit, vm.knuckleRake, vm.forearmFromLowerRight) : ""));
+                        "; grip rule: wrist bend {0:0.0} deg (limit {1:0}), knuckle line {2:0.0} deg to the bore, forearm from the lower right {3}; wrists now R {4:0.0} L {5:0.0} deg", vm.wristBend, vm.wristLimit, vm.knuckleRake, vm.forearmFromLowerRight, vm.WristNow[0], vm.WristNow[1]) : ""));
+                    sb.AppendLine("    " + Measure("hip"));
                     if (def != null && def.IsFirearm && wm && wm.sight)
                     {
                         Pose("Fire", 0.06f);
+                        Arms(false);
                         Save($"vmprobe_{tag}_{id}_fire");
+                        sb.AppendLine("    hip shot: " + Flash($"vmprobe_{tag}_{id}_fireflash", 0f));
                         Pose("Idle", 0f);
                         // aimed as WeaponHandler.AnimateViewModel aims: the sight on the view axis, the bore along the view
                         Quaternion adsRot = Quaternion.Euler(wm.adsEuler);
@@ -283,10 +374,21 @@ namespace ZS.EditorTools
                         pivot.localRotation = adsRot;
                         pivot.localPosition = new Vector3(0f, 0f, wm.adsDistance) - adsRot * sightLocal;
                         cam.fieldOfView = def.adsFov;
+                        lensK = lensed ? ViewmodelLens.KFor(def.adsFov, ViewmodelLens.AimFov) : 1f;
                         string armsBefore = vm ? vm.ArmsReport(camGo.transform) : "";
-                        if (vm) vm.ReachAt(camGo.transform, 1f);                       // the shoulders stay, the arms raise the gun
+                        Arms(true);                                                      // the shoulders stay, the arms raise the gun
                         Save($"vmprobe_{tag}_{id}_ads");
-                        sb.AppendLine($"{id}: aimed {HandOnScreen()}");
+                        sb.AppendLine($"{id}: aimed {HandOnScreen()}" + (vm ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "; wrists R {0:0.0} L {1:0.0} deg", vm.WristNow[0], vm.WristNow[1]) : ""));
+                        sb.AppendLine("    " + Measure("aimed"));
+                        if (vm && vm.rearSightOnGun && vm.sightOnGun)
+                        {
+                            Lens(true);
+                            Vector3 fs = cam.WorldToViewportPoint(vm.sightOnGun.position), rs = cam.WorldToViewportPoint(vm.rearSightOnGun.position);
+                            Lens(false);
+                            sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "    sight picture: front post at ({0:0.000}, {1:0.000}) {2:0.00} m, rear sight at ({3:0.000}, {4:0.000}) {5:0.00} m",
+                                fs.x, fs.y, fs.z, rs.x, rs.y, rs.z));
+                        }
+                        sb.AppendLine("    aimed shot: " + Flash($"vmprobe_{tag}_{id}_adsflash", 1f));
                         if (vm) sb.AppendLine($"    arms aimed with the rig: {armsBefore}\n    arms re-reached: {vm.ArmsReport(camGo.transform)}");
                     }
                     Object.DestroyImmediate(go);

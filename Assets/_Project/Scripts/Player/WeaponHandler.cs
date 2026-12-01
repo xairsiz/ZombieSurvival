@@ -51,6 +51,9 @@ namespace ZS
         /// <summary>The rig plays the swing itself (both arms animated), so the whole-rig swing pose is off.</summary>
         bool RigSwings => rigged && rigged.punchRLength > 0f && rigged.punchLLength > 0f;
         Transform weaponPivot;
+        ViewmodelLens lens;
+        /// <summary>The viewmodel's own field of view (tests read its scale).</summary>
+        public ViewmodelLens Lens => lens;
         float nextFireTime, reloadTimer, reloadDuration, aimT, spreadBloom, equipT, sprintT;
         bool reloading, clearingJam, jammed;
         // the reload in progress (ReloadPlans): the gun's steps, from empty or not, shell-by-shell state
@@ -68,6 +71,9 @@ namespace ZS
         Transform AimFrom => pc && pc.cameraPivot ? pc.cameraPivot : cam.transform;
         float rackAt = -1f;     // when the rig's pump moves after a shot (Time.time), -1: none due
         float cylinderTarget, cylinderAngle; // revolver: the cylinder turns one chamber per shot
+        bool emptiesDropped;                 // revolver: this reload's empties have fallen out
+        int revolverSpent;                   // revolver: rounds fired since it was loaded (cases to drop)
+        float reloadDip;                     // 0..1: the gun lowered into the workspace for a rig's reload clip
         Vector2 sway;
         float wallPush;
         float tiredNotifyTime;
@@ -82,7 +88,11 @@ namespace ZS
             inv = GetComponent<Inventory>();
             mastery = GetComponent<WeaponMastery>();
             if (!viewRoot && cam) viewRoot = cam.transform;
-            weaponPivot = ModelBuilder.Node(viewRoot, "WeaponPivot", Vector3.zero).transform;
+            // the guns are drawn as if by their own 50-degree camera (rework 2, research VM1): the lens scales the
+            // viewmodel across the view, last in the frame
+            lens = ModelBuilder.Node(viewRoot, "ViewmodelLens", Vector3.zero).AddComponent<ViewmodelLens>();
+            lens.cam = cam;
+            weaponPivot = ModelBuilder.Node(lens.transform, "WeaponPivot", Vector3.zero).transform;
             viewKick = ViewKick.On(cam);
             BuildArms();
             if (inv) inv.Changed += OnInventoryChanged;
@@ -515,8 +525,9 @@ namespace ZS
             bool suppressed = EquippedStack.GetMod(ModSlot.Muzzle) is ModDefinition md && md.noiseMultiplier < 0.7f;
             GunSound.Fire(w, suppressed, transform.position + Vector3.up * 1.6f);
             NoiseSystem.Emit(transform.position, w.noiseRadius * ModMult(m => m.noiseMultiplier));
-            // aimed, the flash sits right on the front sight: smaller, so the target stays in view (sixth playtest)
-            if (model) Effects.I?.MuzzleFlash(model.muzzle, (w.weaponClass == WeaponClass.Shotgun || w.model == WeaponModelKind.Deagle ? 1.5f : w.model == WeaponModelKind.Revolver ? 1.3f : 1f) * Mathf.Lerp(1f, 0.65f, aimT), suppressed);
+            // a flash shaped for the gun (rework 2, WPN007); aimed, the star over the front sight is small and faint so
+            // the target stays in view (sixth and eighth playtests)
+            if (model) Effects.I?.MuzzleFlash(model.muzzle, FlashKindOf(w), Mathf.SmoothStep(0f, 1f, aimT), suppressed, rigged ? rigged.cylinderGap : null);
 
             float wear = w.durabilityPerUse * mastery.DurabilityLossMultiplier(w) * (PlayerSkills.Local ? PlayerSkills.Local.WearMultiplier : 1f);
             bool wasOk = !s.IsBroken;
@@ -524,6 +535,20 @@ namespace ZS
             s.durability = Mathf.Max(0f, s.durability - wear);
             if (wasOk && s.IsBroken) GameManager.Notify($"Your {s.DisplayName} broke! Repair it with Weapon Parts (inventory).", UIStyles.Red);
             else if (before > 0.25f && s.durability <= 0.25f) GameManager.Notify($"Your {s.DisplayName} is badly worn and starting to jam. Repair it soon.", UIStyles.Accent);
+        }
+
+        /// <summary>The muzzle flash's shape for a gun (Effects.MuzzleFlash).</summary>
+        public static Effects.FlashKind FlashKindOf(WeaponDefinition w)
+        {
+            switch (w.model)
+            {
+                case WeaponModelKind.AK47: return Effects.FlashKind.Rifle;
+                case WeaponModelKind.Uzi: return Effects.FlashKind.Smg;
+                case WeaponModelKind.Deagle: return Effects.FlashKind.Magnum;
+                case WeaponModelKind.Revolver: return Effects.FlashKind.Revolver;
+                case WeaponModelKind.PumpShotgun: return Effects.FlashKind.Shotgun;
+                default: return w.weaponClass == WeaponClass.Shotgun ? Effects.FlashKind.Shotgun : Effects.FlashKind.Pistol;
+            }
         }
 
         /// <summary>The shake one shot adds (0..1; the shake is its square): heavy calibres jolt, a machine pistol buzzes.</summary>
@@ -549,7 +574,12 @@ namespace ZS
                                   : m.position - m.forward * 0.12f + m.up * 0.02f;
             var body = pc ? pc.GetComponent<CharacterController>() : null;
             Vector3 carried = body ? body.velocity : Vector3.zero;
-            ShellCasing.Eject(port, m.rotation, carried, hull);
+            var w = Current;
+            var kind = hull ? ShellCasing.CaseKind.Hull
+                     : w.model == WeaponModelKind.AK47 ? ShellCasing.CaseKind.Rifle
+                     : w.model == WeaponModelKind.Deagle ? ShellCasing.CaseKind.Magnum
+                     : w.model == WeaponModelKind.Uzi ? ShellCasing.CaseKind.Smg : ShellCasing.CaseKind.Pistol;
+            ShellCasing.Eject(port, m.rotation, carried, kind);
         }
 
         static Vector3 RandomInCone(Vector3 forward, float angleDeg)
@@ -607,6 +637,8 @@ namespace ZS
             clearingJam = false;
             reloadTimer = 0f;
             reloadPrevT = 0f;
+            emptiesDropped = false;
+            revolverSpent = s.MagSize - s.ammo;
             ReloadLog.Clear();
             plan = ReloadPlans.For(w.model);
             reloadEmpty = s.ammo <= 0;
@@ -1183,6 +1215,7 @@ namespace ZS
 
             float aim = Mathf.SmoothStep(0f, 1f, aimT);
             float swayM = w.IsFirearm ? mastery.SwayMultiplier(w) : 0.8f;
+            if (lens) { lens.active = w.IsFirearm && rigged; lens.aim = aim; }
 
             Vector3 hipPos = model.hipOffset;
             Quaternion hipRot = Quaternion.Euler(model.hipEuler);
@@ -1240,6 +1273,18 @@ namespace ZS
             pos += new Vector3(0f, 0.15f * kickBack, -kickBack) * kickShow;
             TurnAbout(ref pos, ref rot, Quaternion.Euler(-kickPitch * kickShow, 0f, 0f), hand);
 
+            // a rig's reload clip brings the support hand up over the gun (the machine pistol's top charging handle, the
+            // AK's bolt): the gun comes down and tips forward a little through the reload, as a shooter brings it into
+            // the workspace below the eyes, so the hands stay in the lower part of the view (rework 2: the arms-and-lens
+            // test puts no arm joint above 65% of the screen's height outside its right quarter)
+            reloadDip = Mathf.MoveTowards(reloadDip, rigged && reloading && !clearingJam && !RigSwingsCylinder ? 1f : 0f, dt * 4f);
+            if (reloadDip > 0f)
+            {
+                float k = Ease(reloadDip);
+                pos += new Vector3(0.01f, -0.09f, 0f) * k;
+                TurnAbout(ref pos, ref rot, Quaternion.Euler(12f * k, 0f, 0f), hand);
+            }
+
             // reload: each gun goes through its own steps (ReloadPlans)
             Vector3 magOff = Vector3.zero;
             Quaternion magTurn = Quaternion.identity;
@@ -1268,7 +1313,20 @@ namespace ZS
                 ReloadPose(ref dp, ref dr, out magOff, out magTurn, out slideBack, out swing);
                 pos += dp;
                 TurnAbout(ref pos, ref rot, dr, hand);
+                // the empties fall out of the upturned cylinder, the new rounds go in with the loader (rework 2: the
+                // chambers are loaded now; they were empty bores the street showed through, eighth playtest)
+                float rtv = reloadTimer / Mathf.Max(0.01f, reloadFull);
+                rigged.ShowRounds(rtv < 0.24f || rtv > 0.54f);
+                if (!emptiesDropped && rtv >= 0.24f && rigged.cylinder)
+                {
+                    // as many cases as were fired (the live rounds go back in; research P1-3)
+                    emptiesDropped = true;
+                    var body = pc ? pc.GetComponent<CharacterController>() : null;
+                    for (int i = 0; i < Mathf.Min(6, revolverSpent); i++)
+                        ShellCasing.Drop(rigged.cylinder.position + Random.insideUnitSphere * 0.01f, rigged.cylinder.rotation, body ? body.velocity : Vector3.zero);
+                }
             }
+            else if (rigged && rigged.rounds) rigged.ShowRounds(true);
             if (rigged && rigged.crane) rigged.PoseCylinder(swing, cylinderAngle);
             if (shellPose > 0f && plan != null && plan.style == ReloadStyle.Shells && !rigged)
             {
