@@ -164,10 +164,10 @@ namespace ZS
                     }
                     else if (info.melee)
                     {
-                        // blunt: split skin and a smear, not a raised patch (rework 3: the 19 cm, 2 cm thick blob of a
-                        // punch read as a sticker on the body)
+                        // blunt: a split and a smear a little smaller than before (rework 3: the 19 cm blob of a punch
+                        // read as a sticker). Its thickness stays: thinner, it sank under the skin and was not seen at all
                         var s = w.transform.localScale;
-                        w.transform.localScale = new Vector3(s.x * 0.85f, s.y * 0.35f, s.z * 0.85f);
+                        w.transform.localScale = new Vector3(s.x * 0.95f, s.y * 0.6f, s.z * 0.95f);
                     }
                     wounds.Add(w);
                 }

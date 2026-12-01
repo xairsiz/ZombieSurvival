@@ -283,7 +283,8 @@ namespace ZS
                     // passes through the wall); the hands push off as it rises, the foot holds until it is up
                     // the lead foot stays planted until the body has crouched over the top (the clip's feet trail the
                     // root while it leans; tests-rw3t8 caught both feet off a climb's top as the IK let go too early)
-                    Add((0.3f + 0.35f * h) / m, 0.25f, 0.55f, onTop, 1, hands ? 1f : 0f, 0f, 1f, 1f, false, 0.1f, 0.5f);
+                    // the hands push down until the arms are straight (about a fifth of the rise), then let go
+                    Add((0.3f + 0.35f * h) / m, 0.25f, 0.55f, onTop, 1, hands ? 1f : 0f, 0f, 1f, 1f, false, 0.2f, 0.55f);
                     Add((h < 0.7f ? 0.1f : 0.16f) / m, 0.55f, 0.62f, onTop + dir * 0.04f, 3, 0f, 0f, 1f, 0f, false, 0f, 1f, 0.3f, 1f);
                     Fall(at, 0.62f, 0.78f, 0.8f * Mathf.Sqrt(m));
                     float d = TraverseTopY - to.y;

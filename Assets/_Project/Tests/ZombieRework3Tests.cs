@@ -88,8 +88,10 @@ namespace ZS.Tests
             Assert.IsTrue(an && an.isHuman, "the zombie should be a humanoid on the Animator");
             Transform hl = an.GetBoneTransform(HumanBodyBones.LeftHand), hr = an.GetBoneTransform(HumanBodyBones.RightHand);
             Transform fl = an.GetBoneTransform(HumanBodyBones.LeftFoot), fr = an.GetBoneTransform(HumanBodyBones.RightFoot);
-            // the ankle's height over the sole, standing (the "foot" bone is the ankle)
-            float ankle = Mathf.Min(fl.position.y, fr.position.y) - z.transform.position.y;
+            // each foot's lowest bone (ankle or toes: on tiptoe the ankle rises 0.2 m while the toes stay down)
+            var footBones = new[] { fl, fr, an.GetBoneTransform(HumanBodyBones.LeftToes), an.GetBoneTransform(HumanBodyBones.RightToes) }.Where(b => b).ToArray();
+            // the lowest bone's height over the sole, standing
+            float ankle = footBones.Min(b => b.position.y) - z.transform.position.y;
             float start = Time.time;
             int shots = 0;
             // measured after the Animator and its IK have posed the body (LateUpdate), not in the middle of the frame
@@ -106,7 +108,7 @@ namespace ZS.Tests
                 f.inClip = mec && mec.InTraverseState(out f.state);
                 // each foot over the surface right under it (the zombie's own colliders are on the Zombie layer)
                 float best = float.MaxValue;
-                foreach (var ft in new[] { fl, fr })
+                foreach (var ft in footBones)
                 {
                     if (Physics.Raycast(ft.position + Vector3.up * 0.05f, Vector3.down, out var h, 6f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
                         best = Mathf.Min(best, ft.position.y - h.point.y - ankle);
@@ -148,7 +150,11 @@ namespace ZS.Tests
             if (hands)
             {
                 var planted = fr.Where(f => f.handW > 0.97f).ToList();
-                Assert.GreaterOrEqual(planted.Count, 4, "the hands should be planted on the top for a while");
+                // judged in time, not frames (a slow batch frame rate gave 3 frames for the same 0.1 s)
+                float plantedTime = planted.Count > 0 ? planted.Last().t - planted.First().t : 0f;
+                Debug.Log($"[Test] {tr.kind}: hands planted for {plantedTime:0.00} s");
+                Assert.GreaterOrEqual(planted.Count, 2, "the hands should be planted on the top");
+                Assert.Greater(plantedTime, 0.06f, "the hands should stay planted on the top for a moment");
                 float worst = planted.Max(f => Mathf.Max(f.handErrL, f.handErrR));
                 Debug.Log($"[Test] {tr.kind}: hands planted {planted.Count} frames, worst distance from the top mark {worst:0.000} m");
                 Assert.Less(worst, 0.05f, "both hands should be on the top while planted");
