@@ -73,6 +73,13 @@ namespace ZS
         public float elbowOut = 0.05f;
         [Tooltip("Aimed, both hands slide this far down the grip (metres; handguns), so the slide and the top of the frame show over them")]
         public float aimHandsDown;
+        [Header("Rework 3 (WPN010, WPN011)")]
+        [Tooltip("At the hip, where the support (left) shoulder goes against the clip's, in the view's space (x out to its own side, y up, z ahead); zero keeps the clip's. The pump's package holds its left shoulder 28 cm ahead of the eye, so its upper arm and a bent elbow showed in the lower left of the view (ninth playtest: 'the arm bugs out while walking with the pump'). Only while the support hand is on its grip; aimed, the clip's shoulder as before")]
+        public Vector3 hipSupportShoulder;
+        /// <summary>How much of hipSupportShoulder is applied now (0..1: the support hand on its grip; tests).</summary>
+        [System.NonSerialized] public float SupportWeight;
+        Vector3 supportGrip;
+        bool supportGripKnown;
         readonly Vector3[] handBase = new Vector3[2], handSet = new Vector3[2];
         readonly bool[] handWritten = new bool[2];
         public bool HasShellReload => shellLength > 0f;
@@ -380,6 +387,14 @@ namespace ZS
         /// sleeve otherwise).</summary>
         public float ArmGap(int s) => armsFound ? Vector3.Distance(armEnd[s].position, handBone[s].position) : 0f;
 
+        /// <summary>An arm's bones (side 0 right, 1 left; k 0 collar, 1 upper arm, 2 forearm (its head is the elbow), 3 hand,
+        /// 4 the forearm's end), null if the rig has no arms; tests.</summary>
+        public Transform ArmBone(int s, int k)
+        {
+            if (!armsFound) return null;
+            switch (k) { case 0: return collar[s]; case 1: return upperArm[s]; case 2: return foreArm[s]; case 3: return handBone[s]; default: return armEnd[s]; }
+        }
+
         /// <summary>Every arm and hand joint in the view's space (shoulder, elbow, twist bones, wrist, finger bones),
         /// for the test that no part of the arms ever crosses the camera's near plane or fills the view.</summary>
         public void ArmJoints(Transform view, List<Vector3> into)
@@ -411,8 +426,52 @@ namespace ZS
                 // the Animator keys the collar's place every frame; if it didn't this frame, take ours back off first
                 if (collarWritten[s] && collar[s].localPosition == collarSet[s]) collar[s].localPosition = collarBase[s];
             aimArms = Mathf.MoveTowards(aimArms, aimWeight, Time.deltaTime * 6f);
-            if (aimArms < 0.01f) { CaptureHip(view); collarWritten[0] = collarWritten[1] = false; CloseGaps(view); return; }
+            UpdateSupportWeight(view);
+            if (aimArms < 0.01f)
+            {
+                CaptureHip(view); collarWritten[0] = collarWritten[1] = false; CloseGaps(view);
+                if (SupportWeight > 0f) SupportAt(view, view.InverseTransformPoint(upperArm[1].position) + SupportShift(), SupportWeight);
+                return;
+            }
             ReachAt(view, aimArms);
+        }
+
+        // ------------------------------------------------------------------ the support shoulder at the hip (rework 3)
+        /// <summary>The support hand's weight: 1 while it holds its grip (the pump's fore-end, through its stroke), fading
+        /// to 0 as it leaves for a shell or the loading gate, so the reload keeps the clip's arm.</summary>
+        void UpdateSupportWeight(Transform view)
+        {
+            SupportWeight = 0f;
+            if (hipSupportShoulder.sqrMagnitude < 1e-8f || !sightOnGun) return;
+            // the grip: where the support hand sits on the gun in the idle (the first frame at the hip with no clip but
+            // walking and idling)
+            if (!supportGripKnown)
+            {
+                if (State != "Locomotion" || aimWeight > 0.01f) return;
+                supportGrip = sightOnGun.InverseTransformPoint(handBone[1].position);
+                supportGripKnown = true;
+            }
+            float d = view.InverseTransformVector(handBone[1].position - sightOnGun.TransformPoint(supportGrip)).magnitude;
+            // (the pump's stroke takes the hand 8.5 cm back along the bore: still on its grip)
+            SupportWeight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.10f, 0.16f, d));
+        }
+
+        Vector3 SupportShift() => new Vector3(-hipSupportShoulder.x, hipSupportShoulder.y, hipSupportShoulder.z) * SupportWeight;
+
+        /// <summary>Puts the support (left) shoulder at a view-space place and re-reaches its hand, the elbow drawn down by
+        /// "down" (0..1) so the upper arm stays under the view and the forearm rises into it from the bottom edge.</summary>
+        void SupportAt(Transform view, Vector3 shoulderView, float down)
+        {
+            const int s = 1;
+            if (!collarWritten[s]) collarBase[s] = collar[s].localPosition;
+            Vector3 W = view.InverseTransformPoint(handBone[s].position);
+            // a hand beyond the arm's reach pulls the shoulder after it (no gap at the cuff)
+            float reach = (lenUpper[s] + lenFore[s]) * 0.97f, far = Vector3.Distance(shoulderView, W);
+            if (far > reach) shoulderView += (W - shoulderView).normalized * (far - reach);
+            collar[s].position += view.TransformPoint(shoulderView) - upperArm[s].position;
+            collarSet[s] = collar[s].localPosition;
+            collarWritten[s] = true;
+            Reach(s, view, down);
         }
 
         /// <summary>
@@ -468,8 +527,15 @@ namespace ZS
             for (int s = 0; s < 2; s++)
             {
                 Vector3 shoulderCam = view.InverseTransformPoint(upperArm[s].position);
-                collarBase[s] = collar[s].localPosition;
                 Vector3 aimed = shoulderAtHip[s] + new Vector3(s == 0 ? aimShoulder.x : -aimShoulder.x, aimShoulder.y, aimShoulder.z);
+                collarBase[s] = collar[s].localPosition;
+                collarWritten[s] = true;
+                // the support shoulder starts from its hip place (rework 3), so raising the gun has no jump
+                if (s == 1 && SupportWeight > 0f)
+                {
+                    SupportAt(view, Vector3.Lerp(shoulderCam + SupportShift(), aimed, k), SupportWeight * (1f - k));
+                    continue;
+                }
                 Vector3 want = view.TransformPoint(Vector3.Lerp(shoulderCam, aimed, k));
                 collar[s].position += want - upperArm[s].position;
                 collarSet[s] = collar[s].localPosition;
@@ -479,8 +545,9 @@ namespace ZS
         }
 
         /// <summary>Two-bone reach: the upper arm and forearm turn so the arm ends on the hand; the elbow stays on the
-        /// side of the shoulder-to-hand line the clip put it on.</summary>
-        void Reach(int s, Transform view)
+        /// side of the shoulder-to-hand line the clip put it on (drawn straight down by "down", 0..1: the support arm at
+        /// the hip).</summary>
+        void Reach(int s, Transform view, float down = 0f)
         {
             Vector3 S = upperArm[s].position, W = handBone[s].position, E0 = foreArm[s].position;
             float a = lenUpper[s], b = lenFore[s];
@@ -494,6 +561,11 @@ namespace ZS
             Vector3 clipSide = Vector3.ProjectOnPlane(E0 - c, u), downOut = Vector3.ProjectOnPlane(-view.up + (s == 0 ? view.right : -view.right) * 0.5f, u);
             Vector3 side = (clipSide.sqrMagnitude > 1e-8f ? clipSide.normalized : Vector3.zero) + (downOut.sqrMagnitude > 1e-8f ? downOut.normalized : Vector3.zero);
             if (side.sqrMagnitude < 1e-8f) side = Vector3.ProjectOnPlane(-view.up, u);
+            if (down > 0f)
+            {
+                Vector3 dn = Vector3.ProjectOnPlane(-view.up + (s == 0 ? view.right : -view.right) * 0.3f, u);
+                if (dn.sqrMagnitude > 1e-8f) side = Vector3.Lerp(side.normalized, dn.normalized, Mathf.Clamp01(down));
+            }
             Vector3 E = c + side.normalized * r;
             AimChild(upperArm[s], foreArm[s].position, E);
             AimChild(foreArm[s], armEnd[s].position, S + u * dist);
