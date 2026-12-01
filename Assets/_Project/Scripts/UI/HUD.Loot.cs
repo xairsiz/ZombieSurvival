@@ -45,6 +45,9 @@ namespace ZS
 
         Rect paneNear, paneYou, paneCarried, handsRect, backRect, lightRect, cardRect;
 
+        /// <summary>GUI scale of the Tab screen this frame (base scale, smaller on screens narrower than 16:9).</summary>
+        public float InventoryScale { get; private set; } = 1f;
+
         // context menu (right-click)
         bool menuOpen;
         Rect menuRect;
@@ -600,7 +603,7 @@ namespace ZS
             foreach (var c in cells)
                 if (c.src == src && c.index == index)
                 {
-                    screen = new Vector2(c.r.center.x * baseScale, Screen.height - c.r.center.y * baseScale);
+                    screen = new Vector2(c.r.center.x * InventoryScale, Screen.height - c.r.center.y * InventoryScale);
                     return true;
                 }
             screen = default;

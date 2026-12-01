@@ -285,15 +285,17 @@ namespace ZS
                 // low, just above head height, drifting down the middle of the high street towards the spire
                 shots.Add(new Shot { p0 = c - f * 9f + r * 1.8f + Vector3.up * 2.6f, p1 = c + f * 4f + r * 1.2f + Vector3.up * 2.2f, l0 = c + f * 45f + Vector3.up * 3.6f, l1 = c + f * 45f - r * 3f + Vector3.up * 3.2f, fov = 54f, caption = "Woodfield Street, Morriston" });
             }
-            AddLandmarkShot("Tabernacle", 44f, 9f, 13f, "Tabernacle Chapel, Morriston");
-            AddLandmarkShot("Saint John", 40f, 7f, 10f, "St John's, Morriston");
+            // the objects keep their map names ("Tabernacle", "Saint John"); the captions use the world's invented
+            // names, never a real building's (plan WLD4: the chapel is Bethel Chapel in the game)
+            AddLandmarkShot("Tabernacle", 44f, 9f, 13f, "Bethel Chapel, Morriston");
+            AddLandmarkShot("Saint John", 40f, 7f, 10f, "The church on Morriston Cross");
             // the loading poster: the chapel spire from street level, low and looking up (a landmark, not a wall)
             var tab = GameObject.Find("Tabernacle");
             if (tab)
             {
                 var t = tab.transform;
                 Vector3 c = t.position, f = t.forward, r = t.right;
-                loadShot = new Shot { p0 = c + f * 52f - r * 18f + Vector3.up * 1.8f, p1 = c + f * 47f - r * 15f + Vector3.up * 1.8f, l0 = c + Vector3.up * 16f + r * 6f, l1 = c + Vector3.up * 15f + r * 5f, fov = 46f, caption = "Tabernacle Chapel, Morriston" };
+                loadShot = new Shot { p0 = c + f * 52f - r * 18f + Vector3.up * 1.8f, p1 = c + f * 47f - r * 15f + Vector3.up * 1.8f, l0 = c + Vector3.up * 16f + r * 6f, l1 = c + Vector3.up * 15f + r * 5f, fov = 46f, caption = "Bethel Chapel, Morriston" };
                 haveLoadShot = true;
             }
             if (shots.Count == 0)

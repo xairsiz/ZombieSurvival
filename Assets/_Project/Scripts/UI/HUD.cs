@@ -324,11 +324,17 @@ namespace ZS
             bool immersed = GameSettings.HudPreset == 1;
             // the in-game HUD has nothing to click: it only needs the repaint pass (mouse and key events skip it)
             bool hudPass = Event.current.type == EventType.Repaint;
+            // Text over the world normally gets a rim and an underlay (three labels a line). The always-on clusters
+            // (compass, vitals, quick slots, weapon, objective, notes, toasts) each sit on their own dark backdrop, so
+            // they use the plain drop shadow (two labels); only the transient titles and the car's key hints, which
+            // sit over bare world, keep the full treatment. Each IMGUI label costs about 40 us in the player.
             if (!gm.InventoryOpen && !gm.Paused && hudPass)
             {
                 long t = Section(-1, 0);
+                UIStyles.WorldText = false;
                 if (!immersed) DrawCompass();
                 t = Section(0, t);
+                UIStyles.WorldText = true;
                 DrawSectionCard();
                 DrawRegion();
                 t = Section(1, t);
@@ -338,6 +344,7 @@ namespace ZS
                 DrawInteraction();
                 DrawPlacement();
                 t = Section(3, t);
+                UIStyles.WorldText = false;
                 DrawVitals(Contextual(vitalsActive));
                 t = Section(4, t);
                 // quick slots: full strength for a few seconds after a weapon switch, quiet otherwise
@@ -345,16 +352,20 @@ namespace ZS
                 t = Section(5, t);
                 WithAlpha(Contextual(weaponActive), DrawWeaponPanel);
                 t = Section(6, t);
+                UIStyles.WorldText = true;
                 DrawVehicle();
+                UIStyles.WorldText = false;
                 DrawObjective();
                 DrawToasts();
                 Section(7, t);
             }
-            if (!gm.Paused)
+            if (!gm.Paused && hudPass)
             {
                 long t = Section(-1, 0);
+                UIStyles.WorldText = true;
                 DrawEvent();
                 DrawCraftingProgress();
+                UIStyles.WorldText = false;
                 DrawNotes();
                 Section(8, t);
             }
@@ -363,7 +374,15 @@ namespace ZS
             UIStyles.WorldText = false;
 
             SetScale(baseScale);
-            if (gm.InventoryOpen) DrawInventory();
+            if (gm.InventoryOpen)
+            {
+                // the Tab screen is laid out for a 1920-unit width: narrower screens (16:10, the Steam Deck's
+                // 1280 x 800) scale it down to fit rather than cut the right-hand pane off
+                InventoryScale = baseScale * Mathf.Min(1f, Screen.width / baseScale / 1920f);
+                SetScale(InventoryScale);
+                DrawInventory();
+                SetScale(baseScale);
+            }
             if (gm.Paused) DrawPause();
             else if (gm.ShowSettings) DrawSettings();
             if (gm.ShowHelp) DrawHelp();

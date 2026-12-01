@@ -98,6 +98,12 @@ namespace ZS.Tests
             StatusChips.Mirror("painkillers", 1, "Painkillers", "t", "pills", true);
             StatusChips.EndMirror();
             Assert.AreEqual(0, StatusChips.Level("fracture"), "an id the registry no longer reports is cleared");
+            // the survival stream's "injured" asks for the heart: its alias must win over this set's own "injured"
+            StatusChips.BeginMirror();
+            StatusChips.Mirror("injured", 2, "Injured", "t", "health");
+            StatusChips.EndMirror();
+            Assert.AreEqual(Glyphs.Get("health"), StatusChips.Icon("injured"), "an explicit alias wins over a glyph of the same name");
+            Assert.AreEqual(Glyphs.Get("injured"), StatusChips.Icon("fracture"), "a built-in alias ends at its glyph, whatever other aliases say");
             StatusChips.ClearAll();
             yield return null;
         }
