@@ -357,6 +357,23 @@ def gp_(v):
 
 use(idle)
 at(int(idle.frame_range[0]))
+# (rework 3b) the firing hand moved on the gun, in the gun's frame (side, up, forward; metres), in the idle before the
+# fingers are fitted and in every kept clip: with the hands at real size the revolver's little finger hung 1.7 cm under
+# its short grip
+FIRING_SHIFT = cfg.get("firingShift")
+S_LOCAL = M(BODY).inverted().to_3x3() @ (G @ Vector(FIRING_SHIFT)) if FIRING_SHIFT else None
+
+
+def shift_firing():
+    nowR = M("IK_Hand_Cntrl_R")
+    loc = nowR.translation + M(BODY).to_3x3() @ S_LOCAL
+    pb["IK_Hand_Cntrl_R"].matrix = Wi @ (Matrix.Translation(loc) @ nowR.to_3x3().to_4x4())
+    bpy.context.view_layer.update()
+
+
+if FIRING_SHIFT:
+    shift_firing()
+    print(f"FIRING hand moved {FIRING_SHIFT} on the gun (side, up, forward)")
 Mg0 = M(BODY)
 L0 = Mg0.inverted() @ M("IK_Hand_Cntrl_L")                   # the support controller in PBody's frame at the idle
 f, k, n = hand_axes("L")
@@ -538,7 +555,15 @@ def unsink(s, nm, max_deg=30):
 # the firing hand's fingers (not the trigger finger, not the thumb): opened from their own pose until none sinks in
 # (the ring finger sat 5 mm inside the grip)
 for nm in cfg.get("rightWrap", []) + cfg.get("unsinkR", []):
-    unsink("R", nm)
+    unsink("R", nm, cfg.get("unsinkMax", 30))       # (rework 3b: 45 on the revolver's wide grip, the hands at real size)
+# (rework 3b) fingers made thinner by fp_slim.py are curled again from straight until they rest on the gun
+for nm in cfg.get("rightCurl", []):
+    wrap("R", nm, None)
+# (or from their own pose, a little further, until they touch: the package's firing grip kept, the gap closed)
+for nm in cfg.get("rightTighten", []):
+    wrap("R", nm, None, start_open=False, max_deg=30)
+for nm in cfg.get("leftCurl", []):
+    wrap("L", nm, None)
 for nm in cfg.get("unsinkL", []):
     unsink("L", nm)
 finger_report("idle, new grip")
@@ -556,6 +581,10 @@ for a in keep:
     ws = []
     for fr in range(f0, f1 + 1):
         at(fr)
+        if FIRING_SHIFT:
+            shift_firing()
+            pb["IK_Hand_Cntrl_R"].keyframe_insert("location", frame=fr)
+            pb["IK_Hand_Cntrl_R"].keyframe_insert("rotation_quaternion", frame=fr)
         Mg = M(BODY)
         cur = Mg.inverted() @ M("IK_Hand_Cntrl_L")
         d = (cur.translation - L0.translation).length * Mg.to_scale().x
