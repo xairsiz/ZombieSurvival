@@ -19,7 +19,9 @@ namespace ZS
     [DefaultExecutionOrder(200)]   // after Vehicle has moved and set its revs for the frame
     public class VehicleAudio : MonoBehaviour
     {
-        class Rung { public float rpm; public AudioSource src; public string key; public float weight; }
+        // wOn / wOff: the rung's weight in each ladder. The idle loop belongs to both ladders, so one shared weight
+        // field let the off-load ladder overwrite the idle's on-load weight (the test caught a 1.5x power swell).
+        class Rung { public float rpm; public AudioSource src; public string key; public float wOn, wOff; }
 
         Vehicle car;
         string cls;
@@ -120,19 +122,20 @@ namespace ZS
         }
 
         /// <summary>Equal-power weights over a ladder for these revs (log-rpm crossfade between the two neighbours).</summary>
-        static void Weigh(List<Rung> ladder, float r, float clampHi)
+        static void Weigh(List<Rung> ladder, float r, bool on)
         {
-            foreach (var x in ladder) x.weight = 0f;
+            void Set(Rung x, float w) { if (on) x.wOn = w; else x.wOff = w; }
+            foreach (var x in ladder) Set(x, 0f);
             if (ladder.Count == 0) return;
-            if (r <= ladder[0].rpm) { ladder[0].weight = 1f; return; }
-            if (r >= ladder[ladder.Count - 1].rpm) { ladder[ladder.Count - 1].weight = 1f; return; }
+            if (r <= ladder[0].rpm) { Set(ladder[0], 1f); return; }
+            if (r >= ladder[ladder.Count - 1].rpm) { Set(ladder[ladder.Count - 1], 1f); return; }
             for (int i = 0; i < ladder.Count - 1; i++)
             {
                 var a = ladder[i]; var b = ladder[i + 1];
                 if (r < a.rpm || r > b.rpm) continue;
                 float t = Mathf.InverseLerp(Mathf.Log(a.rpm), Mathf.Log(b.rpm), Mathf.Log(r));
-                a.weight = Mathf.Cos(t * Mathf.PI * 0.5f);
-                b.weight = Mathf.Sin(t * Mathf.PI * 0.5f);
+                Set(a, Mathf.Cos(t * Mathf.PI * 0.5f));
+                Set(b, Mathf.Sin(t * Mathf.PI * 0.5f));
                 return;
             }
         }
@@ -157,12 +160,12 @@ namespace ZS
             float r = Mathf.Max(rpm, 300f);
             float onW = Mathf.Sin(load * Mathf.PI * 0.5f), offW = Mathf.Cos(load * Mathf.PI * 0.5f) * 0.4f;
             bool offRecorded = OffCovers(r);
-            Weigh(onLadder, r, 1.26f);
-            Weigh(offLadder, r, 1.26f);
+            Weigh(onLadder, r, true);
+            Weigh(offLadder, r, false);
             var gains = new Dictionary<Rung, float>();
             void Add(Rung x, float g) { gains.TryGetValue(x, out var v); gains[x] = v + g; }
-            foreach (var x in onLadder) Add(x, x.weight * (onW + (offRecorded ? 0f : offW)));
-            if (offRecorded) foreach (var x in offLadder) Add(x, x.weight * offW);
+            foreach (var x in onLadder) Add(x, x.wOn * (onW + (offRecorded ? 0f : offW)));
+            if (offRecorded) foreach (var x in offLadder) Add(x, x.wOff * offW);
             float pmin = 9f, pmax = 0f, power = 0f;
             foreach (var kv in gains)
             {
