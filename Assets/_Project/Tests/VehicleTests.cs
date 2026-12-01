@@ -1002,7 +1002,7 @@ namespace ZS.Tests
                 Vector3 rimLocal = ck.steer.InverseTransformPoint(shape.rimCentre);      // the rim's centre rides with the wheel
                 float worstGrip = 0f, worstSide = 999f, worstReach = 0f, wMin = 0f, wMax = 0f, tipNear = 9f, tipFar = 0f;
                 int frames = 0, measured = 0;
-                string worstAt = "", tipAt = "";
+                string worstAt = "", tipAt = "", tipWrap = "";
                 var grips = new List<float>();
                 float RimDistance(Vector3 p, Vector3 rimC, Vector3 axis, out float clock, Vector3 up, Vector3 rt)
                 {
@@ -1035,7 +1035,12 @@ namespace ZS.Tests
                         {
                             float tt = RimDistance(tips[f], rimC, axis, out _, up, rt);
                             if (tt < tipNear) { tipNear = tt; }
-                            if (tt > tipFar) { tipFar = tt; tipAt = $"{(right ? "right" : "left")} finger {f} tip {tt * 100f:0.0} cm from the tube's centre line, wheel {ck.WheelAngle:0}"; }
+                            if (tt > tipFar)
+                            {
+                                tipFar = tt;
+                                tipAt = $"{(right ? "right" : "left")} finger {f} tip {tt * 100f:0.0} cm from the tube's centre line, wheel {ck.WheelAngle:0}";
+                                tipWrap = arms.WrapReport(right);       // the frame's phalanges (rework 3 follow-up: the 4x4's 4.5 cm tip)
+                            }
                         }
                     }
                     worstReach = Mathf.Max(worstReach, arms.ReachError);
@@ -1056,7 +1061,8 @@ namespace ZS.Tests
                 float medianGrip = grips.Count > 0 ? grips[grips.Count / 2] : 0f;
                 Debug.Log($"[Test] hands {car.displayName}: {frames} frames ({measured} hand checks on the wheel), wheel {wMin:0}..{wMax:0} deg; grip median {medianGrip * 100f:0.0} cm, worst {worstGrip * 100f:0.0} cm ({worstAt}); " +
                           $"nearest a hand came to the other half {worstSide:0} deg; worst reach error {worstReach * 100f:0.0} cm; rim centre line {shape.rimR:0.000} m " +
-                          $"(cockpit {ck.GripRadius:0.000}), tube {shape.tube * 100f:0.0} cm; finger tips {tipNear * 100f:0.0}..{tipFar * 100f:0.0} cm from the tube's centre line ({tipAt})");
+                          $"(cockpit {ck.GripRadius:0.000}), tube {shape.tube * 100f:0.0} cm; finger tips {tipNear * 100f:0.0}..{tipFar * 100f:0.0} cm from the tube's centre line ({tipAt}); " +
+                          $"that frame's wrap: {tipWrap}");
                 if (wMax < 150f || wMin > -150f) fails.Add($"{car.displayName}: the sweep reached only {wMin:0}..{wMax:0} deg");
                 if (measured < frames) fails.Add($"{car.displayName}: only {measured} hand checks in {frames} frames");
                 if (worstGrip > 0.02f) fails.Add($"{car.displayName}: a hand {worstGrip * 100f:0.0} cm off the rim ({worstAt})");

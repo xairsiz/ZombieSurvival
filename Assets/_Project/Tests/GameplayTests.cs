@@ -1269,7 +1269,7 @@ namespace ZS.Tests
             yield return null;
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(600000)]   // first in a filtered run it pays for the scene load (rw3-g: 184 s, before its first line)
         public IEnumerator Car_Cockpit_GetInKeyWheelPedalsLeverHands()
         {
             // fifth playtest (VEH005): "make first-person driving possible; I should see it when I shift gear, press the

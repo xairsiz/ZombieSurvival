@@ -193,16 +193,59 @@ namespace ZS
             return arm;
         }
 
+        /// <summary>What Wrap did to one phalanx this frame, for tests: how far its joint was from the tube's centre line,
+        /// its length, where its end went, and how it was placed ('c' both ends on the circle; 't' along the tangent
+        /// because the circle had no point at that distance, 'p' because the chord would have cut into the tube).</summary>
+        struct WrapStep { public float d, L, end; public char how; }
+        readonly WrapStep[][] wrapSeen = { new WrapStep[12], new WrapStep[12] };
+        float wrapRho;
+
+        /// <summary>The last frame's wrap of a hand's four fingers, phalanx by phalanx (centimetres), for tests.</summary>
+        public string WrapReport(bool right)
+        {
+            var s = wrapSeen[right ? 0 : 1];
+            var sb = new System.Text.StringBuilder($"circle {wrapRho * 100f:0.0} cm:");
+            string[] names = { "index", "middle", "ring", "little" };
+            for (int f = 0; f < 4; f++)
+            {
+                sb.Append(' ').Append(names[f]).Append(" [");
+                for (int j = 0; j < 3; j++)
+                {
+                    var w = s[f * 3 + j];
+                    sb.Append(j > 0 ? " | " : "").Append(w.how).Append($" joint {w.d * 100f:0.0} long {w.L * 100f:0.0} end {w.end * 100f:0.0}");
+                }
+                sb.Append(']');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Closest distance from c to the segment a-b.</summary>
+        static float SegmentDistance(Vector3 c, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float t = ab.sqrMagnitude > 1e-9f ? Mathf.Clamp01(Vector3.Dot(c - a, ab) / ab.sqrMagnitude) : 0f;
+            return Vector3.Distance(c, a + ab * t);
+        }
+
         /// <summary>
         /// The fingers close round the rim's tube (rework 3, VEH009: "the hands don't hold the wheel"): each phalanx in
-        /// turn, knuckle to tip, is turned about the knuckle line so that its end lies on a circle round the tube (the
-        /// tube's radius plus half a finger), going the way the fist curls. The fist the punches use closes on itself;
-        /// round a 3-5 cm rim it sank into the tube or stood off it.
+        /// turn, knuckle to tip, is turned about the knuckle line round the tube, the way the fist curls. The bones' line
+        /// keeps to a circle of the tube's radius plus half a finger:
+        ///   - if the phalanx can have both ends on that circle without its middle cutting into the tube, it does;
+        ///   - otherwise (a phalanx longer than the circle's chord on a thin rim, or one whose chord would cut the tube)
+        ///     it lies along the tangent from its joint to the clearance circle (the tube plus 4 mm): it rests on the tube.
+        /// The tangent case replaces an aim at the nearest point of the circle, which from a joint already on the circle
+        /// is the joint itself: a zero vector, so the phalanx kept the punching fist's pose (the 4x4's thin rim with the
+        /// melee stream's new, more open fist: a finger tip 4.5 cm off the tube, merged suite 2026-12-01).
         /// </summary>
         void Wrap(Arm arm, Vector3 gripPoint, Vector3 rimDir)
         {
             if (arm.fingers == null) return;
-            float rho = (cockpit.rimTube > 0.005f ? cockpit.rimTube : 0.015f) + 0.009f;
+            float tube = cockpit.rimTube > 0.005f ? cockpit.rimTube : 0.015f;
+            float rho = tube + 0.009f;                 // the finger bones' line: the tube's surface plus half a finger
+            float clear = tube + 0.004f;               // no bone nearer the tube's centre line than this (the glove's skin)
+            wrapRho = rho;
+            var seen = wrapSeen[arm.right ? 0 : 1];
             rimDir.Normalize();
             Vector3 fwdW = arm.hand.TransformDirection(arm.fwdLocal);
             for (int f = 0; f < arm.fingers.Length; f++)
@@ -228,13 +271,30 @@ namespace ZS
                     float d = u.magnitude;
                     if (d < 1e-4f) continue;
                     Vector3 e1 = u / d, e2 = Vector3.Cross(rimDir, e1);
-                    // the point on the circle of radius rho at distance L from J (circle-circle), on that side
+                    // both ends on the circle of radius rho (circle-circle), on the wrap's side, if the bone then stays clear
                     float x = (d * d + rho * rho - L * L) / (2f * d);
                     float y2 = rho * rho - x * x;
-                    Vector3 want;
-                    if (y2 >= 0f) want = C + e1 * x + e2 * (sense * Mathf.Sqrt(y2));
-                    else want = J + (C + e1 * rho - J).normalized * L;           // out of reach: straight at the circle
+                    Vector3 want = J;
+                    char how = 'x';
+                    if (y2 >= 0f)
+                    {
+                        want = C + e1 * x + e2 * (sense * Mathf.Sqrt(y2));
+                        how = SegmentDistance(C, J, want) >= clear ? 'c' : 'p';
+                    }
+                    if (how != 'c')
+                    {
+                        // resting on the tube: along the tangent from the joint to the clearance circle, round the wrap's
+                        // way (from a joint on or inside it, straight round it). The rig's phalanges are long (index
+                        // 5.2 / 3.0 / 4.0 cm) for a 1.3-1.6 cm tube: a tangent to the bones' own circle flung their ends
+                        // 3.7-4.6 cm out (job rw3-g); touching the clearance circle they lie on the tube
+                        float s = d > clear + 1e-4f ? clear / d : 1f;
+                        Vector3 dir = -e1 * Mathf.Sqrt(Mathf.Max(0f, 1f - s * s)) + e2 * (sense * s);
+                        want = J + dir * L;
+                        how = how == 'p' ? 'p' : 't';
+                    }
                     bone.rotation = Quaternion.FromToRotation(N - J, want - J) * bone.rotation;
+                    Vector3 w0 = want - C;
+                    seen[f * 3 + j] = new WrapStep { d = d, L = L, end = (w0 - rimDir * Vector3.Dot(w0, rimDir)).magnitude, how = how };
                 }
             }
         }
