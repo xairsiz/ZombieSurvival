@@ -278,16 +278,20 @@ namespace ZS.Tests
             var p = HutSpot(out var dir, out bool hut);
             if (!hut) p = Lane(10f, out dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
-            // the walkers are drawn at random (three bodies); a wound under a jacket or under a body bent double is not
-            // seen from anywhere, so up to three zombies are punched until one shows its wound (the look is checked on
-            // every one, the drawn colour on the one that shows it)
+            // every walker body in turn, in name order (not Random: an earlier test seeds it, and the integrated suite drew
+            // the same body three times). Each one is punched on the chest; its wound must sit on the side the punch came
+            // from and be drawn, red. The last body carries on to the drying and the corpse checks.
+            var bodies = gm.zombieLibrary.walkers.Where(b => b).OrderBy(b => b.name).ToList();
+            Assert.Greater(bodies.Count, 0, "walker prefabs");
             Zombie z = null; Animator an = null; Transform chest = null; MeshRenderer w = null;
             Color fresh = default; float freshGloss = 0f;
             Vector3 eye = Vector3.zero; Color px = Color.black; int drawn = 0; float red = 0f;
-            for (int attempt = 0; attempt < 3 && drawn <= 100; attempt++)
+            var unseen = new List<string>();
+            for (int attempt = 0; attempt < bodies.Count; attempt++)
             {
                 if (z) { an.enabled = true; z.Despawn(); yield return null; }
-                z = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 1.4f), Quaternion.LookRotation(-dir), null);
+                z = Object.Instantiate(bodies[attempt], Ground(p + dir * 1.4f), Quaternion.LookRotation(-dir)).GetComponent<Zombie>();
+                z.ApplyVariantDefaults();
                 z.maxHealth = z.health = 5000f;
                 z.SetSenses(SightSense.None, HearingSense.Poor, 0f);
                 AlwaysAnimate(z);
@@ -304,9 +308,15 @@ namespace ZS.Tests
                 // the player's own view of it, as in the playtest
                 gm.Player.LookAt(chest.position);
                 yield return null;
-                Capture((hut ? "rw3_wound_hut_view" : "rw3_wound_view") + (attempt > 0 ? "_" + attempt : ""));
-                Debug.Log($"[Test] wound: punched in {(hut ? "the Reserve Centre hut" : "a street")}, {z.name}");
+                Capture((hut ? "rw3_wound_hut_view" : "rw3_wound_view") + "_" + bodies[attempt].name);
                 w = wounds[0];
+                // where it went, measured as it is made: in the zombie's own frame (x right, y up, z towards the punch)
+                var rx = z.Reactions;
+                Vector3 wl = z.transform.InverseTransformPoint(w.transform.position), cl = z.transform.InverseTransformPoint(chest.position);
+                Vector3 hl = z.transform.InverseTransformPoint(info.point);
+                Debug.Log($"[Test] wound: {bodies[attempt].name} punched in {(hut ? "the Reserve Centre hut" : "a street")}: region {(rx ? rx.LastRegion.ToString() : "?")}, " +
+                          $"on {w.transform.parent.name}; wound at {wl:0.00}, chest bone {cl:0.00}, punch point {hl:0.00}");
+                if (wl.z - cl.z < -0.02f) unseen.Add($"{bodies[attempt].name} wound behind the chest bone ({wl:0.00}, chest {cl:0.00})");
                 Assert.IsTrue(ZombieGore.I.WoundNow(w, out fresh, out freshGloss), "the wound's look");
                 Color fl = fresh.linear;
                 Debug.Log($"[Test] wound fresh: sRGB {fresh} (linear R {fl.r:0.000}), gloss {freshGloss:0.00}, shader {w.sharedMaterial.shader.name}");
@@ -331,11 +341,13 @@ namespace ZS.Tests
                     var c = Sample(e, w.transform.position, w, "rw3_wound_try", out int n, out float rd);
                     if (n > drawn) { drawn = n; px = c; red = rd; eye = e; }
                 }
-                Debug.Log($"[Test] wound attempt {attempt + 1}: seen over {drawn} pixels at best");
+                Debug.Log($"[Test] wound {bodies[attempt].name}: seen over {drawn} pixels at best, {red:P0} red");
+                if (drawn <= 100 || red < 0.5f) unseen.Add($"{bodies[attempt].name} ({drawn} px, {red:P0} red)");
             }
+            Assert.AreEqual(0, unseen.Count, "every walker's chest-punch wound should be seen, red: not " + string.Join(", ", unseen));
             px = Sample(eye, w.transform.position, w, "rw3_wound_fresh", out drawn, out red);
             Debug.Log($"[Test] wound fresh on screen: {px} over {drawn} pixels, {red:P0} of them red");
-            Assert.Greater(drawn, 100, "the wound should be seen in the close-up (on one of three zombies)");
+            Assert.Greater(drawn, 100, "the wound should be seen in the close-up");
             // the old wound (sRGB 0.14 albedo, linear 0.017) drew under 0.1 on every channel: none of it reads as red
             Assert.Greater(red, 0.5f, "the wound should draw red, not black");
             // five minutes later: darker and duller, still blood-coloured

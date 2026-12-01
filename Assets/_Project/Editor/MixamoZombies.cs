@@ -972,7 +972,17 @@ namespace ZS.EditorTools
                 var hz = head.gameObject.AddComponent<HitZone>();
                 hz.owner = z; hz.isHead = true; hz.multiplier = 1f;
             }
-            RagdollProfile.BuildFromHumanoid(inst.transform, hb => HumanBone(inst.transform, ch.avatar, hb), k);
+            var ragdoll = RagdollProfile.BuildFromHumanoid(inst.transform, hb => HumanBone(inst.transform, ch.avatar, hb), k);
+            // rework 3: where the body's surface (clothes included) stands round each part, for wounds (ZombieReactions)
+            RagdollProfile.MeasureSkin(ragdoll, lods[0].OfType<SkinnedMeshRenderer>().ToList());
+            if (ragdoll.parts.Count > 1)
+            {
+                var torsoPart = ragdoll.parts[1];
+                float sc = Mathf.Abs(torsoPart.bone.lossyScale.x);
+                Debug.Log($"[Mixamo] {prefabName}: torso surface round the spine (m, 8 sectors): " +
+                          (torsoPart.skin != null ? string.Join(" ", torsoPart.skin.Select(x => (x * sc).ToString("0.00", CultureInfo.InvariantCulture))) : "not measured") +
+                          $"; the old capsule {0.18f * k:0.00}");
+            }
             ModelBuilder.SetLayerRecursive(go, Layers.Zombie);
             return go;
         }

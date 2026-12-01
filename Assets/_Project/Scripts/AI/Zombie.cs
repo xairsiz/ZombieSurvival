@@ -796,14 +796,23 @@ namespace ZS
             {
                 Vector3 to = spot - pos; to.y = 0f;
                 float step = Mathf.Min(to.magnitude, Random.Range(12f, 22f));
-                Vector3 p = pos + Quaternion.Euler(0f, Random.Range(-20f, 20f), 0f) * to.normalized * step;
-                if (NavMesh.SamplePosition(p, out var dh, 4f, NavMesh.AllAreas))
+                float turn = Random.Range(-20f, 20f);
+                // rework 3: a leg whose end is off the walkable ground (a field, a building, a lowered road bed) is tried
+                // shorter and turned, before the leader gives up and wanders anywhere: one failed sample used to cost the
+                // pack a whole leg, sometimes several in a row
+                for (int tries = 0; tries < 5; tries++)
                 {
+                    float s = step * (tries < 3 ? 1f : 0.55f);
+                    float a = turn + (tries == 0 ? 0f : tries % 2 == 1 ? 35f : -35f) * ((tries + 1) / 2);
+                    Vector3 p = pos + Quaternion.Euler(0f, a, 0f) * to.normalized * s;
+                    if (!NavMesh.SamplePosition(p, out var dh, 4f, NavMesh.AllAreas) || FlatDist(dh.position, spot) > to.magnitude - 3f) continue;
                     Drifting = true;
+                    DriftLegs++;
                     agent.speed = wanderSpeed * 1.25f;
                     agent.SetDestination(dh.position);
                     return;
                 }
+                DriftMisses++;
             }
             Drifting = false;
             if (TryIdleAct())
@@ -839,6 +848,9 @@ namespace ZS
         public static float DriftHeat = 5f;
         /// <summary>Wandering towards a hot place (tests, debug).</summary>
         public bool Drifting { get; private set; }
+        /// <summary>Drift legs started, and times a hot place pulled it but no leg towards it was on the walkable ground.</summary>
+        public int DriftLegs { get; private set; }
+        public int DriftMisses { get; private set; }
         /// <summary>The leader of its idle group (HordeCrowd), itself if it leads one, null if alone.</summary>
         public Zombie Leader { get; set; }
         /// <summary>Where it was sent to investigate (the asked-for point; a partial path ends short of it).</summary>

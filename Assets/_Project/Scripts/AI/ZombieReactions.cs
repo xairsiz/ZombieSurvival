@@ -147,7 +147,11 @@ namespace ZS
                 float size = info.melee ? 0.15f : heavy ? 0.11f : (info.weapon && info.weapon.pellets > 1 ? 0.055f : 0.075f);
                 if (region != Region.Head || !lethal)
                 {
-                    Vector3 at = onAxis + n * r * 0.92f;
+                    // on the body's measured surface in that direction (clothes included), just under it so the patch
+                    // stands out of it: on the fixed 0.18 m torso capsule a punch's wound sat 4-6 cm under a bare chest
+                    // and no camera saw it (rework 3, the integrated suite's Walker_5)
+                    float skin = RagdollProfile.SkinRadius(profile.parts[part], n, -1f);
+                    Vector3 at = onAxis + n * (skin > 0f ? Mathf.Max(skin - 0.005f, r * 0.5f) : r * 0.92f);
                     if (wounds.Count >= MaxWounds) { if (wounds[0]) Destroy(wounds[0]); wounds.RemoveAt(0); }
                     // the wound's shape follows the weapon (rework 2; wounds scale by weapon): a blade
                     // leaves a long gash across the swing, blunt a wide dark bruise, a bullet a small hole
