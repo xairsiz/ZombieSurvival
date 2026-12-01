@@ -150,10 +150,10 @@ namespace ZS.EditorTools
                 // bore with the post's tip on the view axis, the eye sat low and the rear leaf hid the post; it only looked
                 // right while the post was mistaken for its protective ears, 5 mm higher
                 aimSights = true,
-                // (rework 3, ninth playtest: "iron sights look bad on the guns in general") aimed with the rear leaf 24 cm from
-                // the eye, the receiver cover behind it filled the lower middle of the view as a grey tube; 7 cm further
-                // out (31 cm, about where a stock puts the eye on this rifle)
-                adsPush = 0.07f,
+                // (rework 3: aimed 7 cm further out, the rear leaf at 31 cm, the receiver cover behind it filled less of the
+                // view, but the firing arm, whose hand sits behind the eye, then ended 4.6 cm short of its glove (lens
+                // test, wpn-final9; 1.5 cm at the package's distance). Left at the package's distance until the rifle
+                // gets its own arms at real size, master plan GUN17)
                 clips = new Dictionary<string, string> { { "Idle", "AK_Idle" }, { "Walk", "AK_Walk" }, { "Run", "AK_Run" }, { "Fire", "AK_Shot" },
                                                          { "Reload", "AK_Reload" }, { "ReloadEmpty", "AK_Reload_full" }, { "Draw", "AK_Draw" } },
                 mats = new Dictionary<string, Mat>
