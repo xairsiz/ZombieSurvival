@@ -114,6 +114,40 @@ namespace ZS.EditorTools.World
         /// <summary>The access road from the middle of the west edge (the world's road joins here) to the car park.</summary>
         public static readonly Vector2[] Road = { new Vector2(-420f, 0f), new Vector2(-340f, 0f), new Vector2(-300f, 6f), new Vector2(-292f, 8f) };
 
+        /// <summary>The access road's half width and the clear verge every roadside post keeps from the asphalt.</summary>
+        public const float RoadHalf = 3.5f, RoadVerge = 0.8f;
+
+        /// <summary>
+        /// Spots along the access road for roadside furniture: every <paramref name="step"/> m from
+        /// <paramref name="start"/> m along it (stopping <paramref name="endMargin"/> m before its end), offset
+        /// <paramref name="offset"/> m to the left of travel (north; negative = south), with the direction back to the
+        /// road. Ninth playtest item 18: furniture placed by fixed coordinates ended up on a bending road.
+        /// </summary>
+        static IEnumerable<(Vector2 at, Vector2 toRoad)> RoadSide(float start, float step, float offset, float endMargin)
+        {
+            float total = 0f;
+            for (int i = 0; i < Road.Length - 1; i++) total += Vector2.Distance(Road[i], Road[i + 1]);
+            for (float s = start; s <= total - endMargin; s += step)
+            {
+                float acc = 0f;
+                for (int i = 0; i < Road.Length - 1; i++)
+                {
+                    float len = Vector2.Distance(Road[i], Road[i + 1]);
+                    if (s > acc + len && i < Road.Length - 2) { acc += len; continue; }
+                    var dir = (Road[i + 1] - Road[i]) / len;
+                    var nrm = new Vector2(-dir.y, dir.x);
+                    var p = Road[i] + dir * (s - acc) + nrm * offset;
+                    // a bend can bring the other leg closer: push out until clear of the whole road
+                    for (int k = 0; k < 8 && PolyDist(p, Road, out _) < Mathf.Abs(offset) - 0.05f; k++) p += nrm * Mathf.Sign(offset) * 0.25f;
+                    yield return (p, -nrm * Mathf.Sign(offset));
+                    break;
+                }
+            }
+        }
+
+        /// <summary>True when a post of radius r at p keeps the verge clear of the access road's asphalt.</summary>
+        static bool ClearOfRoad(Vector2 p, float r) => PolyDist(p, Road, out _) >= RoadHalf + RoadVerge + r;
+
         public static readonly Vector2[] Pylons =
         {
             new Vector2(-360f, -105f), new Vector2(-216f, -31f), new Vector2(-72f, 43f), new Vector2(72f, 117f), new Vector2(216f, 191f), new Vector2(360f, 265f),
@@ -274,6 +308,10 @@ namespace ZS.EditorTools.World
             yield return ("15_torch_on_the_walk", Eye(23f, -104f, Deck), L(28f, -117f, Deck + 0.2f));
             yield return ("16_fishermans_camp", P(187f, -108f, 1.7f), P(196f, -118f, 0.7f));
             yield return ("17_land_rover", P(-236f, -150f, 1.7f), P(-206f, -158f, 1.2f));
+            // the owner's ninth-playtest frame (v4 1:00-1:21): walking east up Heol y Gors towards the car park, where
+            // a lamp column stood on the centre line and the height barrier spanned the asphalt
+            yield return ("18_road_owner_frame", P(-336f, 1.4f, 1.7f), P(-282f, 9.6f, 1.5f));
+            yield return ("19_road_barrier_close", P(-306f, 3.2f, 1.7f), P(-288f, 9.2f, 1.6f));
             yield return ("18_quad_and_flare", Eye(132f, -9f, Deck), L(152f, -21f, 0.4f));
             // review aerials: in the sandbox only, the fog is thinned while they are taken so the layout reads
             bool sandbox = GameObject.Find("SandboxTerrain");

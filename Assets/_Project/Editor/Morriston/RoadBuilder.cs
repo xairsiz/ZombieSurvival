@@ -180,6 +180,10 @@ namespace ZS.EditorTools
             }
         }
 
+        /// <summary>True if p lies on any drivable street's carriageway (between its kerbs, plus a margin). Street
+        /// furniture checks every street, not only the one it was placed from (ninth playtest item 18).</summary>
+        public bool OnAnyCarriageway(Vector2 p, float margin) => segGrid != null && OnOtherCarriageway(p, null, margin);
+
         /// <summary>True if p lies on another drivable road's carriageway (plus a margin): pavements and kerbs stop there.</summary>
         bool OnOtherCarriageway(Vector2 p, Road self, float margin)
         {
