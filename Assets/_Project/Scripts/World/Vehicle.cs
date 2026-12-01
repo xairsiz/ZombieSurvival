@@ -373,6 +373,29 @@ namespace ZS
             else leanVel += degrees * 12f;
         }
 
+        /// <summary>A giant's shove (the zombies stream's siege, ZOM4: every third punch moves the car about 1.5 m and
+        /// up to 20 degrees of yaw). The live body is given the speed its tyres scrub off in about that distance
+        /// (v^2 = 2 x 0.9 g x d); the old kinematic car is moved there.</summary>
+        public void Shove(Vector3 dir, float metres, float yawDegrees)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f || metres <= 0f) return;
+            dir.Normalize();
+            if (physicsActive)
+            {
+                body.AddForce(dir * Mathf.Sqrt(2f * 0.9f * 9.81f * metres), ForceMode.VelocityChange);
+                // the yaw rate that the tyres stop in about a quarter-second turns it about the angle asked
+                body.AddTorque(Vector3.up * yawDegrees * Mathf.Deg2Rad * 4f, ForceMode.VelocityChange);
+            }
+            else
+            {
+                transform.position += dir * metres;
+                transform.Rotate(0f, yawDegrees, 0f, Space.World);
+            }
+            AddTrauma(0.45f);
+            NoteImpact(transform.position - dir * halfExtents.x, 0.8f, ImpactKind.Zombie);
+        }
+
         /// <summary>Zombies beating on the bonnet or the boot while you sit in the car.</summary>
         public void TakeHit(float damage)
         {
@@ -452,8 +475,12 @@ namespace ZS
             float drivePedal = Mathf.Abs(throttle) > 0f && automatic ? throttle : Mathf.Max(0f, throttle);
             if (physicsActive)
             {
-                // the live body runs in FixedUpdate (Vehicle.Physics.cs): hand it this frame's pedals
+                // the live body runs in FixedUpdate (Vehicle.Physics.cs): hand it this frame's pedals. The clutch pedal is
+                // the driver's foot, so it moves here with the input (in FixedUpdate it lagged a frame behind the key, and
+                // in a long frame a gear change found the clutch still up)
                 pThrottle = drivePedal; pBrake = brake; pHandbrake = handbrake; pClutch = clutch; pPower = power; pAuto = automatic;
+                bool footDown = clutch && !automatic;
+                ClutchPedal = Mathf.MoveTowards(ClutchPedal, footDown ? 1f : 0f, dt * (footDown ? 10f : 3.2f));
             }
             else Drive(dt, drivePedal, brake, steer, handbrake, clutch, power);
             // the feet as the cockpit shows them (the automatic box brakes on S while still rolling forward)

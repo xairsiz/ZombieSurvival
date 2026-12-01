@@ -864,6 +864,12 @@ namespace ZS.Tests
                 bool blocked = false;
                 foreach (var h in Physics.BoxCastAll(o, new Vector3(v.halfExtents.x, v.halfExtents.y * 0.6f, 0.2f), v.transform.forward, v.transform.rotation, v.halfExtents.z + 9f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
                     if (!h.collider.transform.IsChildOf(v.transform)) { blocked = true; break; }
+                // (rework 2, physical cars) and at bumper and wheel height: the first check starts ~0.75 m up, so it
+                // picked a W212 nosed against something low that the old car glided over and the physical one can't
+                // climb. Rising ground is not a wall: a hit facing up is the road ahead.
+                if (!blocked)
+                    foreach (var h in Physics.BoxCastAll(v.transform.position + Vector3.up * 0.45f, new Vector3(v.halfExtents.x, 0.25f, 0.2f), v.transform.forward, v.transform.rotation, v.halfExtents.z + 9f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                        if (!h.collider.transform.IsChildOf(v.transform) && h.normal.y < 0.7f && h.distance > 0f) { blocked = true; break; }
                 if (blocked) continue;
                 car = v; break;
             }

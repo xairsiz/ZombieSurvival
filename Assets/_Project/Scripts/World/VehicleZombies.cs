@@ -25,8 +25,10 @@ namespace ZS
     ///   - the exposure rule: only an open (shattered) window by the driver lets a zombie reach in; then it can grab,
     ///     and a failed struggle with two of them on that side (or a brute) with the car stopped drags the driver out,
     ///   - every blow rocks the body on its springs, kicks the camera a little and makes noise that draws more.
-    /// The zombie side keeps its brain: it asks <see cref="ChasePoint"/> where to go, <see cref="InReach"/> whether it
-    /// may swing and <see cref="Strike"/> what its blow did (three small hooks in Zombie.cs).
+    /// The zombie side keeps its brain. Before the zombies stream's merge it asks <see cref="ChasePoint"/> where to go,
+    /// <see cref="InReach"/> whether it may swing and <see cref="Strike"/> what its blow did (three small hooks in
+    /// Zombie.cs); after it, its ThumpVehicle state goes through <see cref="VehicleCarSiege"/> (ICarSiege: ClaimFor,
+    /// ReleaseFor, Blow) and those hooks are gone. The push-out needs no hook either way.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(500)]       // after the zombies' own late work (flinches, get-up turns): the pose that is drawn
@@ -120,6 +122,10 @@ namespace ZS
         {
             public Transform model;     // the Animator's object (moved, the agent's root is not)
             public Transform[] bones;
+            // the hit boxes' end spheres (capsule and sphere colliders under the model): transform, local centre, radius
+            public Transform[] sphT = new Transform[0];
+            public Vector3[] sphC = new Vector3[0];
+            public float[] sphR = new float[0];
             public Vector3 offsetLocal;  // what was added to the model's local position last frame
             public Vector3 shownL;       // the body's shift out of the car, car space
             public float stopping = -1f;
@@ -202,9 +208,14 @@ namespace ZS
             {
                 foreach (var mf in parts)
                 {
-                    var mc = mf.gameObject.AddComponent<MeshCollider>();
+                    // on an object of its own at the mesh's pose: a non-convex collider under the car's live Rigidbody
+                    // is not allowed, and would sit at the physics pose rather than the drawn one
+                    var go = new GameObject("HullProbe") { layer = Layers.IgnoreRaycast, hideFlags = HideFlags.HideAndDontSave };
+                    go.transform.SetPositionAndRotation(mf.transform.position, mf.transform.rotation);
+                    go.transform.localScale = mf.transform.lossyScale;
+                    var mc = go.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
-                    if (!mc.sharedMesh) continue;
+                    if (!mc.sharedMesh) { DestroyImmediate(go); continue; }
                     cols.Add(mc);
                     rends.Add(mf == bodyMf ? mf.GetComponent<MeshRenderer>() : null);   // only the body has windows
                 }
@@ -244,7 +255,7 @@ namespace ZS
             finally
             {
                 Physics.queriesHitBackfaces = backfaces;
-                foreach (var mc in cols) if (mc) DestroyImmediate(mc);      // at once: the car must never meet them
+                foreach (var mc in cols) if (mc) DestroyImmediate(mc.gameObject);      // at once: the car must never meet them
             }
             int filled = 0;
             for (int k = 0; k < hullR.Length; k++) if (hullR[k] > 0f || hullL[k] > 0f) filled++;
@@ -353,6 +364,12 @@ namespace ZS
                 if (!InsideLocal(p + d * s, margin)) return s;
             return 2.5f;
         }
+
+        static readonly Vector3[] Ring8 =
+        {
+            new Vector3(1f, 0f, 0f), new Vector3(0.7071f, 0f, 0.7071f), new Vector3(0f, 0f, 1f), new Vector3(-0.7071f, 0f, 0.7071f),
+            new Vector3(-1f, 0f, 0f), new Vector3(-0.7071f, 0f, -0.7071f), new Vector3(0f, 0f, -1f), new Vector3(0.7071f, 0f, -0.7071f),
+        };
 
         /// <summary>The way out of the car for a car-space point: away from the car's spine (a line along its length).</summary>
         Vector3 OutDir(Vector3 p)
@@ -486,6 +503,86 @@ namespace ZS
             if (vz) vz.Hit(z, damage);
         }
 
+        // ------------------------------------------------------------------ the zombies stream's siege (ICarSiege)
+        // rw2-zombies' ThumpVehicle state asks Zombie.CarSiege for a place and lands its blows through it; VehicleCarSiege
+        // (below) answers with this car: the zombie decides when and how hard, the car decides where and what breaks.
+        readonly HashSet<Zombie> claimed = new HashSet<Zombie>();
+        /// <summary>A brute's blows add up toward forcing a door (ZOM4: after 200). Doors stay shut (pull-outs are off,
+        /// lead decision 5): it is only counted.</summary>
+        public float DoorForce { get; private set; }
+        /// <summary>Giant shoves of the car (ZOM4: every third punch).</summary>
+        public int CarShoves { get; private set; }
+
+        /// <summary>The place a zombie holds: a slot index, or below 0 (none, or a place on the waiting ring).</summary>
+        public int SlotOf(Zombie z) => z && assign.TryGetValue(z, out int s) ? s : None;
+
+        /// <summary>ICarSiege.Claim: keep its place or take the best free one (the same score as the 4 Hz assignment;
+        /// a zombie that wants the bonnet gets it if it is free).</summary>
+        public bool ClaimFor(Zombie z, CarSlotWish wish, out int slot, out Vector3 stand, out Vector3 face)
+        {
+            EnsureHull();
+            slot = None; stand = face = transform.position;
+            if (!z || z.IsDead || slots.Length == 0) return false;
+            if (!assign.TryGetValue(z, out int had)) had = None;
+            int best = -1; float bestScore = float.MaxValue;
+            for (int k = 0; k < slots.Length; k++)
+            {
+                if (k != had && !slots[k].open && nextAssign > 0f) continue;      // shut (off the navmesh) once checked
+                bool taken = false;
+                foreach (var kv in assign) if (kv.Value == k && kv.Key != z && kv.Key && !kv.Key.IsDead) { taken = true; break; }
+                if (taken) continue;
+                float score = Vector3.Distance(z.transform.position, SlotWorld(k));
+                if (slots[k].side == DriverSide) score -= 1f;
+                if (IsWindow(slots[k].panel) && glass[(int)slots[k].panel] != Glass.Intact) score -= 1.5f;
+                if (wish == CarSlotWish.Bonnet && slots[k].panel != Panel.Bonnet) score += 8f;
+                if (k == had) score -= 2f;
+                if (score < bestScore) { bestScore = score; best = k; }
+            }
+            if (best < 0) return false;
+            assign[z] = best;
+            claimed.Add(z);
+            var b = BodyOf(z);
+            if (z.Agent) { if (b.stopping < 0f) b.stopping = z.Agent.stoppingDistance; z.Agent.stoppingDistance = 0.05f; }
+            slot = best;
+            stand = SlotWorld(best);
+            if (NavMesh.SamplePosition(stand, out var h, 0.6f, NavMesh.AllAreas)) stand = h.position;
+            face = transform.TransformPoint(slots[best].glass);
+            return true;
+        }
+
+        /// <summary>ICarSiege.Release: the place is free again.</summary>
+        public void ReleaseFor(Zombie z)
+        {
+            if (!z) return;
+            claimed.Remove(z);
+            if (assign.Remove(z)) Release(z);
+        }
+
+        /// <summary>ICarSiege.Strike: one blow with the siege's numbers for its type.</summary>
+        public void Blow(Zombie z, in CarBlow blow)
+        {
+            if (!z || !assign.TryGetValue(z, out int s) || s < 0 || s >= slots.Length) return;
+            var sl = slots[s];
+            Hit(z, blow.damage, Mathf.Max(0f, blow.glass), true);
+            if (blow.condition > 0f) vehicle.TakeHit(blow.condition / 0.0012f);     // TakeHit's 0.0012 condition per point
+            if (blow.doorForce > 0f) DoorForce += blow.doorForce;
+            if (blow.rockDegrees > 0f)
+            {
+                // Rock(d) swings the body about twice d on its springs: half the siege's degrees on top of the blow's own
+                Vector2 dir = sl.side != 0 ? new Vector2(0f, sl.side) : new Vector2(sl.panel == Panel.Bonnet ? 1f : -1f, 0f);
+                vehicle.Rock(dir * blow.rockDegrees * 0.5f);
+            }
+            if (blow.shove)
+            {
+                // the giant's third punch: 1.5 m and up to 20 degrees of yaw, away from it
+                Vector3 push = -transform.TransformDirection(sl.normal);
+                Vector3 at = transform.TransformPoint(sl.glass);
+                float yawSign = Mathf.Sign(Vector3.Cross(at - transform.position, push).y);
+                vehicle.Shove(push, 1.5f, 20f * yawSign);
+                CarShoves++;
+            }
+        }
+
         // ------------------------------------------------------------------ assignment
         int Claim(Zombie z)
         {
@@ -536,7 +633,7 @@ namespace ZS
             float r2 = claimRange * claimRange;
             foreach (var z in Zombie.All)
             {
-                if (!z || z.IsDead || !z.isActiveAndEnabled || !z.IsChasing) continue;
+                if (!z || z.IsDead || !z.isActiveAndEnabled || !z.IsChasing || claimed.Contains(z)) continue;
                 Vector3 d = z.transform.position - c; d.y = 0f;
                 if (d.sqrMagnitude > r2) continue;
                 scratch.Add(z);
@@ -553,9 +650,14 @@ namespace ZS
             var keep = new Dictionary<Zombie, int>();
             var queueTaken = new bool[queue.Length];
             int held = 0, waiting = 0;
+            // places claimed through the siege (Zombie.CarSiege: rw2-zombies' ThumpVehicle) are held until the zombie
+            // releases them: the zombie decides when it leaves, this side only drops the dead
+            claimed.RemoveWhere(z => !z || z.IsDead);
+            foreach (var z in claimed)
+                if (assign.TryGetValue(z, out int cs) && cs >= 0 && cs < slots.Length) { owner[cs] = z; keep[z] = cs; held++; }
             foreach (var z in scratch)
             {
-                assign.TryGetValue(z, out int had);
+                if (!assign.TryGetValue(z, out int had)) had = None;
                 int best = -1; float bestScore = float.MaxValue;
                 for (int k = 0; k < slots.Length; k++)
                 {
@@ -614,6 +716,7 @@ namespace ZS
         {
             foreach (var kv in assign) Release(kv.Key);
             assign.Clear();
+            claimed.Clear();
             foreach (var kv in bodies)
                 if (kv.Key && kv.Value.model) kv.Value.model.localPosition -= kv.Value.offsetLocal;
             bodies.Clear();
@@ -633,6 +736,26 @@ namespace ZS
                 foreach (var t in b.model.GetComponentsInChildren<Transform>())
                     if (t != b.model && !t.GetComponent<Renderer>()) list.Add(t);
             b.bones = list.ToArray();
+            var sT = new List<Transform>(); var sC = new List<Vector3>(); var sR = new List<float>();
+            if (b.model)
+            {
+                foreach (var cc in b.model.GetComponentsInChildren<CapsuleCollider>(true))
+                {
+                    Vector3 ls = cc.transform.lossyScale;
+                    float r = cc.radius * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z));
+                    Vector3 axis = cc.direction == 0 ? Vector3.right : cc.direction == 1 ? Vector3.up : Vector3.forward;
+                    float half = Mathf.Max(0f, cc.height * 0.5f - cc.radius);
+                    sT.Add(cc.transform); sC.Add(cc.center + axis * half); sR.Add(r);
+                    sT.Add(cc.transform); sC.Add(cc.center - axis * half); sR.Add(r);
+                    if (half > cc.radius) { sT.Add(cc.transform); sC.Add(cc.center); sR.Add(r); }
+                }
+                foreach (var sc in b.model.GetComponentsInChildren<SphereCollider>(true))
+                {
+                    Vector3 ls = sc.transform.lossyScale;
+                    sT.Add(sc.transform); sC.Add(sc.center); sR.Add(sc.radius * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z)));
+                }
+            }
+            b.sphT = sT.ToArray(); b.sphC = sC.ToArray(); b.sphR = sR.ToArray();
             var cap = z.GetComponent<CapsuleCollider>();
             b.radius = cap ? cap.radius * Mathf.Abs(z.transform.lossyScale.x) : (z.Agent ? z.Agent.radius : 0.3f);
             bodies[z] = b;
@@ -679,8 +802,12 @@ namespace ZS
                 Vector3 dl = OutDir(lp);
                 float depth = 0f;
                 Vector3 upL = transform.InverseTransformDirection(Vector3.up);
+                // eight points round the capsule at each height, all pushed along the one way out: at a corner of the
+                // car the body cuts the capsule from the side, not where the way out points (the first physical-car
+                // run: a walker beside the front wing had its capsule 7 cm into the body)
                 for (float hgt = 0.1f; hgt < 1.75f; hgt += 0.25f)
-                    depth = Mathf.Max(depth, DepthAlong(lp + upL * hgt - dl * b.radius, dl, 0.02f));
+                    for (int k = 0; k < 8; k++)
+                        depth = Mathf.Max(depth, DepthAlong(lp + upL * hgt + Ring8[k] * b.radius, dl, 0.02f));
                 if (depth > 0f)
                 {
                     PushRoot(z, transform.TransformDirection(dl) * (depth + 0.01f));
@@ -695,27 +822,43 @@ namespace ZS
                 b.model.localPosition -= b.offsetLocal;
                 b.offsetLocal = Vector3.zero;
                 int s = assign.TryGetValue(z, out int sv) ? sv : None;
+                // at its place it turns to face the panel first: turning after the bones were checked swung the hands
+                // back into the glass of a moving car (the first physical-car run)
+                if (s >= 0 && InReach(z))
+                {
+                    Vector3 face = -transform.TransformDirection(slots[s].normal); face.y = 0f;
+                    if (face.sqrMagnitude > 0.01f)
+                        z.transform.rotation = Quaternion.Slerp(z.transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-10f * dt));
+                }
                 Vector3 nrm = s >= 0 ? slots[s].normal : OutDir(transform.InverseTransformPoint(z.transform.position));
                 bool open = s >= 0 && IsWindow(slots[s].panel) && glass[(int)slots[s].panel] == Glass.Shattered;
                 b.shownL = Vector3.MoveTowards(b.shownL, Vector3.zero, dt * 0.8f);
                 float need = 0f;
-                for (int pass = 0; pass < 2; pass++)
-                    foreach (var bone in b.bones)
-                    {
-                        if (!bone) continue;
-                        Vector3 bp = transform.InverseTransformPoint(bone.position) + b.shownL;
-                        if (open && InWindow(s, bp)) continue;
-                        if (!InsideLocal(bp, 0.05f)) continue;
-                        Vector3 od = OutDir(bp);
-                        float dn = DepthAlong(bp, nrm, 0.05f), dr = DepthAlong(bp, od, 0.05f), du = DepthAlong(bp, Vector3.up, 0.05f);
-                        Vector3 add = dn <= dr && dn <= du ? nrm * dn : dr <= du ? od * dr : Vector3.up * du;
-                        b.shownL += add;
-                        need = Mathf.Max(need, add.magnitude);
-                    }
-                // a body more than 30 cm in is the agent's job: move the zombie, keep the pose near its root
-                if (b.shownL.magnitude > 0.3f)
+                void Out(Vector3 bp, float m)
                 {
-                    Vector3 excess = b.shownL - b.shownL.normalized * 0.3f;
+                    if (open && InWindow(s, bp)) return;
+                    if (!InsideLocal(bp, m)) return;
+                    Vector3 od = OutDir(bp);
+                    float dn = DepthAlong(bp, nrm, m), dr = DepthAlong(bp, od, m), du = DepthAlong(bp, Vector3.up, m);
+                    Vector3 add = dn <= dr && dn <= du ? nrm * dn : dr <= du ? od * dr : Vector3.up * du;
+                    b.shownL += add;
+                    need = Mathf.Max(need, add.magnitude);
+                }
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    foreach (var bone in b.bones)
+                        if (bone) Out(transform.InverseTransformPoint(bone.position) + b.shownL, 0.05f);
+                    // the hit boxes are volumes round the bones (a torso capsule is 15 cm thick): their spheres too
+                    for (int q = 0; q < b.sphT.Length; q++)
+                        if (b.sphT[q]) Out(transform.InverseTransformPoint(b.sphT[q].TransformPoint(b.sphC[q])) + b.shownL, 0.02f + b.sphR[q]);
+                }
+                // a body more than 30 cm out sideways is the agent's job: move the zombie, keep the pose near its root.
+                // Only the level part moves to the root: the agent can't go up, so a lift (a hand reaching over the roof)
+                // stays on the body (the whole excess was taken off before, and with it the lift: the hand sank back in)
+                Vector3 levelL = new Vector3(b.shownL.x, 0f, b.shownL.z);
+                if (levelL.magnitude > 0.3f)
+                {
+                    Vector3 excess = levelL - levelL.normalized * 0.3f;
                     Vector3 flat = transform.TransformVector(excess); flat.y = 0f;
                     if (flat.sqrMagnitude > 1e-6f) PushRoot(z, flat);
                     b.shownL -= excess;
@@ -727,14 +870,6 @@ namespace ZS
                     b.model.localPosition += b.offsetLocal;
                 }
                 bodyMax = Mathf.Max(bodyMax, need);
-
-                // ---- at its place: face the panel
-                if (s >= 0 && InReach(z))
-                {
-                    Vector3 face = -transform.TransformDirection(slots[s].normal); face.y = 0f;
-                    if (face.sqrMagnitude > 0.01f)
-                        z.transform.rotation = Quaternion.Slerp(z.transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-10f * dt));
-                }
             }
             LastRootPush = rootMax;
             LastBodyPush = bodyMax;
@@ -783,7 +918,10 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ blows
-        void Hit(Zombie z, float damage)
+        /// <param name="glassDamage">The glass the blow takes off (the siege's per-type number); below 0: this
+        /// side's own (4-8, x2.5 brute, x4 giant).</param>
+        /// <param name="quiet">The siege plays its own thump and makes its own noise.</param>
+        void Hit(Zombie z, float damage, float glassDamage = -1f, bool quiet = false)
         {
             if (!assign.TryGetValue(z, out int s) || s < 0) return;
             var sl = slots[s];
@@ -797,13 +935,16 @@ namespace ZS
                 int p = (int)sl.panel;
                 if (glass[p] != Glass.Shattered)
                 {
-                    hp[p] -= Random.Range(4f, 8f) * mult;
+                    hp[p] -= glassDamage >= 0f ? glassDamage : Random.Range(4f, 8f) * mult;
                     var was = glass[p];
                     glass[p] = hp[p] <= 0f ? Glass.Shattered : hp[p] <= 60f ? Glass.Cracked : Glass.Intact;
                     if (glass[p] != was) ShowGlass(p, s);
                     // a palm on the glass: dull, the cabin hears it close
-                    AudioFX.Play("impact_glass", at, 0.35f + 0.25f * strength, Random.Range(0.55f, 0.7f), 0.06f, 30f);
-                    NoiseSystem.Emit(at, 22f);
+                    if (!quiet)
+                    {
+                        AudioFX.Play("impact_glass", at, 0.35f + 0.25f * strength, Random.Range(0.55f, 0.7f), 0.06f, 30f);
+                        NoiseSystem.Emit(at, 22f);
+                    }
                 }
                 else if (sl.panel == DriverWindow && Time.time >= nextReachHurt)
                 {
@@ -820,8 +961,11 @@ namespace ZS
                 else
                 {
                     // a shattered window on the other side: it flails at the door
-                    AudioFX.Play("impact_metal", at, 0.3f + 0.2f * strength, Random.Range(0.6f, 0.75f), 0.06f, 30f);
-                    NoiseSystem.Emit(at, 22f);
+                    if (!quiet)
+                    {
+                        AudioFX.Play("impact_metal", at, 0.3f + 0.2f * strength, Random.Range(0.6f, 0.75f), 0.06f, 30f);
+                        NoiseSystem.Emit(at, 22f);
+                    }
                 }
                 state = glass[p];
             }
@@ -831,7 +975,7 @@ namespace ZS
                 // blow on the bonnet sometimes takes a headlight (VEH2: 10%)
                 vehicle.TakeHit(damage);
                 if (sl.panel == Panel.Bonnet && vehicle.Lights && Random.value < 0.1f) vehicle.Lights.BreakHeadlight();
-                NoiseSystem.Emit(at, 25f);
+                if (!quiet) NoiseSystem.Emit(at, 25f);
             }
             // the body rocks on its springs away from the blow, the camera feels it
             Vector2 kick = sl.side != 0 ? new Vector2(0f, sl.side * 1.1f) : new Vector2(sl.panel == Panel.Bonnet ? 0.9f : -0.9f, 0f);
@@ -1092,21 +1236,19 @@ namespace ZS
             {
                 var rnd = new System.Random(p * 7919 + cells.Count);
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-                int topJ = int.MinValue;
-                foreach (var c in cells) topJ = Mathf.Max(topJ, c.y);
                 foreach (var c in cells)
                 {
-                    int edgeN = 0;
-                    foreach (var d in new[] { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down }) if (!set.Contains(c + d)) edgeN++;
-                    bool nearEdge = edgeN == 0 && (!set.Contains(c + Vector2Int.left * 2) || !set.Contains(c + Vector2Int.right * 2) || !set.Contains(c + Vector2Int.down * 2));
-                    if (edgeN == 0 && !(nearEdge && rnd.NextDouble() < 0.3)) continue;
-                    // the glass stays mostly along the sill and in the lower corners; little hangs from the top of the frame
-                    if (c.y >= topJ - 1 && rnd.NextDouble() < 0.6) continue;
-                    float cz = hullZ0 + (c.x + 0.5f) * hullDz, cy = (c.y + 0.5f) * hullDy;
+                    // tempered side glass falls out almost whole: what stays is a ragged sliver of crazed cubes along the
+                    // door slot (the bottom edge) and up the lower corners, never a frame of blobs across the pane
+                    bool bottom = !set.Contains(c + Vector2Int.down);
+                    bool lowCorner = !bottom && !set.Contains(c + Vector2Int.down * 2) && (!set.Contains(c + Vector2Int.left) || !set.Contains(c + Vector2Int.right));
+                    if (!bottom && !(lowCorner && rnd.NextDouble() < 0.5)) continue;
+                    if (rnd.NextDouble() < 0.15) continue;                              // gaps along the sill
+                    float cz = hullZ0 + (c.x + 0.5f) * hullDz, cy = (c.y + 0.2f) * hullDy;
                     float cx = sx * (Width(c.x, c.y, right) + 0.004f + (float)rnd.NextDouble() * 0.002f);
-                    float size = (edgeN > 0 ? 0.095f : 0.065f) * (0.75f + 0.5f * (float)rnd.NextDouble());
-                    float ang = (float)rnd.NextDouble() * Mathf.PI * 2f;
-                    Vector3 du = new Vector3(0f, Mathf.Sin(ang), Mathf.Cos(ang)) * size * 0.5f, dv = new Vector3(0f, Mathf.Cos(ang), -Mathf.Sin(ang)) * size * 0.5f;
+                    float len = 0.11f * (0.8f + 0.5f * (float)rnd.NextDouble()), tall = 0.022f + 0.03f * (float)rnd.NextDouble();
+                    float ang = ((float)rnd.NextDouble() - 0.5f) * 0.35f;                // nearly level, a little ragged
+                    Vector3 du = new Vector3(0f, Mathf.Sin(ang), Mathf.Cos(ang)) * len * 0.5f, dv = new Vector3(0f, Mathf.Cos(ang), -Mathf.Sin(ang)) * tall * 0.5f;
                     Vector3 ctr = new Vector3(cx, cy, cz);
                     int b0 = v.Count;
                     v.Add(BodyLocal(ctr - du - dv)); v.Add(BodyLocal(ctr + du - dv)); v.Add(BodyLocal(ctr + du + dv)); v.Add(BodyLocal(ctr - du + dv));
@@ -1140,7 +1282,7 @@ namespace ZS
             var shade = new float[G * G];
             for (int k = 0; k < seed.Length; k++) { seed[k] = new Vector2((float)rnd.NextDouble(), (float)rnd.NextDouble()); shade[k] = (float)rnd.NextDouble(); }
             float[] jag = new float[48];
-            for (int k = 0; k < jag.Length; k++) jag[k] = 0.2f + (float)rnd.NextDouble() * 0.27f;
+            for (int k = 0; k < jag.Length; k++) jag[k] = 0.36f + (float)rnd.NextDouble() * 0.12f;      // a rounded, ragged patch (stretched into a sliver)
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
                 for (int x = 0; x < S; x++)
@@ -1223,5 +1365,28 @@ namespace ZS
         }
 
         void OnDisable() => ReleaseAll();
+    }
+
+    /// <summary>
+    /// The zombies stream's car siege (ICarSiege, rw2-zombies ZOM4) answered by the driven car's VehicleZombies: its
+    /// measured places, glass states, exposure and push-out. Registered as Zombie.CarSiege when the game starts, so
+    /// the zombies stream's SimpleCarSiege is only the fallback for a car without VehicleZombies.
+    /// </summary>
+    public sealed class VehicleCarSiege : ICarSiege
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Register() => Zombie.CarSiege = new VehicleCarSiege();
+
+        public Vehicle CarFor(Zombie z) => Vehicle.Driven && Vehicle.Driven.Zombies ? Vehicle.Driven : null;
+
+        public bool Claim(Zombie z, Vehicle car, CarSlotWish wish, out int slot, out Vector3 stand, out Vector3 face)
+        {
+            slot = -1; stand = face = car ? car.transform.position : Vector3.zero;
+            return car && car.Zombies && car.Zombies.ClaimFor(z, wish, out slot, out stand, out face);
+        }
+
+        public void Release(Zombie z, Vehicle car) { if (car && car.Zombies) car.Zombies.ReleaseFor(z); }
+
+        public void Strike(Zombie z, Vehicle car, in CarBlow blow) { if (car && car.Zombies) car.Zombies.Blow(z, blow); }
     }
 }
