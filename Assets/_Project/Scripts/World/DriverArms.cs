@@ -6,8 +6,12 @@ namespace ZS
     /// <summary>
     /// The driver's gloved arms in a real car's cockpit (VEH005): the fists rig the player punches with (ART001, closed
     /// fists in worn gloves), placed in the seat and posed every frame by two-bone IK after its Animator:
-    ///   - both hands hold the steering wheel at ten to two and turn with it (up to about 100 degrees; past that the
-    ///     rim slides through them);
+    ///   - both hands hold the steering wheel at nine and three (rework 3, VEH009) and turn with it; each hand keeps to
+    ///     its own half of the wheel: when it reaches the end of its reach (50 degrees either side of nine or three) it
+    ///     slides back along the rim while the other hand holds (push-pull, the way driving schools teach it), or, if
+    ///     the other hand is already moving, the rim slides through it. With the wheel still, the hands go back to nine
+    ///     and three. No arm ever crosses the column (ninth playtest: an arm reached across the dashboard);
+    ///   - the fingers close round the rim's own tube (its thickness measured per car), not the punching fist;
     ///   - on a gear change the hand on the lever's side goes to the knob, follows the lever through the gate and comes
     ///     back (0.45 s);
     ///   - getting in, the hand on the outboard side reaches the key, turns it and comes back.
@@ -16,6 +20,7 @@ namespace ZS
     /// from its anatomical frame (wrist to middle knuckle, index to little-finger knuckle), the same frame the Blender
     /// retarget used for the punches, so a fist grips a rim the way it grips a handle.
     /// </summary>
+    [DefaultExecutionOrder(9000)]       // rework 3: after every other late pose (the fists rig's own scripts), so the grip is what is drawn
     public class DriverArms : MonoBehaviour
     {
         class Arm
@@ -31,21 +36,56 @@ namespace ZS
             public Vector3[] twistAxis;                           // each one's own length axis, local
             public Quaternion restRel;                            // the hand's turn against the last twist bone in the skin's bind pose
             public float twistSeen;                               // this frame's turn of the hand on the forearm, degrees (tests)
+            public Transform[][] fingers;                         // index, middle, ring, little: three phalanges each, knuckle first
+            public Transform[] tips;                              // each finger's tip (the last phalanx's end)
+            // on the wheel (rework 3): where it holds the rim, in the wheel's own clock degrees; sliding along it
+            public float home, hold, from, to, t, dur;
+            public bool sliding;
+            public float off;                                     // 0..1 how far it is off the wheel this frame (lever, key)
         }
 
-        /// <summary>How far the hands turn with the wheel before it slides through them, degrees. At 100 the right hand
-        /// went to the bottom of the rim, out of reach (4.3 cm short in the test).</summary>
-        const float Follow = 70f;
+        /// <summary>Each hand keeps within this many degrees of nine or three (rework 3). Past that it slides back along the
+        /// rim; the bottom of its range (half past four, half past seven) stays inside the arms' reach.</summary>
+        const float Band = 50f;
+        /// <summary>How fast a hand slides back along the rim, degrees per second.</summary>
+        const float SlideSpeed = 650f;
 
         Cockpit cockpit;
         Arm armR, armL;
         Renderer[] renderers;
         bool visible = true;
+        float lastWheel, stillFor;
+
+        /// <summary>Where each hand holds the rim now, as the driver sees it (clock degrees, 0 twelve, +90 three), for tests.</summary>
+        public float ClockR => armR != null ? armR.hold + (cockpit ? cockpit.WheelAngle : 0f) : 0f;
+        public float ClockL => armL != null ? armL.hold + (cockpit ? cockpit.WheelAngle : 0f) : 0f;
+        /// <summary>0..1 how far a hand is off the wheel this frame (at the gear lever or the key), for tests.</summary>
+        public float OffWheel(bool right) { var a = right ? armR : armL; return a != null ? a.off : 1f; }
+        /// <summary>Each finger tip of a hand (index, middle, ring, little) as drawn, for tests.</summary>
+        public Vector3[] Tips(bool right)
+        {
+            var a = right ? armR : armL;
+            if (a == null || a.tips == null) return new Vector3[0];
+            var p = new Vector3[a.tips.Length];
+            for (int i = 0; i < p.Length; i++) p[i] = a.tips[i] ? a.tips[i].position : Vector3.zero;
+            return p;
+        }
 
         /// <summary>Largest gap between a hand and where it was sent this frame (metres), for tests.</summary>
         public float ReachError => Mathf.Max(armR != null ? armR.reachError : 0f, armL != null ? armL.reachError : 0f);
         public Vector3 HandR => armR != null ? armR.hand.position : Vector3.zero;
         public Vector3 HandL => armL != null ? armL.hand.position : Vector3.zero;
+        /// <summary>Where the rim runs through each fist as drawn this frame (world), for tests.</summary>
+        public Vector3 GripR => armR != null ? armR.hand.TransformPoint(armR.gripLocal) : Vector3.zero;
+        public Vector3 GripL => armL != null ? armL.hand.TransformPoint(armL.gripLocal) : Vector3.zero;
+        /// <summary>The upper arm, elbow and wrist of each arm as drawn (world), for tests.</summary>
+        public void Joints(bool right, out Vector3 shoulder, out Vector3 elbow, out Vector3 wrist)
+        {
+            var a = right ? armR : armL;
+            shoulder = a != null ? a.up.position : Vector3.zero;
+            elbow = a != null ? a.fore.position : Vector3.zero;
+            wrist = a != null ? a.wristEnd.position : Vector3.zero;
+        }
         public bool Visible => visible;
 
         public static DriverArms Create(Cockpit c)
@@ -86,13 +126,13 @@ namespace ZS
             Vector3 up = cockpit.transform.up, fwd = cockpit.transform.forward;
             Vector3 shoulders = (armR.up.position + armL.up.position) * 0.5f;
             transform.position -= up * (Vector3.Dot(shoulders - cockpit.eye.position, up) + 0.22f);
-            // every grip the hands take on the rim must be in reach (at most 90% of full stretch): ten to two and the
-            // ends of what they follow. Checking only ten to two left the hand 4 cm short at the bottom of the rim.
+            // every grip the hands take on the rim must be in reach (at most 90% of full stretch): nine and three and
+            // the ends of each hand's range. Checking only the rest grip left the hand 4 cm short at the bottom of the rim.
             float reach = (armR.a + armR.b) * 0.9f;
             float Worst()
             {
                 float w = 0f;
-                foreach (float c in new[] { 60f - Follow, 60f, 60f + Follow })
+                foreach (float c in new[] { 90f - Band, 90f, 90f + Band })
                 {
                     cockpit.RimPoint(c, out var gr, out _, out _);
                     cockpit.RimPoint(-c, out var gl, out _, out _);
@@ -101,6 +141,8 @@ namespace ZS
                 return w;
             }
             for (int i = 0; i < 40 && Worst() > reach; i++) transform.position += fwd * 0.01f;
+            armR.home = armR.hold = 90f;
+            armL.home = armL.hold = -90f;
             return true;
         }
 
@@ -124,13 +166,77 @@ namespace ZS
             var h = arm.hand;
             arm.fwdLocal = h.InverseTransformDirection(kMiddle.position - h.position).normalized;
             arm.acrossLocal = Vector3.ProjectOnPlane(h.InverseTransformDirection(kPinky.position - kIndex.position), arm.fwdLocal).normalized;
-            // the rim runs through the fist: just under the knuckles on the palm side, a little back towards the wrist
+            // the rim runs through the fist: under the knuckles on the palm side by the tube's own radius plus the
+            // fingers' thickness (rework 3: the tube is measured per car, 0.9-2.5 cm; it was a fixed 3 cm), a little back
+            // towards the wrist
             Vector3 knuckles = (kIndex.position + kPinky.position) * 0.5f;
             Vector3 palm = Vector3.Cross(h.TransformDirection(arm.fwdLocal), h.TransformDirection(arm.acrossLocal)).normalized;
             if (thumb && Vector3.Dot(palm, thumb.position - knuckles) < 0f) palm = -palm;
-            arm.gripLocal = h.InverseTransformPoint(knuckles + palm * 0.03f - h.TransformDirection(arm.fwdLocal) * 0.015f);
+            float tube = cockpit.rimTube > 0.005f ? cockpit.rimTube : 0.015f;
+            arm.gripLocal = h.InverseTransformPoint(knuckles + palm * Mathf.Clamp(tube + 0.012f, 0.02f, 0.04f) - h.TransformDirection(arm.fwdLocal) * 0.012f);
             BindTwist(arm, s);
+            // the fingers, knuckle to tip: index .005-.007, middle .009-.011, ring .013-.015, little .017-.019
+            var fingers = new System.Collections.Generic.List<Transform[]>();
+            var tips = new System.Collections.Generic.List<Transform>();
+            foreach (int k in new[] { 5, 9, 13, 17 })
+            {
+                var p0 = Find(transform, $"Bone_{s}.{k:000}");
+                var p1 = Find(transform, $"Bone_{s}.{k + 1:000}");
+                var p2 = Find(transform, $"Bone_{s}.{k + 2:000}");
+                var tip = Find(transform, $"Bone_{s}.{k + 2:000}_end");
+                if (!p0 || !p1 || !p2 || p1.parent != p0 || p2.parent != p1) continue;
+                fingers.Add(new[] { p0, p1, p2 });
+                tips.Add(tip ? tip : p2);
+            }
+            if (fingers.Count == 4) { arm.fingers = fingers.ToArray(); arm.tips = tips.ToArray(); }
+            else Debug.LogWarning($"[DriverArms] the {s} hand's finger bones were not found: the fingers keep the fist's pose");
             return arm;
+        }
+
+        /// <summary>
+        /// The fingers close round the rim's tube (rework 3, VEH009: "the hands don't hold the wheel"): each phalanx in
+        /// turn, knuckle to tip, is turned about the knuckle line so that its end lies on a circle round the tube (the
+        /// tube's radius plus half a finger), going the way the fist curls. The fist the punches use closes on itself;
+        /// round a 3-5 cm rim it sank into the tube or stood off it.
+        /// </summary>
+        void Wrap(Arm arm, Vector3 gripPoint, Vector3 rimDir)
+        {
+            if (arm.fingers == null) return;
+            float rho = (cockpit.rimTube > 0.005f ? cockpit.rimTube : 0.015f) + 0.009f;
+            rimDir.Normalize();
+            Vector3 fwdW = arm.hand.TransformDirection(arm.fwdLocal);
+            for (int f = 0; f < arm.fingers.Length; f++)
+            {
+                var chain = arm.fingers[f];
+                // the way this finger wraps: on from the knuckle the way the hand points (wrist to knuckles), round the far
+                // side of the tube and back into the palm; the same sense for all three phalanges
+                Vector3 K = chain[0].position;
+                Vector3 e1k = K - (gripPoint + rimDir * Vector3.Dot(K - gripPoint, rimDir));
+                float sense = Mathf.Sign(Vector3.Dot(fwdW, Vector3.Cross(rimDir, e1k)));
+                if (sense == 0f) sense = 1f;
+                for (int j = 0; j < 3; j++)
+                {
+                    Transform bone = chain[j];
+                    Vector3 J = bone.position;
+                    Vector3 N = j < 2 ? chain[j + 1].position : arm.tips[f].position;
+                    if (j == 2 && arm.tips[f] == bone) break;                 // no tip to aim
+                    float L = Vector3.Distance(J, N);
+                    if (L < 1e-4f) continue;
+                    // in the plane across the tube through J: C the tube's centre, u from it to J
+                    Vector3 C = gripPoint + rimDir * Vector3.Dot(J - gripPoint, rimDir);
+                    Vector3 u = J - C;
+                    float d = u.magnitude;
+                    if (d < 1e-4f) continue;
+                    Vector3 e1 = u / d, e2 = Vector3.Cross(rimDir, e1);
+                    // the point on the circle of radius rho at distance L from J (circle-circle), on that side
+                    float x = (d * d + rho * rho - L * L) / (2f * d);
+                    float y2 = rho * rho - x * x;
+                    Vector3 want;
+                    if (y2 >= 0f) want = C + e1 * x + e2 * (sense * Mathf.Sqrt(y2));
+                    else want = J + (C + e1 * rho - J).normalized * L;           // out of reach: straight at the circle
+                    bone.rotation = Quaternion.FromToRotation(N - J, want - J) * bone.rotation;
+                }
+            }
         }
 
         /// <summary>The forearm's twist bones and the hand's turn on them in the skin's bind pose (from the bind poses, not
@@ -193,50 +299,107 @@ namespace ZS
             Transform car = cockpit.transform;
             float now = Time.time;
 
-            // ---- the wheel: ten to two, turning with the rim up to Follow degrees (past that it slides through them)
-            float turn = Mathf.Clamp(cockpit.WheelAngle, -Follow, Follow) - cockpit.WheelAngle;   // what the hands don't follow
-            WheelTarget(armR, 60f + turn, out var pR, out var rR);
-            WheelTarget(armL, -60f + turn, out var pL, out var rL);
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
 
-            // ---- a gear change: the hand on the lever's side (left in a right-hand-drive car)
+            // ---- off the wheel this frame: the hand on the lever's side during a gear change, the outboard hand at the key
             var shiftArm = cockpit.rightHandDrive ? armL : armR;
             float st = (now - cockpit.ShiftStarted) / 0.45f;
-            if (cockpit.knob && st >= 0f && st < 1f)
+            float shiftW = cockpit.knob && st >= 0f && st < 1f ? (st < 0.35f ? Smooth(st / 0.35f) : st > 0.7f ? Smooth((1f - st) / 0.3f) : 1f) : 0f;
+            var keyArm = cockpit.rightHandDrive ? armR : armL;
+            float seq = v ? v.StartSequence : -1f;
+            float keyW = cockpit.key && seq >= 0f && seq < Cockpit.DoneAt
+                ? (seq < Cockpit.SeatedAt ? 0f : seq < Cockpit.KeyAt ? Smooth((seq - Cockpit.SeatedAt) / (Cockpit.KeyAt - Cockpit.SeatedAt))
+                   : seq < Cockpit.EngineAt + 0.05f ? 1f : Smooth(1f - (seq - Cockpit.EngineAt - 0.05f) / (Cockpit.DoneAt - Cockpit.EngineAt - 0.05f)))
+                : 0f;
+            float OffWheel(Arm a) => Mathf.Max(a == shiftArm ? shiftW : 0f, a == keyArm ? keyW : 0f);
+            armR.off = OffWheel(armR); armL.off = OffWheel(armL);
+
+            // ---- the wheel: nine and three, push-pull past the ends of each hand's range (rework 3)
+            float W = cockpit.WheelAngle;
+            stillFor = Mathf.Abs(W - lastWheel) / dt < 15f ? stillFor + dt : 0f;
+            lastWheel = W;
+            Shuffle(armR, armL, W, dt, OffWheel(armR) > 0.01f, OffWheel(armL) > 0.01f);
+            Shuffle(armL, armR, W, dt, OffWheel(armL) > 0.01f, OffWheel(armR) > 0.01f);
+            WheelTarget(armR, armR.hold, out var pR, out var rR, out var tanR);
+            WheelTarget(armL, armL.hold, out var pL, out var rL, out var tanL);
+            Vector3 gripR = pR, gripL = pL;
+
+            // ---- a gear change: the hand on the lever's side (left in a right-hand-drive car)
+            if (shiftW > 0f)
             {
-                float w = st < 0.35f ? Smooth(st / 0.35f) : st > 0.7f ? Smooth((1f - st) / 0.3f) : 1f;
                 Vector3 across = car.right * (shiftArm.right ? 1f : -1f);
                 Vector3 fwd = Vector3.Slerp(car.forward, -car.up, 0.35f);
                 var q = Frame(shiftArm, fwd, across);
-                if (shiftArm == armL) { pL = Vector3.Lerp(pL, cockpit.knob.position, w); rL = Quaternion.Slerp(rL, q, w); }
-                else { pR = Vector3.Lerp(pR, cockpit.knob.position, w); rR = Quaternion.Slerp(rR, q, w); }
+                if (shiftArm == armL) { pL = Vector3.Lerp(pL, cockpit.knob.position, shiftW); rL = Quaternion.Slerp(rL, q, shiftW); }
+                else { pR = Vector3.Lerp(pR, cockpit.knob.position, shiftW); rR = Quaternion.Slerp(rR, q, shiftW); }
             }
 
             // ---- the key while starting: the outboard hand
-            float seq = v ? v.StartSequence : -1f;
-            if (cockpit.key && seq >= 0f && seq < Cockpit.DoneAt)
+            if (keyW > 0f)
             {
-                var keyArm = cockpit.rightHandDrive ? armR : armL;
-                float w = seq < Cockpit.SeatedAt ? 0f : seq < Cockpit.KeyAt ? Smooth((seq - Cockpit.SeatedAt) / (Cockpit.KeyAt - Cockpit.SeatedAt))
-                        : seq < Cockpit.EngineAt + 0.05f ? 1f : Smooth(1f - (seq - Cockpit.EngineAt - 0.05f) / (Cockpit.DoneAt - Cockpit.EngineAt - 0.05f));
                 Vector3 across = Quaternion.AngleAxis(-cockpit.KeyAngle, car.forward) * -car.up;
                 var q = Frame(keyArm, car.forward, across);
                 Vector3 at = cockpit.key.position - car.forward * 0.03f;
-                if (keyArm == armR) { pR = Vector3.Lerp(pR, at, w); rR = Quaternion.Slerp(rR, q, w); }
-                else { pL = Vector3.Lerp(pL, at, w); rL = Quaternion.Slerp(rL, q, w); }
+                if (keyArm == armR) { pR = Vector3.Lerp(pR, at, keyW); rR = Quaternion.Slerp(rR, q, keyW); }
+                else { pL = Vector3.Lerp(pL, at, keyW); rL = Quaternion.Slerp(rL, q, keyW); }
             }
 
             Place(armR, pR, rR, car);
             Place(armL, pL, rL, car);
+            // the fingers round the tube while the hand is on the wheel
+            if (OffWheel(armR) < 0.5f) Wrap(armR, gripR, tanR);
+            if (OffWheel(armL) < 0.5f) Wrap(armL, gripL, tanL);
+        }
+
+        /// <summary>
+        /// One hand on the wheel this frame (rework 3). It holds the rim at a fixed place (it turns with the wheel) while
+        /// that stays within Band degrees of its home (three for the right hand, nine for the left). Past that, if the
+        /// other hand holds the rim, it slides back along the rim to the far end of its range (push-pull); if the other
+        /// hand is moving or off the wheel, it stays at the end of its range and the rim slides through it. With the
+        /// wheel still for a moment it slides back home. A hand off the wheel (lever, key) keeps its place.
+        /// </summary>
+        void Shuffle(Arm a, Arm other, float W, float dt, bool offWheel, bool otherOff)
+        {
+            float lo = a.home - Band, hi = a.home + Band;
+            if (a.sliding)
+            {
+                a.t += dt / a.dur;
+                float s = Smooth(a.t);
+                a.hold = Mathf.Lerp(a.from, a.to, s) - W;
+                if (a.t >= 1f) { a.sliding = false; a.hold = a.to - W; }
+                return;
+            }
+            if (offWheel) return;
+            float clock = a.hold + W;
+            bool otherHolds = !other.sliding && !otherOff;
+            if (clock > hi || clock < lo)
+            {
+                float edge = Mathf.Clamp(clock, lo, hi);
+                if (otherHolds) StartSlide(a, edge, clock > hi ? lo + 10f : hi - 10f, W);
+                else a.hold = edge - W;                                   // the rim slides through the fist
+            }
+            else if (stillFor > 0.35f && Mathf.Abs(clock - a.home) > 12f && otherHolds)
+                StartSlide(a, clock, a.home, W);                           // back to nine and three
+        }
+
+        static void StartSlide(Arm a, float fromClock, float toClock, float W)
+        {
+            a.sliding = true;
+            a.t = 0f;
+            a.from = fromClock; a.to = toClock;
+            a.dur = Mathf.Clamp(Mathf.Abs(toClock - fromClock) / SlideSpeed, 0.08f, 0.2f);
+            a.hold = fromClock - W;
         }
 
         static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 
         /// <summary>A hand on the rim: the rim runs through the fist along the knuckle line (index on the upper side for
-        /// both hands), the knuckles point away from the driver and a little out.</summary>
-        void WheelTarget(Arm arm, float clock, out Vector3 gripPoint, out Quaternion rot)
+        /// both hands), the knuckles point away from the driver and a little out. clock: the place on the rim in the
+        /// wheel's own degrees.</summary>
+        void WheelTarget(Arm arm, float clock, out Vector3 gripPoint, out Quaternion rot, out Vector3 tangent)
         {
-            cockpit.RimPoint(clock, out gripPoint, out var tangent, out var axis);
-            Vector3 radial = (gripPoint - cockpit.steer.position).normalized;
+            cockpit.RimPoint(clock, out gripPoint, out tangent, out var axis);
+            Vector3 radial = (gripPoint - cockpit.RimCentre).normalized;
             Vector3 across = arm.right ? tangent : -tangent;
             Vector3 fwd = (-axis * 0.8f + radial * 0.35f).normalized;
             rot = Frame(arm, fwd, across);
@@ -255,7 +418,10 @@ namespace ZS
         /// <summary>The hand to its grip point, the arm bent to meet it.</summary>
         void Place(Arm arm, Vector3 gripPoint, Quaternion handRot, Transform car)
         {
-            Vector3 wrist = gripPoint - handRot * arm.gripLocal;
+            // gripLocal is in the hand bone's own (scaled) space: the rig is imported scaled, so the offset to the wrist
+            // takes the bone's scale (rework 3: without it every fist stood about 14 cm short of the rim, towards the
+            // driver, since VEH005; the reach check measured only the wrist and read 0)
+            Vector3 wrist = gripPoint - handRot * Vector3.Scale(arm.gripLocal, arm.hand.lossyScale);
             Vector3 S = arm.up.position;
             Vector3 toW = wrist - S;
             float d = Mathf.Clamp(toW.magnitude, 0.05f, (arm.a + arm.b) * 0.999f);

@@ -1311,8 +1311,10 @@ namespace ZS.Tests
                 maxKey = Mathf.Max(maxKey, ck.KeyAngle);
                 if (!armsSeenOnKey && car.StartSequence > Cockpit.KeyAt + 0.1f && car.StartSequence < Cockpit.EngineAt && ck.Arms)
                 {
-                    var keyHand = ck.rightHandDrive ? ck.Arms.HandR : ck.Arms.HandL;
-                    if (Vector3.Distance(keyHand, ck.key.position) < 0.15f) { armsSeenOnKey = true; Capture("cockpit_key"); }
+                    // rework 3 (VEH009): the fist (where it closes), not the wrist bone: since the fists were placed with
+                    // the rig's scale the wrist sits its real distance behind the fist, about 15 cm
+                    var keyHand = ck.rightHandDrive ? ck.Arms.GripR : ck.Arms.GripL;
+                    if (Vector3.Distance(keyHand, ck.key.position) < 0.08f) { armsSeenOnKey = true; Capture("cockpit_key"); }
                 }
             }
             Debug.Log($"[Test] cockpit {car.name}: key turned to {maxKey:0} degrees, rpm {car.Rpm:0} after the sequence, hand on the key: {armsSeenOnKey}");
@@ -1332,14 +1334,14 @@ namespace ZS.Tests
             while (Time.time - s0 < 0.45f)
             {
                 yield return null;
-                var lh = ck.rightHandDrive ? ck.Arms.HandL : ck.Arms.HandR;
+                var lh = ck.rightHandDrive ? ck.Arms.GripL : ck.Arms.GripR;     // the fist (rework 3), not the wrist
                 handToKnob = Mathf.Min(handToKnob, Vector3.Distance(lh, ck.knob.position));
             }
             Debug.Log($"[Test] cockpit shift: lever at {ck.LeverShown}, the hand came to {handToKnob:0.000} m of the knob");
             Assert.AreEqual(1, car.Gear);
             Assert.Less(ck.LeverShown.x, -0.8f, "first gear: the lever goes across to the left of the gate");
             Assert.Greater(ck.LeverShown.y, 0.8f, "first gear: the lever goes forward");
-            Assert.Less(handToKnob, 0.1f, "a hand should go to the gear knob for the change");
+            Assert.Less(handToKnob, 0.06f, "a hand should close on the gear knob for the change");
 
             // gas, steering: the gas pedal, the wheel, the speed needle
             car.devClutch = false; car.devGas = 1f;
