@@ -27,7 +27,17 @@ namespace ZS
         public Transform steer;
         [Tooltip("The steering column in the steering wheel's parent space, pointing at the driver")]
         public Vector3 steerAxis = Vector3.back;
+        [Tooltip("The rim's outer edge from the column")]
         public float steerRadius = 0.19f;
+        [Tooltip("Rework 3: the rim's tube, measured by the Blender step: the ring's centre in the steering wheel's own " +
+                 "space, the radius of the tube's centre line and the tube's own radius (0: unknown, the outer edge is used)")]
+        public Vector3 rimCentre;
+        public float rimRadius, rimTube;
+
+        /// <summary>The radius of the circle the hands hold: the tube's centre line.</summary>
+        public float GripRadius => rimRadius > 0.05f ? rimRadius : steerRadius - 0.015f;
+        /// <summary>The middle of the rim's ring, on the column (world).</summary>
+        public Vector3 RimCentre => steer ? (rimRadius > 0.05f ? steer.TransformPoint(rimCentre) : steer.position) : transform.position;
         [Tooltip("Gear lever pivot (in the boot); its knob is where the hand goes")]
         public Transform lever, knob;
         [Tooltip("Ignition key; it turns about its local Z (into the lock)")]
@@ -197,8 +207,10 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ places the hands go
-        /// <summary>A point on the rim at a clock angle (degrees clockwise from twelve, as the driver sees it, the
-        /// wheel's own turn added), with the rim's tangent there (clockwise) and the column axis (towards the driver).</summary>
+        /// <summary>A point on the rim's tube centre line at a clock angle (degrees clockwise from twelve, as the driver
+        /// sees it, the wheel's own turn added), with the rim's tangent there (clockwise) and the column axis (towards
+        /// the driver). Rework 3: on the tube's centre line round the ring's centre; it was the outer edge round the
+        /// pivot, which on the E39 sat 6 cm behind the rim.</summary>
         public void RimPoint(float clockDeg, out Vector3 point, out Vector3 tangent, out Vector3 axis)
         {
             Transform p = steer ? steer.parent : transform;
@@ -207,8 +219,19 @@ namespace ZS
             Vector3 right = Vector3.ProjectOnPlane(transform.right, axis).normalized;
             float a = (clockDeg + WheelAngle) * Mathf.Deg2Rad;
             Vector3 radial = right * Mathf.Sin(a) + up * Mathf.Cos(a);
-            point = (steer ? steer.position : transform.position) + radial * steerRadius;
+            point = RimCentre + radial * GripRadius;
             tangent = right * Mathf.Cos(a) - up * Mathf.Sin(a);
+        }
+
+        /// <summary>The clock angle (as the driver sees it, 0 twelve, +90 three) of a point round the column.</summary>
+        public float ClockOf(Vector3 world)
+        {
+            Transform p = steer ? steer.parent : transform;
+            Vector3 axis = p.TransformDirection(steerAxis).normalized;
+            Vector3 up = Vector3.ProjectOnPlane(transform.up, axis).normalized;
+            Vector3 right = Vector3.ProjectOnPlane(transform.right, axis).normalized;
+            Vector3 d = world - RimCentre;
+            return Mathf.Atan2(Vector3.Dot(d, right), Vector3.Dot(d, up)) * Mathf.Rad2Deg;
         }
     }
 }

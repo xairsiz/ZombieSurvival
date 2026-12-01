@@ -653,6 +653,426 @@ namespace ZS.Tests
             pick.Exit();
         }
 
+        // ================================================================== rework 3: the ninth playtest (VEH008, VEH009)
+        [UnityTest, Timeout(300000)]
+        public IEnumerator Car_AfterDriving_TheBodyStopsThePlayer()
+        {
+            // ninth playtest item 11 (VEH008): "after I drive my car I can walk through it" (v1 3:00-3:06: the W212 the owner
+            // had just driven; the camera ends up inside the roof). The player walks at the car's flank, at mid-length:
+            // before getting in, right after getting out (the body still settling on its springs) and once it sleeps as a
+            // parked car. Each time the body must stop the player's capsule on its own side. 3.6 m of walking would carry
+            // a player who is not stopped right through the car and 1.4 m out of the far side.
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            var car = cars.Find(v => v.Cockpit && v.displayName.Contains("350")) ?? cars.Find(v => v.Cockpit);
+            Assert.IsNotNull(car, "no drivable car with a cockpit");
+            car.transform.position += Vector3.up * 400f;
+            Physics.SyncTransforms();
+            var lane = Lane(40f, out var dir, true);
+            car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+            car.transform.SetPositionAndRotation(lane + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(0.3f);
+            float before = WalkInto(car, 1), beforeL = WalkInto(car, -1);
+
+            gm.Player.Teleport(lane + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            Vehicle.PreferCockpit = true;
+            car.Interact(gm.Interactor);
+            Assert.AreEqual(car, Vehicle.Driven, "should be in the car");
+            car.devManual = true; car.devGas = 0.5f; car.devSteer = 0.3f;
+            yield return new WaitForSeconds(2f);
+            Assert.IsTrue(car.PhysicsLive, "the driven car is a live body");
+            car.devGas = 0f; car.devSteer = 0f; car.devBrake = 1f;
+            float t0 = Time.time;
+            while (car.Velocity.magnitude > 0.3f && Time.time - t0 < 6f) yield return null;
+            float moved = Vector3.Distance(car.transform.position, lane);
+            car.devManual = false; car.devBrake = 0f;
+            car.Exit();
+            Assert.IsNull(Vehicle.Driven, "got out");
+            yield return new WaitForFixedUpdate();
+            bool settlingWhenWalked = car.PhysicsLive;
+            float settling = WalkInto(car, car.Cockpit.rightHandDrive ? 1 : -1);
+            t0 = Time.time;
+            while (car.PhysicsLive && Time.time - t0 < 8f) yield return null;
+            Assert.IsFalse(car.PhysicsLive, "the car should sleep as a parked car again");
+            yield return new WaitForFixedUpdate();
+            float parked = WalkInto(car, 1), parkedL = WalkInto(car, -1);
+            var body = car.GetComponent<Rigidbody>();
+            Debug.Log($"[Test] walk into {car.name} ({car.displayName}): before driving {before:0.00} / {beforeL:0.00} m from the centre line; " +
+                      $"drove {moved:0.0} m; right after getting out (live {settlingWhenWalked}) {settling:0.00} m; parked again {parked:0.00} / {parkedL:0.00} m; " +
+                      $"body excludes layers {body.excludeLayers.value} (player layer {Layers.Player})");
+            Assert.Greater(moved, 2f, "the car should have been driven");
+            Assert.Greater(before, 0.6f, "before driving the body stops the player (control)");
+            Assert.Greater(beforeL, 0.6f, "before driving the body stops the player (control, far side)");
+            Assert.Greater(settling, 0.6f, "right after getting out, the body should stop the player");
+            Assert.Greater(parked, 0.6f, "a car that was driven should stop the player like any parked car");
+            Assert.Greater(parkedL, 0.6f, "a car that was driven should stop the player on its far side too");
+        }
+
+        /// <summary>The player walks 3.6 m straight at the car's flank (side +1 right, -1 left) at mid-length, by the same
+        /// CharacterController.Move the walk uses; returns how far from the car's centre line the player stopped, on the
+        /// side they came from (negative: they came out on the far side).</summary>
+        float WalkInto(Vehicle car, int side)
+        {
+            var player = gm.Player;
+            var cc = player.GetComponent<CharacterController>();
+            Vector3 right = car.transform.right; right.y = 0f; right.Normalize();
+            Vector3 start = car.transform.position + right * side * (car.halfExtents.x + 1.3f);
+            if (Physics.Raycast(start + Vector3.up * 3f, Vector3.down, out var g, 6f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) start.y = g.point.y;
+            player.Teleport(start + Vector3.up * 0.1f, 0f);
+            Physics.SyncTransforms();
+            Vector3 step = -right * side * 0.04f;
+            for (int i = 0; i < 90; i++) cc.Move(step + Vector3.down * 0.02f);
+            return Vector3.Dot(player.transform.position - car.transform.position, right) * side;
+        }
+
+        /// <summary>One car of every kind that has a cockpit (the E39-type, the W212-type, the 4x4, the van, ...).</summary>
+        static List<Vehicle> CockpitCarsByKind()
+        {
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            var seen = new HashSet<string>();
+            var list = new List<Vehicle>();
+            foreach (var v in cars) if (v.Cockpit && v.Cockpit.steer && v.Cockpit.eye && seen.Add(v.displayName)) list.Add(v);
+            return list;
+        }
+
+        /// <summary>The steering wheel and the car round it as drawn, for rays. The car meshes cannot be read in play mode
+        /// (they are not Read/Write), so each drawn mesh near the wheel gets a MeshCollider on its own object (layer 31)
+        /// that copies the drawn pose, as the rework 2 BodyProbe does.</summary>
+        class WheelRays : System.IDisposable
+        {
+            readonly List<MeshCollider> cols = new List<MeshCollider>();
+            readonly List<Transform> drawn = new List<Transform>();
+            readonly List<bool> onWheel = new List<bool>();
+            public WheelRays(Vehicle v)
+            {
+                var ck = v.Cockpit;
+                var arms = ck.Arms ? ck.Arms.transform : null;
+                var near = new Bounds(ck.steer.position, Vector3.one * 1.2f);
+                foreach (var mf in v.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (!mf.sharedMesh || mf.name.EndsWith("_LOD1") || mf.name.EndsWith("_LOD2") || mf.name.StartsWith("Wheel_")) continue;
+                    if (arms && mf.transform.IsChildOf(arms)) continue;
+                    var r = mf.GetComponent<Renderer>();
+                    if (!r || !r.bounds.Intersects(near)) continue;
+                    var go = new GameObject("TestWheelRay_" + mf.name) { layer = 31 };
+                    var mc = go.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                    cols.Add(mc); drawn.Add(mf.transform); onWheel.Add(mf.transform.IsChildOf(ck.steer));
+                }
+                Sync();
+            }
+            public void Sync()
+            {
+                for (int i = 0; i < cols.Count; i++)
+                {
+                    cols[i].transform.SetPositionAndRotation(drawn[i].position, drawn[i].rotation);
+                    cols[i].transform.localScale = drawn[i].lossyScale;
+                }
+                Physics.SyncTransforms();
+            }
+            /// <summary>The first drawn surface along a ray: how far, whether it is part of the steering wheel, its name.</summary>
+            public bool First(Vector3 o, Vector3 d, float len, out float dist, out bool wheel, out string name)
+            {
+                dist = float.MaxValue; wheel = false; name = null;
+                foreach (var h in Physics.RaycastAll(o, d, len, 1 << 31, QueryTriggerInteraction.Collide))
+                {
+                    int i = cols.IndexOf(h.collider as MeshCollider);
+                    if (i < 0 || h.distance >= dist) continue;
+                    dist = h.distance; wheel = onWheel[i]; name = drawn[i].name;
+                }
+                return name != null;
+            }
+            public void Dispose() { foreach (var c in cols) if (c) Object.Destroy(c.gameObject); }
+        }
+
+        /// <summary>The steering wheel as drawn, measured with rays from the driver's side along the column (world, at
+        /// rest; independent of the Blender step's numbers): the ring's centre (a circle fitted to the rim's outer edge
+        /// at 72 angles) and its distance off the pivot's column, the outer radius, the tube's radius (outer minus inner
+        /// edge, the median over the angles without a spoke), the tube's centre line and where it lies along the column.</summary>
+        struct WheelShape { public Vector3 pivot, axis, rimCentre; public float outerR, tube, rimR, offAxis, rimA; public int edges; }
+
+        const float RayBack = 0.3f;     // rays start this far from the pivot on the driver's side
+
+        static void WheelBasis(Cockpit ck, out Vector3 axis, out Vector3 up, out Vector3 right)
+        {
+            axis = ck.steer.parent.TransformDirection(ck.steerAxis).normalized;
+            up = Vector3.ProjectOnPlane(ck.transform.up, axis).normalized;
+            right = Vector3.Cross(up, axis).normalized;
+            if (Vector3.Dot(right, ck.transform.right) < 0f) right = -right;
+        }
+
+        static WheelShape MeasureWheel(Cockpit ck, WheelRays rays)
+        {
+            WheelBasis(ck, out var axis, out var up, out var right);
+            var s = new WheelShape { pivot = ck.steer.position, axis = axis };
+            float R = ck.steerRadius;
+            var outer = new List<Vector2>();
+            var widths = new List<float>();
+            var depths = new List<float>();
+            for (int k = 0; k < 72; k++)
+            {
+                float phi = k * 5f * Mathf.Deg2Rad;
+                Vector3 radial = right * Mathf.Sin(phi) + up * Mathf.Cos(phi);
+                float rOut = -1f, rIn = -1f, aOut = 0f;
+                for (float r = R * 1.25f; r > R * 0.5f; r -= 0.0015f)
+                {
+                    bool hit = rays.First(s.pivot + axis * RayBack + radial * r, -axis, 0.6f, out float dist, out bool wheel, out _);
+                    bool onRim = hit && wheel;
+                    if (rOut < 0f) { if (onRim) { rOut = r; aOut = RayBack - dist; } }
+                    else if (!onRim) { rIn = r; break; }
+                }
+                if (rOut < 0f) continue;
+                outer.Add(new Vector2(Mathf.Sin(phi), Mathf.Cos(phi)) * rOut);
+                if (rIn > 0f && rOut - rIn < 0.06f) widths.Add(rOut - rIn);
+            }
+            s.edges = outer.Count;
+            if (outer.Count < 12) return s;
+            // circle through the outer edge (Kasa's least squares): x^2 + y^2 + D x + E y + F = 0
+            double sxx = 0, sxy = 0, syy = 0, sx = 0, sy = 0, n = outer.Count, sxz = 0, syz = 0, sz = 0;
+            foreach (var p in outer)
+            {
+                double z = p.x * p.x + p.y * p.y;
+                sxx += p.x * p.x; sxy += p.x * p.y; syy += p.y * p.y; sx += p.x; sy += p.y; sxz += p.x * z; syz += p.y * z; sz += z;
+            }
+            // solve [[sxx sxy sx][sxy syy sy][sx sy n]] [D E F] = -[sxz syz sz]
+            double[,] A = { { sxx, sxy, sx }, { sxy, syy, sy }, { sx, sy, n } };
+            double[] b = { -sxz, -syz, -sz };
+            double det(double[,] m) => m[0, 0] * (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1]) - m[0, 1] * (m[1, 0] * m[2, 2] - m[1, 2] * m[2, 0]) + m[0, 2] * (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0]);
+            double d0 = det(A);
+            double[] sol = new double[3];
+            for (int c = 0; c < 3; c++)
+            {
+                var m = (double[,])A.Clone();
+                for (int r = 0; r < 3; r++) m[r, c] = b[r];
+                sol[c] = det(m) / d0;
+            }
+            float cx = (float)(-sol[0] / 2), cy = (float)(-sol[1] / 2);
+            s.outerR = Mathf.Sqrt(Mathf.Max(1e-6f, cx * cx + cy * cy - (float)sol[2]));
+            s.offAxis = new Vector2(cx, cy).magnitude;
+            widths.Sort();
+            s.tube = widths.Count > 0 ? Mathf.Clamp(widths[widths.Count / 2] * 0.5f, 0.006f, 0.03f) : 0.015f;
+            s.rimR = s.outerR - s.tube;
+            // the tube's front surface on its centre line, then half a tube behind it
+            Vector3 c0 = s.pivot + right * cx + up * cy;
+            for (int k = 0; k < 72; k++)
+            {
+                float phi = k * 5f * Mathf.Deg2Rad;
+                Vector3 radial = right * Mathf.Sin(phi) + up * Mathf.Cos(phi);
+                if (rays.First(c0 + axis * RayBack + radial * s.rimR, -axis, 0.6f, out float dist, out bool wheel, out _) && wheel) depths.Add(RayBack - dist);
+            }
+            depths.Sort();
+            float front = depths.Count > 0 ? depths[depths.Count / 2] : 0f;
+            s.rimA = front - s.tube;
+            s.rimCentre = c0 + axis * s.rimA;
+            return s;
+        }
+
+        [UnityTest, Timeout(300000)]
+        public IEnumerator SteeringWheel_TurnsAsOnePiece_EveryCockpitCar()
+        {
+            // ninth playtest item 12 (VEH009): "the BMW's steering wheel does not turn properly: only the middle and the rim
+            // move" (v2 0:39-1:27: the spokes with their buttons stand still while the rim and the hub turn). For every kind
+            // of car you can drive, what is drawn, seen along the column from the driver's side (rays on a grid inside the
+            // rim, every 4 degrees, 0.1-0.95 of its radius):
+            //   - nothing in the wheel's face may belong to the body (a part of the wheel left on the body stands still): no
+            //     first surface that is not the steering wheel's, in front of the back of the wheel's spokes and hub;
+            //   - turned 90 degrees the way the cockpit turns it, the same grid turned with it sees the wheel at the same
+            //     depths (one rigid piece about its column; nothing static in front of it);
+            //   - the rim is centred on the column (an off-centre pivot swings the rim round it): a circle fitted to its outer
+            //     edge, measured by rays, within 3 mm of the pivot's column.
+            var kinds = CockpitCarsByKind();
+            Assert.GreaterOrEqual(kinds.Count, 3, "cars with a cockpit on the map");
+            var fails = new List<string>();
+            foreach (var car in kinds)
+            {
+                var ck = car.Cockpit;
+                // lift the car clear of everything else (the rays see only the copies of its own meshes, but the photos
+                // see the street)
+                Vector3 parked = car.transform.position;
+                using (var rays = new WheelRays(car))
+                {
+                    var shape = MeasureWheel(ck, rays);
+                    WheelBasis(ck, out var axis, out var up, out var right);
+                    Vector3 piv = ck.steer.position;
+                    float R = shape.outerR > 0.05f ? shape.outerR : ck.steerRadius;
+                    var grid = new List<(float r, float phi)>();
+                    for (float r = 0.1f; r <= 0.951f; r += 0.035f)
+                        for (int k = 0; k < 90; k++) grid.Add((r * R, k * 4f));
+                    float[] aRest = new float[grid.Count];
+                    bool[] wRest = new bool[grid.Count];
+                    string[] nRest = new string[grid.Count];
+                    var wheelA = new List<float>();
+                    for (int i = 0; i < grid.Count; i++)
+                    {
+                        float phi = grid[i].phi * Mathf.Deg2Rad;
+                        Vector3 radial = right * Mathf.Sin(phi) + up * Mathf.Cos(phi);
+                        if (rays.First(piv + axis * RayBack + radial * grid[i].r, -axis, 0.6f, out float dist, out bool wheel, out string name))
+                        { aRest[i] = RayBack - dist; wRest[i] = wheel; nRest[i] = name; if (wheel && grid[i].r < 0.8f * R) wheelA.Add(aRest[i]); }
+                        else aRest[i] = float.NegativeInfinity;
+                    }
+                    // the wheel's face: what the driver sees of a wheel part is in front of the back of the rim's tube (the
+                    // E39's left-behind spokes, buttons and badge showed their faces 1-3 cm in front of it: Blender probe,
+                    // Logs/rw3/steer); the dials, stalks and column shroud behind the wheel are further back (job rw3-a: a
+                    // 5 cm zone caught the 4x4's dials and the van's shroud)
+                    float faceBack = shape.rimA - shape.tube - 0.005f;
+                    int still = 0;
+                    float frontmost = float.NegativeInfinity;
+                    var where = new Dictionary<string, int>();
+                    for (int i = 0; i < grid.Count; i++)
+                    {
+                        if (nRest[i] == null || wRest[i]) continue;
+                        frontmost = Mathf.Max(frontmost, aRest[i]);
+                        if (aRest[i] > faceBack)
+                        {
+                            still++;
+                            where.TryGetValue(nRest[i], out int c);
+                            where[nRest[i]] = c + 1;
+                        }
+                    }
+                    yield return null;
+                    CaptureFrom(ck.eye.position, piv, $"veh_wheel_{car.displayName.Replace(" ", "")}_straight");
+                    // turned 90 degrees, as the cockpit turns it
+                    Quaternion was = ck.steer.localRotation;
+                    ck.steer.localRotation = Quaternion.AngleAxis(90f, ck.steerAxis) * was;
+                    rays.Sync();
+                    int moved = 0, wheelRays = 0;
+                    for (int i = 0; i < grid.Count; i++)
+                    {
+                        if (!wRest[i]) continue;
+                        wheelRays++;
+                        float phi = (grid[i].phi + 90f) * Mathf.Deg2Rad;          // + clockwise as the driver sees it
+                        Vector3 radial = right * Mathf.Sin(phi) + up * Mathf.Cos(phi);
+                        bool hit = rays.First(piv + axis * RayBack + radial * grid[i].r, -axis, 0.6f, out float dist, out bool wheel, out _);
+                        if (!hit || !wheel || Mathf.Abs((RayBack - dist) - aRest[i]) > 0.003f) moved++;
+                    }
+                    // the renderers' transforms reach the GPU at the next frame (a render straight after the turn still drew
+                    // the wheel straight in job rw3-a)
+                    yield return null;
+                    CaptureFrom(ck.eye.position, piv, $"veh_wheel_{car.displayName.Replace(" ", "")}_turned90");
+                    ck.steer.localRotation = was;
+                    string parts = string.Join(", ", System.Linq.Enumerable.Select(where, kv => $"{kv.Key} {kv.Value}"));
+                    Debug.Log($"[Test] wheel {car.displayName} ({car.name}): rays see the rim's outer edge at {shape.edges}/72 angles, radius {shape.outerR:0.000} " +
+                              $"(cockpit says {ck.steerRadius:0.000}), centred {shape.offAxis * 1000f:0.0} mm off the column; tube {shape.tube * 100f:0.0} cm, centre line {shape.rimR:0.000} m " +
+                              $"(cockpit grips at {ck.GripRadius:0.000}), {shape.rimA * 100f:0.0} cm along the column from the pivot; {grid.Count} rays in the disc, " +
+                              $"{wheelRays} on the wheel; {still} see a still part in the wheel's face{(still > 0 ? " (" + parts + ")" : "")} (the nearest still surface seen " +
+                              $"inside the rim is {(frontmost - shape.rimA) * 100f:0.0} cm from the rim's plane, the face ends at {(faceBack - shape.rimA) * 100f:0.0}); turned 90: {moved} rays lost the wheel");
+                    if (shape.edges < 36) fails.Add($"{car.displayName}: the rim's edge was found at only {shape.edges} of 72 angles");
+                    if (still > 3) fails.Add($"{car.displayName}: {still} rays see a part standing still in the wheel's face ({parts})");
+                    if (moved > wheelRays / 50) fails.Add($"{car.displayName}: turned 90 degrees, {moved} of {wheelRays} rays lost the wheel");
+                    if (shape.offAxis > 0.003f) fails.Add($"{car.displayName}: the rim is centred {shape.offAxis * 1000f:0.0} mm off the column");
+                }
+                car.transform.position = parked;
+            }
+            Assert.IsEmpty(fails, string.Join("; ", fails));
+        }
+
+        [UnityTest, Timeout(400000)]
+        public IEnumerator DriverHands_HoldTheRim_LockToLock_EveryCockpitCar()
+        {
+            // ninth playtest item 12 (VEH009): "the hands don't hold the wheel" (the BMW, v2 0:39-1:27), and in the Mercedes
+            // one arm reaches across the dashboard (v1 0:15-0:27, 2:39-2:42). In every kind of car the wheel is swept from
+            // the centre to full lock right, to full lock left, back to full right and to the centre. Every frame, after
+            // the arms are posed: each hand's grip (where the rim runs through the fist) within 2 cm of the rim's centre
+            // line; each hand on its own half of the wheel (no arm across the column); the arm reaches where it is sent.
+            Vehicle.PhysicsCars = true;
+            var kinds = CockpitCarsByKind();
+            Assert.GreaterOrEqual(kinds.Count, 3, "cars with a cockpit on the map");
+            foreach (var c in kinds) c.transform.position += Vector3.up * 400f;
+            Physics.SyncTransforms();
+            var lane = Lane(30f, out var dir, true);
+            var fails = new List<string>();
+            foreach (var car in kinds)
+            {
+                car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
+                car.transform.SetPositionAndRotation(lane + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+                Physics.SyncTransforms();
+                gm.Player.Teleport(lane + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+                Vehicle.PreferCockpit = true;
+                car.Interact(gm.Interactor);
+                Assert.AreEqual(car, Vehicle.Driven, "should be in the car");
+                car.devManual = true; car.devHandbrake = true; car.devBrake = 1f; car.devSteer = 0f;
+                yield return new WaitForSeconds(0.4f);
+                var ck = car.Cockpit;
+                var arms = ck.Arms;
+                Assert.IsTrue(arms && arms.Visible, $"{car.displayName}: the driver's arms should show");
+                WheelShape shape;
+                using (var rays = new WheelRays(car)) shape = MeasureWheel(ck, rays);
+                Vector3 rimLocal = ck.steer.InverseTransformPoint(shape.rimCentre);      // the rim's centre rides with the wheel
+                float worstGrip = 0f, worstSide = 999f, worstReach = 0f, wMin = 0f, wMax = 0f, tipNear = 9f, tipFar = 0f;
+                int frames = 0, measured = 0;
+                string worstAt = "", tipAt = "";
+                var grips = new List<float>();
+                float RimDistance(Vector3 p, Vector3 rimC, Vector3 axis, out float clock, Vector3 up, Vector3 rt)
+                {
+                    Vector3 d = p - rimC;
+                    float a = Vector3.Dot(d, axis);
+                    Vector3 radial = d - axis * a;
+                    clock = Mathf.Atan2(Vector3.Dot(radial, rt), Vector3.Dot(radial, up)) * Mathf.Rad2Deg;   // 0 twelve, +90 three
+                    return Mathf.Sqrt(a * a + (radial.magnitude - shape.rimR) * (radial.magnitude - shape.rimR));
+                }
+                var probe = Every(() =>
+                {
+                    if (!arms || !arms.Visible || Vehicle.Driven != car) return;
+                    frames++;
+                    wMin = Mathf.Min(wMin, ck.WheelAngle); wMax = Mathf.Max(wMax, ck.WheelAngle);
+                    WheelBasis(ck, out var axis, out var up, out var rt);
+                    Vector3 rimC = ck.steer.TransformPoint(rimLocal);
+                    foreach (bool right in new[] { true, false })
+                    {
+                        if (arms.OffWheel(right) > 0.01f) continue;               // on the lever or the key this frame
+                        measured++;
+                        float toRim = RimDistance(right ? arms.GripR : arms.GripL, rimC, axis, out float clock, up, rt);
+                        // how far inside its own half the hand is (degrees from twelve or six, whichever is nearer)
+                        float side = right ? Mathf.Min(clock, 180f - clock) : Mathf.Min(-clock, 180f + clock);
+                        grips.Add(toRim);
+                        if (toRim > worstGrip) { worstGrip = toRim; worstAt = $"{(right ? "right" : "left")} hand {toRim * 100f:0.0} cm off the rim at {clock:0} deg, wheel {ck.WheelAngle:0}"; }
+                        worstSide = Mathf.Min(worstSide, side);
+                        // the finger tips close round the tube: on its surface, give or take a finger
+                        var tips = arms.Tips(right);
+                        for (int f = 0; f < tips.Length; f++)
+                        {
+                            float tt = RimDistance(tips[f], rimC, axis, out _, up, rt);
+                            if (tt < tipNear) { tipNear = tt; }
+                            if (tt > tipFar) { tipFar = tt; tipAt = $"{(right ? "right" : "left")} finger {f} tip {tt * 100f:0.0} cm from the tube's centre line, wheel {ck.WheelAngle:0}"; }
+                        }
+                    }
+                    worstReach = Mathf.Max(worstReach, arms.ReachError);
+                });
+                float[] sweep = { 1f, -1f, 1f, 0f };
+                float[] hold = { 1.2f, 1.6f, 1.6f, 1.0f };
+                for (int k = 0; k < sweep.Length; k++)
+                {
+                    car.devSteer = sweep[k];
+                    float t0 = Time.time;
+                    while (Time.time - t0 < hold[k]) yield return null;
+                    if (k == 0) yield return CaptureFromEye(car, 0f, 22f, $"veh_hands_{car.displayName.Replace(" ", "")}_right_lock");
+                    if (k == 1) yield return CaptureFromEye(car, 0f, 22f, $"veh_hands_{car.displayName.Replace(" ", "")}_left_lock");
+                }
+                yield return CaptureFromEye(car, 0f, 22f, $"veh_hands_{car.displayName.Replace(" ", "")}_centre");
+                Object.Destroy(probe.gameObject);
+                grips.Sort();
+                float medianGrip = grips.Count > 0 ? grips[grips.Count / 2] : 0f;
+                Debug.Log($"[Test] hands {car.displayName}: {frames} frames ({measured} hand checks on the wheel), wheel {wMin:0}..{wMax:0} deg; grip median {medianGrip * 100f:0.0} cm, worst {worstGrip * 100f:0.0} cm ({worstAt}); " +
+                          $"nearest a hand came to the other half {worstSide:0} deg; worst reach error {worstReach * 100f:0.0} cm; rim centre line {shape.rimR:0.000} m " +
+                          $"(cockpit {ck.GripRadius:0.000}), tube {shape.tube * 100f:0.0} cm; finger tips {tipNear * 100f:0.0}..{tipFar * 100f:0.0} cm from the tube's centre line ({tipAt})");
+                if (wMax < 150f || wMin > -150f) fails.Add($"{car.displayName}: the sweep reached only {wMin:0}..{wMax:0} deg");
+                if (measured < frames) fails.Add($"{car.displayName}: only {measured} hand checks in {frames} frames");
+                if (worstGrip > 0.02f) fails.Add($"{car.displayName}: a hand {worstGrip * 100f:0.0} cm off the rim ({worstAt})");
+                if (worstSide < 10f) fails.Add($"{car.displayName}: a hand crossed to the other half of the wheel ({worstSide:0} deg)");
+                if (worstReach > 0.01f) fails.Add($"{car.displayName}: an arm {worstReach * 100f:0.0} cm short of its hand");
+                if (tipFar > shape.tube + 0.03f || tipNear < shape.tube - 0.006f)
+                    fails.Add($"{car.displayName}: finger tips {tipNear * 100f:0.0}..{tipFar * 100f:0.0} cm from the tube's centre line (tube {shape.tube * 100f:0.0} cm; {tipAt})");
+                car.devManual = false;
+                car.Exit();
+                yield return null;
+                car.transform.position += Vector3.up * 400f;
+                Physics.SyncTransforms();
+            }
+            Assert.IsEmpty(fails, string.Join("; ", fails));
+        }
+
         // ================================================================== helpers
         /// <summary>Runs a check after every other LateUpdate (the game's separation included), on the pose that is drawn.
         /// WaitForEndOfFrame would be the natural place, but it is never evoked in batch mode.</summary>

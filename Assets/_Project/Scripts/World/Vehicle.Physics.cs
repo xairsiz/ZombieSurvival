@@ -216,7 +216,11 @@ namespace ZS
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             body.maxDepenetrationVelocity = 3f;
             body.maxAngularVelocity = 7f;
-            body.excludeLayers = (1 << Layers.Zombie) | (1 << Layers.Ragdoll) | (1 << Layers.Player) | (1 << Layers.IgnoreRaycast) | (1 << Layers.Interactable);
+            // the layers the live body ignores while driven (the driver rides inside it); remembered so getting out and
+            // parking put back exactly what the parked car had (rework 3, VEH008: they were never put back, and a car
+            // you had driven let the player walk through it for the rest of the game)
+            if (!parkedLayersKept) { parkedExclude = body.excludeLayers; parkedLayersKept = true; }
+            body.excludeLayers = DrivenExclude;
             body.centerOfMass = new Vector3(0f, h.comHeight, comZ);
             // a box of the car's size (PhysX's cuboid), scaled per axis
             float W = halfExtents.x * 2f, H = halfExtents.y * 2f, Lc = halfExtents.z * 2f, m = h.mass;
@@ -245,10 +249,21 @@ namespace ZS
             settling = false;
         }
 
-        /// <summary>The driver got out: brake to rest, then sleep as a kinematic body again.</summary>
+        /// <summary>Layers the live body ignores while someone drives it: zombies and ragdolls (separated one way by
+        /// VehicleZombies), the driver riding inside it, triggers and interactables.</summary>
+        static LayerMask DrivenExclude => (1 << Layers.Zombie) | (1 << Layers.Ragdoll) | (1 << Layers.Player) | (1 << Layers.IgnoreRaycast) | (1 << Layers.Interactable);
+        LayerMask parkedExclude;
+        bool parkedLayersKept;
+        /// <summary>The layers the car's body ignores now (tests).</summary>
+        public LayerMask BodyExcludes => body ? body.excludeLayers : (LayerMask)0;
+
+        /// <summary>The driver got out: brake to rest, then sleep as a kinematic body again. The player is solid to the
+        /// body again at once (they step out beside a car that may still roll and rock on its springs for a second or
+        /// more); zombies and ragdolls stay excluded until it sleeps.</summary>
         void SettlePhysics()
         {
             if (!physicsActive) return;
+            body.excludeLayers = DrivenExclude & ~(1 << Layers.Player);
             settling = true;
             settleQuiet = 0f; settleFor = 0f;
         }
@@ -257,6 +272,7 @@ namespace ZS
         {
             physicsActive = false;
             settling = false;
+            if (parkedLayersKept) body.excludeLayers = parkedExclude;
             body.interpolation = RigidbodyInterpolation.None;
             body.isKinematic = true;
             body.useGravity = false;
