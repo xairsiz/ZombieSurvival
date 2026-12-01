@@ -12,3 +12,18 @@ System.Drawing script (see the vault note) into `Assets/_Project/Art/Remaster/ui
 
 The typeface is Barlow Condensed (The Barlow Project Authors, SIL OFL 1.1), already in the project under
 `Assets/_Project/Resources/Fonts` with its OFL.txt. No font was downloaded.
+
+# In-game UI (rework 2, 2026-11-30)
+
+Two more type families, downloaded from the official google/fonts repository on GitHub (OFL licence files kept next
+to the fonts). Barlow Semi Condensed sets list rows and stat labels; Atkinson Hyperlegible, designed by the Braille
+Institute for low-vision readers, sets sentences and tooltips.
+
+| Asset | Used for | Author | Page | Licence | Files |
+|---|---|---|---|---|---|
+| Barlow Semi Condensed (Regular, Medium, SemiBold, Bold) | Item list rows, stat labels, crafting rows | The Barlow Project Authors (Jeremy Tribby) | https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed | SIL OFL 1.1 | SourceAssets/Rework2/ui/fonts/BarlowSemiCondensed/ (4 TTF, OFL.txt); copied to Assets/_Project/Art/Rework2/ui/Resources/Fonts/ |
+| Atkinson Hyperlegible (Regular, Bold) | Descriptions, tooltips, help text | Braille Institute of America | https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible | SIL OFL 1.1 | SourceAssets/Rework2/ui/fonts/AtkinsonHyperlegible/ (2 TTF, OFL.txt); copied to Assets/_Project/Art/Rework2/ui/Resources/Fonts/ |
+
+The status icons, container and equipment glyphs are original drawings made for this game in code
+(`Assets/_Project/Scripts/UI/Glyphs.cs`), not taken from an icon set. The item icons are renders of the game's own
+item models (`Assets/_Project/Editor/UI/IconBaker.cs`).

@@ -44,8 +44,15 @@ namespace ZS
             I = this;
             // nothing here uses GUILayout: skip the layout pass (it doubled the cost of every label)
             useGUILayout = false;
+            // a new scene starts with a clean status board (systems that own a chip set it again in their Update)
+            StatusChips.ClearAll();
+            StatusChips.Changed += OnStatusChanged;
         }
-        void OnDestroy() { if (I == this) I = null; }
+        void OnDestroy()
+        {
+            StatusChips.Changed -= OnStatusChanged;
+            if (I == this) I = null;
+        }
 
         void Update()
         {
@@ -57,7 +64,7 @@ namespace ZS
             UpdateMenuState();
             UpdateMenuCamera();
             UpdateFade();
-            if (gm.Player && gm.Stats) TrackPlayer();
+            if (gm.Player && gm.Stats) { TrackPlayer(); FeedStatus(); }
         }
 
         void LateUpdate()
@@ -245,11 +252,38 @@ namespace ZS
         double guiAccum;
         int guiFrame = -1;
 
+        // per-section cost of the HUD (smoothed ms a frame), for the -uishots report and F7
+        static readonly string[] sectionNames = { "compass", "section+region", "crosshair+damage", "prompt+placement", "vitals+status", "quick slots", "weapon", "vehicle+objective+toasts", "banner+notes" };
+        static readonly double[] sectionAcc = new double[9];
+        static readonly float[] sectionMs = new float[9];
+
+        /// <summary>Adds the time since <paramref name="since"/> to a section (index -1: just start a stopwatch) and
+        /// returns now.</summary>
+        static long Section(int index, long since)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (index >= 0) sectionAcc[index] += (now - since) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return now;
+        }
+
+        /// <summary>"vitals+status 0.41 ms, ..." from the smoothed per-section costs.</summary>
+        public static string SectionReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < sectionMs.Length; i++)
+                sb.Append(sectionNames[i]).Append('=').Append(sectionMs[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+            return sb.ToString();
+        }
+
         void OnGUI()
         {
             if (Time.frameCount != guiFrame)
             {
-                if (guiFrame >= 0) GuiMsPerFrame = Mathf.Lerp(GuiMsPerFrame, (float)guiAccum, 0.1f);
+                if (guiFrame >= 0)
+                {
+                    GuiMsPerFrame = Mathf.Lerp(GuiMsPerFrame, (float)guiAccum, 0.1f);
+                    for (int i = 0; i < sectionMs.Length; i++) { sectionMs[i] = Mathf.Lerp(sectionMs[i], (float)sectionAcc[i], 0.1f); sectionAcc[i] = 0; }
+                }
                 guiAccum = 0;
                 guiFrame = Time.frameCount;
             }
@@ -288,28 +322,41 @@ namespace ZS
             // the inventory covers the whole screen, so the in-game HUD stays out of it
             UIStyles.WorldText = true;
             bool immersed = GameSettings.HudPreset == 1;
-            if (!gm.InventoryOpen && !gm.Paused)
+            // the in-game HUD has nothing to click: it only needs the repaint pass (mouse and key events skip it)
+            bool hudPass = Event.current.type == EventType.Repaint;
+            if (!gm.InventoryOpen && !gm.Paused && hudPass)
             {
+                long t = Section(-1, 0);
                 if (!immersed) DrawCompass();
+                t = Section(0, t);
                 DrawSectionCard();
                 DrawRegion();
+                t = Section(1, t);
                 DrawCrosshair();
                 DrawDamageDirections();
+                t = Section(2, t);
                 DrawInteraction();
                 DrawPlacement();
-                WithAlpha(Contextual(vitalsActive), DrawVitals);
+                t = Section(3, t);
+                DrawVitals(Contextual(vitalsActive));
+                t = Section(4, t);
                 // quick slots: full strength for a few seconds after a weapon switch, quiet otherwise
                 WithAlpha(immersed ? Contextual(hotbarActive) : Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(1f - (Time.time - hotbarActive - 3f) / 0.8f)), DrawHotbar);
+                t = Section(5, t);
                 WithAlpha(Contextual(weaponActive), DrawWeaponPanel);
+                t = Section(6, t);
                 DrawVehicle();
                 DrawObjective();
                 DrawToasts();
+                Section(7, t);
             }
             if (!gm.Paused)
             {
+                long t = Section(-1, 0);
                 DrawEvent();
                 DrawCraftingProgress();
                 DrawNotes();
+                Section(8, t);
             }
             if (gm.ShowFps) UIStyles.T(new Rect(W - Side - 300, 12, 300, 20), $"{fps:0} FPS   ·   UI {GuiMsPerFrame.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} MS   ·   {Zombie.All.Count} ZOMBIES", UIStyles.XS, Wt.SemiBold, UIStyles.Muted, TextAnchor.UpperRight);
             if (gm.Stats.GodMode) UIStyles.T(new Rect(Side, 12, 300, 20), "GOD MODE", UIStyles.XS, Wt.Bold, UIStyles.Accent);
@@ -377,8 +424,9 @@ namespace ZS
                 float x = cx + cw * 0.5f + delta / span * cw * 0.5f;
                 float alpha = Mathf.Clamp01(1.2f - Mathf.Abs(delta) / span);
                 string label = d == 0 ? "N" : d == 90 ? "E" : d == 180 ? "S" : d == 270 ? "W" : d % 45 == 0 ? (d == 45 ? "NE" : d == 135 ? "SE" : d == 225 ? "SW" : "NW") : null;
+                // no outline: the compass sits on its own dark backdrop, and the outline tripled its labels' cost
                 if (label != null)
-                    UIStyles.T(new Rect(x - 20, cy, 40, 22), label, label.Length == 1 ? UIStyles.M : UIStyles.S, Wt.Bold, A(label == "N" ? UIStyles.Accent : label.Length == 1 ? UIStyles.Text : UIStyles.Muted, alpha), TextAnchor.MiddleCenter);
+                    UIStyles.T(new Rect(x - 20, cy, 40, 22), label, label.Length == 1 ? UIStyles.M : UIStyles.S, Wt.Bold, A(label == "N" ? UIStyles.Accent : label.Length == 1 ? UIStyles.Text : UIStyles.Muted, alpha), TextAnchor.MiddleCenter, false);
                 else UIStyles.Rect(new Rect(x - 0.5f, cy + 8, 1, 7), A(UIStyles.Faint, alpha));
             }
             UIStyles.Rect(new Rect(cx, cy + 27, cw, 1), A(UIStyles.Hairline, 0.8f));
@@ -647,15 +695,18 @@ namespace ZS
             bool can = it.Target != null && it.Target.CanInteract;
             string up = action.ToUpperInvariant();
             float tw = UIStyles.TrackedWidth(up, UIStyles.M, Wt.SemiBold, 1.4f);
-            float w = 30 + 12 + tw, x = (W - w) * 0.5f, y = H * 0.5f + 64f;
-            UIStyles.Tex(new Rect(x - 60, y - 16, w + 120, 60), UIStyles.Radial, new Color(0, 0, 0, 0.5f));
-            UIStyles.KeyCap(new Rect(x, y, 30, 28), "E");
-            UIStyles.Tracked(new Rect(x + 42, y, tw + 10, 28), up, UIStyles.M, Wt.SemiBold, can ? UIStyles.Text : UIStyles.Faint, 1.4f);
-            if (hold)
-            {
-                UIStyles.Tracked(new Rect(x - 90, y, 80, 28), "HOLD", UIStyles.XS, Wt.Bold, UIStyles.Muted, 2f, TextAnchor.MiddleRight);
-                UIStyles.Bar(new Rect(x, y + 36, w, 3), it.HoldProgress, UIStyles.Accent, new Color(1, 1, 1, 0.15f));
-            }
+            float holdW = hold ? UIStyles.TrackedWidth("HOLD", UIStyles.XS, Wt.Bold, 2f) + 12f : 0f;
+            float w = holdW + 30 + 12 + tw, x = (W - w) * 0.5f, y = H * 0.5f + 64f;
+            // a dark plate (plain quad) with an amber tick: reads over the bright seafront sky and the bog fog
+            var plate = new Rect(x - 14, y - 8, w + 28, 44);
+            UIStyles.Rect(new Rect(plate.x + 2, plate.y + 3, plate.width, plate.height), new Color(0, 0, 0, 0.3f));
+            UIStyles.Rect(plate, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, 0.74f));
+            UIStyles.Outline(plate, new Color(1, 1, 1, 0.1f));
+            UIStyles.Rect(new Rect(plate.x, plate.y, 3, plate.height), can ? UIStyles.Accent : UIStyles.Faint);
+            if (hold) UIStyles.Tracked(new Rect(x, y, holdW, 28), "HOLD", UIStyles.XS, Wt.Bold, UIStyles.Muted, 2f, TextAnchor.MiddleLeft);
+            UIStyles.KeyCap(new Rect(x + holdW, y, 30, 28), "E");
+            UIStyles.Tracked(new Rect(x + holdW + 42, y, tw + 10, 28), up, UIStyles.M, Wt.SemiBold, can ? UIStyles.Text : UIStyles.Faint, 1.4f);
+            if (hold) UIStyles.Rect(new Rect(plate.x, plate.yMax - 3, plate.width * Mathf.Clamp01(it.HoldProgress), 3), UIStyles.Accent);
         }
 
         void DrawPlacement()
@@ -668,102 +719,86 @@ namespace ZS
         }
 
         // =====================================================================================
-        // health (bottom-left): big number, segmented bar with a trail, status, then stamina, food and water
-        void DrawVitals()
+        // health (bottom-left), rework 2: the status strip on top, then the health number and its segmented bar
+        // with a trail, then food, water and breath as three ink meters with their glyphs (no item pictures: those
+        // read as emoji, research C1). Colour carries state only, and never alone: length, pips, pulse and sound too.
+        void DrawVitals(float alpha)
         {
             var s = gm.Stats;
             float x = Side, bottom = H - Bottom;
-            UIStyles.SoftShade(new Rect(0, bottom - 190, 640, 190 + Bottom + 80), 0.62f, true);
+            bool immersed = GameSettings.HudPreset == 1;
+            UIStyles.SoftShade(new Rect(0, bottom - 230, 680, 230 + Bottom + 80), 0.62f * alpha, true);
 
             float hp01 = Mathf.Clamp01(s.health / s.maxHealth);
-            // white, amber under 40%, red under 20% (plus length, the pulse and the heartbeat: never colour alone)
-            bool critical = hp01 <= 0.2f;
+            // ink, amber under 40%, red under 20% with a pulse (plus the bar's length and the heartbeat)
             Color hc = hp01 > 0.4f ? UIStyles.Text : hp01 > 0.2f ? UIStyles.Accent : A(UIStyles.Red, 0.75f + 0.25f * Mathf.Sin(Time.time * 7f));
 
-            // line 1: label and status chips
-            float y = bottom - 132;
-            UIStyles.Tracked(new Rect(x, y, 200, 18), "HEALTH", UIStyles.XS, Wt.Bold, UIStyles.Faint, 2.4f);
-            float chipX = x + 82;
-            // status chips: solid colour, dark letters (readable over any sky)
-            void Chip(string text, Color c, Texture2D icon, float alpha = 1f)
-            {
-                float tw = UIStyles.TrackedWidth(text, UIStyles.XS, Wt.Bold, 1.6f);
-                float w = tw + (icon ? 34 : 18);
-                var r = new Rect(chipX, y - 3, w, 24);
-                UIStyles.Panel(r, A(c, 0.95f * alpha), true);
-                if (icon) UIStyles.Tex(new Rect(r.x + 7, r.y + 4, 16, 16), icon, A(UIStyles.Ink, alpha));
-                bool was = UIStyles.WorldText; UIStyles.WorldText = false;
-                UIStyles.Tracked(new Rect(r.x + (icon ? 26 : 9), r.y, tw + 4, 24), text, UIStyles.XS, Wt.Bold, A(UIStyles.Ink, alpha), 1.6f, TextAnchor.MiddleLeft, false);
-                UIStyles.WorldText = was;
-                chipX += w + 8;
-            }
-            if (critical) Chip("CRITICAL", UIStyles.Red, null, 0.75f + 0.25f * Mathf.Sin(Time.time * 7f));
-            if (s.bleeding) Chip("BLEEDING", UIStyles.Red, UIStyles.Drop, 0.8f + 0.2f * Mathf.Sin(Time.time * 6f));
-            if (s.hunger <= 15f) Chip("STARVING", UIStyles.Red, null);
-            if (s.thirst <= 15f) Chip("PARCHED", UIStyles.Red, null);
-            if (!s.CanSprint) Chip("WINDED", UIStyles.Accent, null);
-            if (Flashlight.I && Flashlight.I.On) Chip("TORCH", UIStyles.Text, null, 0.85f);
+            float y = bottom - 104f;   // top of the health block
+            // the status strip: 40 px plates, 12 px above the health block, always on in both layouts (UI3)
+            DrawStatusStrip(x, y - 12f - 40f, 40f, 1f);
 
-            // line 2: the number and the bar
-            string num = Mathf.CeilToInt(s.health).ToString();
-            float numW = UIStyles.Measure(num, UIStyles.XXL + 8, Wt.Bold).x;
-            UIStyles.T(new Rect(x - 2, y + 14, 140, 66), num, UIStyles.XXL + 8, Wt.Bold, hc);
-            float bx = x + Mathf.Max(80f, numW + 14f);
-            var bar = new Rect(bx, y + 50, 300, 12);
-            UIStyles.Rect(new Rect(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), new Color(0, 0, 0, 0.45f));
-            UIStyles.SegBar(bar, hp01, 10, 3f, hc, new Color(1, 1, 1, 0.1f), Mathf.Clamp01(healthGhost / s.maxHealth), new Color(0.85f, 0.85f, 0.85f, 0.55f));
-
-            // line 3: stamina, food, water (each with its icon; dim when comfortable, red when it hurts)
-            float my = bottom - 26;
-            void Need(float mx, string iconId, string label, float v, Color c, bool warn)
+            WithAlpha(alpha, () =>
             {
-                var ic = Icon(iconId);
-                bool low = v < 35f;
-                float a = warn ? 1f : low ? 0.95f : 0.6f;
-                if (ic) UIStyles.Tex(new Rect(mx, my - 6, 22, 22), ic, A(Color.white, a), ScaleMode.ScaleToFit);
-                else UIStyles.Tracked(new Rect(mx, my - 6, 22, 22), label, UIStyles.XS, Wt.Bold, A(UIStyles.Text, a), 0f);
-                Color col = warn ? A(UIStyles.Red, 0.6f + 0.4f * Mathf.Sin(Time.time * 5f)) : low ? UIStyles.Accent : A(c, 0.85f);
-                UIStyles.Bar(new Rect(mx + 28, my + 3, 76, 4), v / 100f, col, new Color(1, 1, 1, 0.1f));
-            }
-            Need(x, "canned_beans", "F", s.hunger, new Color(0.9f, 0.66f, 0.35f), s.hunger < 15f);
-            Need(x + 120, "water_bottle", "W", s.thirst, UIStyles.Blue, s.thirst < 15f);
-            Need(x + 240, "energy_drink", "S", s.stamina / s.maxStamina * 100f, new Color(0.88f, 0.86f, 0.55f), !s.CanSprint);
+                UIStyles.Tracked(new Rect(x, y, 200, 18), "HEALTH", UIStyles.XS, Wt.Bold, UIStyles.Faint, 2.4f);
+                string num = Mathf.CeilToInt(s.health).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                float numW = UIStyles.Digits(new Rect(x - 2, y + 14, 140, 60), num, UIStyles.XXL + 6, Wt.SemiBold, hc, TextAnchor.MiddleLeft);
+                float bx = x + Mathf.Max(92f, numW + 16f);
+                var bar = new Rect(bx, y + 40, 300, 12);
+                UIStyles.Rect(new Rect(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), new Color(0, 0, 0, 0.45f));
+                UIStyles.SegBar(bar, hp01, 10, 3f, hc, new Color(1, 1, 1, 0.1f), Mathf.Clamp01(healthGhost / s.maxHealth), new Color(0.85f, 0.85f, 0.85f, 0.55f));
+                // the stamina line right under the health bar: it is what a fight spends
+                float st01 = Mathf.Clamp01(s.stamina / s.maxStamina);
+                Color sc = !s.CanSprint ? A(UIStyles.Red, 0.75f + 0.25f * Mathf.Sin(Time.time * 6f)) : st01 < 0.25f ? UIStyles.Accent : A(UIStyles.Text, 0.7f);
+                UIStyles.Bar(new Rect(bx, y + 58, 300, 3), st01, sc, new Color(1, 1, 1, 0.1f));
+
+                if (immersed) return;
+                // food, water, breath: glyph in ink, a short meter, the number (ink when fine, amber low, red dire)
+                float my = bottom - 14f;
+                void Need(float mx, string glyph, float v, bool dire)
+                {
+                    bool low = v <= 35f;
+                    Color c = dire ? A(UIStyles.Red, 0.7f + 0.3f * Mathf.Sin(Time.time * 6.28f)) : low ? UIStyles.Accent : A(UIStyles.Text, 0.85f);
+                    UIStyles.Tex(new Rect(mx, my - 11, 22, 22), Glyphs.Get(glyph), c);
+                    UIStyles.Bar(new Rect(mx + 30, my - 2, 64, 4), v / 100f, c, new Color(1, 1, 1, 0.12f));
+                    // a plain label: these move slowly, and per-digit cells cost three labels a digit over the world
+                    UIStyles.T(new Rect(mx + 100, my - 11, 40, 22), Mathf.CeilToInt(v).ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, low ? c : UIStyles.Muted, TextAnchor.MiddleLeft);
+                }
+                Need(x, "hunger", s.hunger, s.hunger <= StatusFeed.NeedSteps[2]);
+                Need(x + 150, "thirst", s.thirst, s.thirst <= StatusFeed.NeedSteps[2]);
+                Need(x + 300, "stamina", st01 * 100f, !s.CanSprint);
+            });
         }
 
         // =====================================================================================
-        // quick slots + item tiles
-        void DrawTile(Rect r, ItemStack s, int hotkey, bool equipped, bool selectedTile, bool dim = false)
+        // quick slots (bottom centre): flat ink silhouettes on dark plates, the held one bright with an amber edge
+        void DrawQuickTile(Rect r, ItemStack s, int hotkey, bool equipped)
         {
-            bool hover = r.Contains(Event.current.mousePosition) && gm.InventoryOpen;
-            UIStyles.Panel(r, hover ? UIStyles.RowHover : UIStyles.RowBg, true);
-            UIStyles.Outline(r, equipped ? A(UIStyles.Accent, 0.85f) : selectedTile ? A(UIStyles.Text, 0.6f) : UIStyles.Hairline);
+            UIStyles.Rect(r, new Color(UIStyles.Ink.r, UIStyles.Ink.g, UIStyles.Ink.b, equipped ? 0.78f : 0.5f));
+            UIStyles.Outline(r, equipped ? A(UIStyles.Text, 0.5f) : new Color(1, 1, 1, 0.1f));
             if (equipped) UIStyles.Rect(new Rect(r.x, r.yMax - 3, r.width, 3), UIStyles.Accent);
-            if (hotkey > 0) UIStyles.T(new Rect(r.x + 6, r.y + 3, 20, 16), hotkey.ToString(), UIStyles.XS, Wt.Bold, equipped ? UIStyles.Accent : UIStyles.Faint, TextAnchor.UpperLeft, false);
+            if (hotkey > 0) UIStyles.T(new Rect(r.x + 6, r.y + 3, 20, 16), hotkey.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.Bold, equipped ? UIStyles.Accent : UIStyles.Faint, TextAnchor.UpperLeft, false);
             if (s == null || s.def == null) return;
-            if (hover) hovered = s;
-            var inner = new Rect(r.x + 7, r.y + 9, r.width - 14, r.height - 20);
-            if (s.def.icon) UIStyles.Tex(inner, s.def.icon, dim ? new Color(1, 1, 1, 0.45f) : Color.white, ScaleMode.ScaleToFit);
-            else UIStyles.T(new Rect(r.x + 4, r.y + 12, r.width - 8, r.height - 30), s.DisplayName, UIStyles.XS, Wt.SemiBold, UIStyles.Text, TextAnchor.MiddleCenter);
-            if (s.IsWeapon)
-            {
-                if (s.IsFirearm) UIStyles.T(new Rect(r.x + 4, r.yMax - 20, r.width - 8, 17), $"{s.ammo}", UIStyles.XS + 1, Wt.Bold, s.ammo == 0 ? UIStyles.Red : UIStyles.Text, TextAnchor.UpperRight);
-                if (s.durability < 0.5f)
-                    UIStyles.Rect(new Rect(r.x + 4, r.yMax - 6, (r.width - 8) * s.durability, 2), s.durability < 0.1f ? UIStyles.Red : UIStyles.Accent);
-                int lvl = gm.Mastery.GetLevel(s.Weapon);
-                if (lvl > 1) UIStyles.T(new Rect(r.xMax - 34, r.y + 3, 30, 16), $"M{lvl}", UIStyles.XS, Wt.Bold, gm.Mastery.CanModify(s.Weapon) ? UIStyles.Accent : UIStyles.Faint, TextAnchor.UpperRight, false);
-            }
+            var tex = UIIcons.Silhouette(s.def);
+            var inner = new Rect(r.x + 8, r.y + 12, r.width - 16, r.height - 24);
+            // a pictogram is square and fills its box: draw it a little smaller than a gun's flat silhouette
+            if (UIIcons.IsPlaceholder(s.def)) inner = new Rect(r.center.x - 15, r.center.y - 13, 30, 30);
+            if (tex) UIStyles.Tex(inner, tex, A(UIStyles.Text, equipped ? 0.95f : 0.62f), ScaleMode.ScaleToFit);
+            if (s.IsFirearm)
+                UIStyles.T(new Rect(r.x + 4, r.yMax - 22, r.width - 9, 18), s.ammo.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, s.ammo == 0 ? UIStyles.Red : UIStyles.Text, TextAnchor.MiddleRight);
             else if (s.amount > 1)
-                UIStyles.T(new Rect(r.x + 4, r.yMax - 20, r.width - 8, 17), "×" + s.amount, UIStyles.XS + 1, Wt.Bold, UIStyles.Text, TextAnchor.UpperRight);
+                UIStyles.T(new Rect(r.x + 4, r.yMax - 22, r.width - 9, 18), s.amount.ToString(System.Globalization.CultureInfo.InvariantCulture), UIStyles.XS, Wt.SemiBold, UIStyles.Text, TextAnchor.MiddleRight);
+            if (s.IsWeapon && s.Weapon.durabilityPerUse > 0f && s.durability < 0.5f)
+                UIStyles.Rect(new Rect(r.x + 4, r.yMax - 7, (r.width - 8) * Mathf.Clamp01(s.durability), 2), s.durability < 0.1f ? UIStyles.Red : UIStyles.Accent);
         }
 
         void DrawHotbar()
         {
             var inv = gm.Inventory;
-            const float t = 60f;
+            const float t = 64f;
             float total = Inventory.HotbarSize * t + (Inventory.HotbarSize - 1) * Gap;
             float x0 = (W - total) * 0.5f, y = H - Bottom - t;
             for (int i = 0; i < Inventory.HotbarSize; i++)
-                DrawTile(new Rect(x0 + i * (t + Gap), y, t, t), inv.Get(i), i + 1, gm.Weapons.EquippedSlot == i, false);
+                DrawQuickTile(new Rect(x0 + i * (t + Gap), y, t, t), inv.Get(i), i + 1, gm.Weapons.EquippedSlot == i);
         }
 
         // =====================================================================================
@@ -799,7 +834,9 @@ namespace ZS
             }
 
             float numY = bottom - 96;
-            var sil = s != null && s.def.silhouette ? s.def.silhouette : w.silhouette;
+            var sil = UIIcons.Silhouette(s != null ? s.def : w);
+            // rework 2 renders guns into wide textures; the older square bakes keep the gun across the middle band
+            bool wide = sil && sil.width >= sil.height * 1.5f;
             if (w.IsFirearm && s != null)
             {
                 int reserve = w.ammo ? gm.Inventory.Count(w.ammo) : 0;
@@ -813,21 +850,23 @@ namespace ZS
                 var resRect = new Rect(right - resSize.x - 2, numY + 30, resSize.x + 4, 32);
                 UIStyles.T(resRect, reserveText, UIStyles.L + 1, Wt.SemiBold, reserve == 0 ? A(UIStyles.Text, 0.35f) : UIStyles.Muted);
                 var numRect = new Rect(resRect.x - 8 - 120, numY - 4, 120, 70);
-                UIStyles.T(numRect, s.ammo.ToString(), big, Wt.Bold, ac, TextAnchor.MiddleRight);
-                // the baked silhouette is a square with the gun across its middle: show that middle band, large
-                if (sil) UIStyles.TexUV(new Rect(numRect.x - 12 - 168, numY + 6, 168, 56), sil, A(UIStyles.Text, 0.9f), new Rect(0.02f, 0.33f, 0.96f, 0.34f));
+                // fixed-width digits: the count does not shuffle sideways as it runs down
+                float numW = UIStyles.Digits(numRect, s.ammo.ToString(System.Globalization.CultureInfo.InvariantCulture), big, Wt.SemiBold, ac, TextAnchor.MiddleRight);
+                var silRect = new Rect(numRect.xMax - numW - 16 - 176, numY + 4, 176, 60);
+                if (sil && wide) UIStyles.Tex(silRect, sil, A(UIStyles.Text, 0.9f), ScaleMode.ScaleToFit);
+                else if (sil) UIStyles.TexUV(silRect, sil, A(UIStyles.Text, 0.9f), new Rect(0.02f, 0.33f, 0.96f, 0.34f));
 
                 // the magazine as ticks: spent rounds dim (up to 40; bigger magazines in fives)
                 int mag = Mathf.Max(1, s.MagSize);
                 int per = mag > 40 ? 5 : 1;
                 int ticks = Mathf.CeilToInt(mag / (float)per), live = Mathf.CeilToInt(s.ammo / (float)per);
-                float tw = 4f, tg = 3f, total = ticks * tw + (ticks - 1) * tg;
+                const float pitch = 7f;   // a 4 px tick and a 3 px gap
+                float total = ticks * pitch - 3f;
                 float tx = right - total;
-                for (int i = 0; i < ticks; i++)
-                {
-                    bool on = i >= ticks - live;   // rounds leave from the left
-                    UIStyles.Rect(new Rect(tx + i * (tw + tg), lineY + 30, tw, 12), on ? A(ac, 0.9f) : new Color(1, 1, 1, 0.12f));
-                }
+                // two tiled quads (spent, then live) instead of a rect a round: rounds leave from the left
+                int spent = ticks - live;
+                if (spent > 0) UIStyles.TexUV(new Rect(tx, lineY + 30, spent * pitch, 12), TickTex, new Color(1, 1, 1, 0.12f), new Rect(0, 0, spent, 1));
+                if (live > 0) UIStyles.TexUV(new Rect(tx + spent * pitch, lineY + 30, live * pitch, 12), TickTex, A(ac, 0.9f), new Rect(0, 0, live, 1));
 
                 if (wh.IsReloading)
                 {
@@ -848,6 +887,20 @@ namespace ZS
             float tagW = UIStyles.TrackedWidth(tag, UIStyles.XS, Wt.Bold, 1.6f);
             UIStyles.Tracked(new Rect(right - tagW, lineY - 26, tagW + 4, 18), tag, UIStyles.XS, Wt.Bold, gm.Mastery.IsMaster(w) ? UIStyles.Gold : UIStyles.Faint, 1.6f);
             UIStyles.Bar(new Rect(right - tagW - 70, lineY - 18, 60, 2), need > 0 ? into / (float)need : 1f, A(UIStyles.Gold, 0.8f), new Color(1, 1, 1, 0.1f));
+        }
+
+        static Texture2D tickTex;
+        /// <summary>One magazine tick and its gap (4 + 3 px), repeating: the readout draws a run of them in one quad.</summary>
+        static Texture2D TickTex
+        {
+            get
+            {
+                if (tickTex) return tickTex;
+                tickTex = new Texture2D(7, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point, hideFlags = HideFlags.DontSave };
+                for (int x = 0; x < 7; x++) tickTex.SetPixel(x, 0, new Color(1, 1, 1, x < 4 ? 1f : 0f));
+                tickTex.Apply();
+                return tickTex;
+            }
         }
 
         /// <summary>The held weapon's condition: a bar and a percentage, amber then red as it wears, "BROKEN" at zero.</summary>
@@ -893,7 +946,8 @@ namespace ZS
                 var r = new Rect(right - w + slide, y, w, 38);
                 UIStyles.SoftShade(new Rect(r.x - 60, r.y - 6, r.width + 60 + Side, r.height + 12), 0.6f * a, false);
                 UIStyles.Rect(new Rect(r.xMax - 3, r.y + 6, 3, r.height - 12), A(UIStyles.Accent, a));
-                if (t.def && t.def.icon) UIStyles.Tex(new Rect(r.x + 4, r.y + 3, 32, 32), t.def.icon, A(Color.white, a), ScaleMode.ScaleToFit);
+                var tic = UIIcons.Silhouette(t.def);
+                if (tic) UIStyles.Tex(new Rect(r.x + 2, r.y + 3, 36, 32), tic, A(UIStyles.Text, 0.9f * a), ScaleMode.ScaleToFit);
                 UIStyles.Tracked(new Rect(r.x + 44, r.y, nw + 4, r.height), nm, UIStyles.S, Wt.Bold, A(UIStyles.Text, a), 1.2f);
                 if (aw > 0) UIStyles.T(new Rect(r.x + 44 + nw + 10, r.y, aw, r.height), amt, UIStyles.M, Wt.Bold, A(UIStyles.Accent, a), TextAnchor.MiddleLeft);
                 y -= 44;

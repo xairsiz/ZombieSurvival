@@ -36,39 +36,113 @@ namespace ZS
         public const int XS = 18, S = 20, M = 23, L = 28, XL = 38, XXL = 58, Display = 120;
         public enum Weight { Regular, Medium, SemiBold, Bold }
 
-        /// <summary>The one typeface of the UI, as a swappable asset: a family name under Resources/Fonts with
-        /// -Regular/-Medium/-SemiBold/-Bold files. Barlow Condensed (SIL OFL) is already in the project; swap the
-        /// family here (and drop its files in Resources/Fonts) to change every screen at once.</summary>
-        public static string Family = "BarlowCondensed";
+        /// <summary>
+        /// The three faces of the UI (rework 2, research S9). Condensed (Barlow Condensed): labels, titles, numbers.
+        /// Semi (Barlow Semi Condensed): short sentences that need a little more width, stat labels. Body (Atkinson
+        /// Hyperlegible, made by the Braille Institute for low-vision readers): descriptions, tooltips, help text.
+        /// All three are SIL OFL fonts from the google/fonts repository (Credits/ui.md).
+        /// </summary>
+        public enum Face { Condensed, Semi, Body }
 
-        static readonly Font[] fonts = new Font[4];
+        /// <summary>The faces as swappable assets: family names under Resources/Fonts with -Regular/-Medium/-SemiBold/
+        /// -Bold files (Atkinson Hyperlegible has Regular and Bold only; the in-between weights fall back to those).</summary>
+        public static string Family = "BarlowCondensed";
+        public static string SemiFamily = "BarlowSemiCondensed";
+        public static string BodyFamily = "AtkinsonHyperlegible";
+
+        static readonly Font[] fonts = new Font[12];
         static readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
         static Texture2D white, gradH, gradV, vignette, radial, arc, drop, title, grunge, ring;
 
-        public static Font FontFor(Weight w)
+        public static Font FontFor(Weight w) => FontFor(w, Face.Condensed);
+
+        public static Font FontFor(Weight w, Face face)
         {
-            int i = (int)w;
+            int i = (int)face * 4 + (int)w;
             if (fonts[i]) return fonts[i];
-            string file = Family + (w == Weight.Bold ? "-Bold" : w == Weight.SemiBold ? "-SemiBold" : w == Weight.Medium ? "-Medium" : "-Regular");
+            string family = face == Face.Body ? BodyFamily : face == Face.Semi ? SemiFamily : Family;
+            if (face == Face.Body) w = w >= Weight.SemiBold ? Weight.Bold : Weight.Regular;
+            string file = family + (w == Weight.Bold ? "-Bold" : w == Weight.SemiBold ? "-SemiBold" : w == Weight.Medium ? "-Medium" : "-Regular");
             fonts[i] = Resources.Load<Font>("Fonts/" + file);
+            // a missing face falls back to the condensed family (scripts-only player builds carry no new fonts)
+            if (!fonts[i] && face != Face.Condensed) fonts[i] = FontFor(w, Face.Condensed);
             if (!fonts[i]) fonts[i] = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             return fonts[i];
         }
 
-        /// <summary>Cached label style for a size / weight / alignment.</summary>
+        /// <summary>Cached label style for a size / weight / alignment (Barlow Condensed).</summary>
         public static GUIStyle Style(int size, Weight w = Weight.Medium, TextAnchor anchor = TextAnchor.UpperLeft, bool wrap = false)
+            => Style(size, w, anchor, wrap, Face.Condensed);
+
+        /// <summary>Cached label style for a face / size / weight / alignment.</summary>
+        public static GUIStyle Style(int size, Weight w, TextAnchor anchor, bool wrap, Face face)
         {
-            int key = size * 1000 + (int)w * 100 + (int)anchor * 2 + (wrap ? 1 : 0);
+            int key = (int)face * 1000000 + size * 1000 + (int)w * 100 + (int)anchor * 2 + (wrap ? 1 : 0);
             if (styles.TryGetValue(key, out var s) && s != null) return s;
             s = new GUIStyle(GUI.skin.label)
             {
-                font = FontFor(w), fontSize = size, fontStyle = FontStyle.Normal, alignment = anchor, richText = true,
+                font = FontFor(w, face), fontSize = size, fontStyle = FontStyle.Normal, alignment = anchor, richText = true,
                 wordWrap = wrap, clipping = wrap ? TextClipping.Clip : TextClipping.Overflow,
                 padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0)
             };
             s.normal.textColor = Text;
             styles[key] = s;
             return s;
+        }
+
+        /// <summary>Body text (Atkinson Hyperlegible) wrapped in a rect; returns the height it took.</summary>
+        public static float Body(Rect r, string text, int size, Color color, Weight w = Weight.Regular, bool shadow = false)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var st = Style(size, w, TextAnchor.UpperLeft, true, Face.Body);
+            float h = st.CalcHeight(new GUIContent(text), r.width);
+            Text2(new Rect(r.x, r.y, r.width, h), text, st, color, shadow);
+            return h;
+        }
+
+        /// <summary>Height of wrapped body text at a width.</summary>
+        public static float BodyHeight(string text, int size, float width, Weight w = Weight.Regular)
+            => string.IsNullOrEmpty(text) ? 0f : Style(size, w, TextAnchor.UpperLeft, true, Face.Body).CalcHeight(new GUIContent(text), width);
+
+        /// <summary>A label in Barlow Semi Condensed.</summary>
+        public static void Semi(Rect r, string text, int size, Weight w, Color color, TextAnchor anchor = TextAnchor.UpperLeft, bool shadow = true)
+            => Text2(r, text, Style(size, w, anchor, false, Face.Semi), color, shadow);
+
+        /// <summary>
+        /// Numbers that change (ammo, counts, weight) in fixed-width cells so they do not jitter as digits change
+        /// (Barlow's figures are proportional). Every character takes the width of a "0"; '.', ',', ' ', '/' take
+        /// less. Returns the width drawn.
+        /// </summary>
+        public static float Digits(Rect r, string text, int size, Weight w, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool shadow = true)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float width = DigitsWidth(text, size, w);
+            if (Event.current.type != EventType.Repaint) return width;
+            float x = anchor == TextAnchor.MiddleRight || anchor == TextAnchor.UpperRight || anchor == TextAnchor.LowerRight ? r.xMax - width
+                    : anchor == TextAnchor.MiddleCenter || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.LowerCenter ? r.center.x - width * 0.5f : r.x;
+            var vAnchor = anchor == TextAnchor.UpperLeft || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.UpperRight ? TextAnchor.UpperCenter
+                        : anchor == TextAnchor.LowerLeft || anchor == TextAnchor.LowerCenter || anchor == TextAnchor.LowerRight ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter;
+            var st = Style(size, w, vAnchor);
+            foreach (char c in text)
+            {
+                float cw = DigitCell(c, size, w);
+                if (c != ' ') Text2(new Rect(x - 4, r.y, cw + 8, r.height), c.ToString(), st, color, shadow);
+                x += cw;
+            }
+            return width;
+        }
+
+        public static float DigitsWidth(string text, int size, Weight w)
+        {
+            float x = 0f;
+            foreach (char c in text) x += DigitCell(c, size, w);
+            return x;
+        }
+
+        static float DigitCell(char c, int size, Weight w)
+        {
+            if (c >= '0' && c <= '9') return CharWidth('0', size, w);
+            return CharWidth(c, size, w);
         }
 
         // legacy names used around the code base
@@ -329,9 +403,10 @@ namespace ZS
                 if (WorldText && Event.current.type == EventType.Repaint)
                 {
                     // a faint rim up-left and a firmer underlay down-right: reads over sky and fog, and costs two
-                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame)
+                    // labels, not five (the four-way outline made the HUD cost 4.7 ms a frame). Big numbers (40 px
+                    // and up) have strokes thick enough to need only the underlay.
                     style.normal.textColor = new Color(0, 0, 0, color.a * 0.4f);
-                    GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
+                    if (style.fontSize < 40) GUI.Label(new Rect(r.x - 1f, r.y - 1f, r.width, r.height), text, style);
                     style.normal.textColor = new Color(0, 0, 0, color.a * 0.7f);
                     GUI.Label(new Rect(r.x + 1f, r.y + 1.5f, r.width, r.height), text, style);
                 }
@@ -362,20 +437,71 @@ namespace ZS
             return v;
         }
 
+        // ---- letter spacing as one label (rework 2): IMGUI has no tracking, so a tracked line used to be drawn glyph
+        // by glyph, three labels a glyph over the world (outline and underlay). Instead, a space set in a small
+        // rich-text size goes between the letters: a space is a fixed fraction of the em (0.2 in Barlow), so
+        // "<size=12> </size>" is a 2.4 px gap in one label. (Barlow has no hair or thin space, which was tried
+        // first.) Falls back to glyph by glyph if the space measures nothing.
+        static readonly Dictionary<int, float> spaceEm = new Dictionary<int, float>();
+        static readonly Dictionary<string, string> spaced = new Dictionary<string, string>();
+        static readonly Dictionary<string, float> spacedWidth = new Dictionary<string, float>();
+
+        /// <summary>The advance of a space as a fraction of the font size, for a weight (measured once at 100 px).</summary>
+        static float SpaceEm(Weight w)
+        {
+            if (spaceEm.TryGetValue((int)w, out float v)) return v;
+            var st = Style(100, w);
+            v = (st.CalcSize(new GUIContent("H H")).x - st.CalcSize(new GUIContent("HH")).x) / 100f;
+            spaceEm[(int)w] = v;
+            return v;
+        }
+
+        /// <summary>The text with small spaces between its letters for this tracking, or null when that can't work.</summary>
+        static string Spaced(string text, int size, Weight w, float tracking)
+        {
+            float em = SpaceEm(w);
+            if (em < 0.05f || text.IndexOf('<') >= 0 || text.IndexOf('>') >= 0) return null;
+            string key = text + "\u0001" + size + "\u0001" + (int)w + "\u0001" + tracking.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (spaced.TryGetValue(key, out var s)) return s;
+            int gapSize = Mathf.Max(1, Mathf.RoundToInt(tracking / em));
+            string gap = "<size=" + gapSize.ToString(System.Globalization.CultureInfo.InvariantCulture) + "> </size>";
+            var sb = new System.Text.StringBuilder(text.Length * (gap.Length + 1));
+            for (int i = 0; i < text.Length; i++)
+            {
+                sb.Append(text[i]);
+                if (i < text.Length - 1) sb.Append(gap);
+            }
+            s = sb.ToString();
+            if (spaced.Count > 4000) { spaced.Clear(); spacedWidth.Clear(); }
+            spaced[key] = s;
+            spacedWidth[key] = Style(size, w).CalcSize(new GUIContent(s)).x;
+            return s;
+        }
+
         /// <summary>Width of a letter-spaced line (see <see cref="Tracked"/>).</summary>
         public static float TrackedWidth(string text, int size, Weight w, float tracking)
         {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            if (tracking >= 0.05f && Spaced(text, size, w, tracking) != null)
+                return spacedWidth[text + "\u0001" + size + "\u0001" + (int)w + "\u0001" + tracking.ToString(System.Globalization.CultureInfo.InvariantCulture)];
             float x = 0f;
             foreach (char c in text) x += CharWidth(c, size, w) + tracking;
             return Mathf.Max(0f, x - tracking);
         }
 
-        /// <summary>Letter-spaced capitals for headers and labels (IMGUI has no tracking, so it draws glyph by glyph).</summary>
+        /// <summary>Letter-spaced capitals for headers and labels: one label with hair spaces when the font allows,
+        /// glyph by glyph otherwise.</summary>
         public static void Tracked(Rect r, string text, int size, Weight w, Color color, float tracking, TextAnchor anchor = TextAnchor.MiddleLeft, bool shadow = true)
         {
             if (string.IsNullOrEmpty(text)) return;
             if (tracking < 0.05f) { T(r, text, size, w, color, anchor, shadow); return; }
-            if (Event.current.type != EventType.Repaint) return;   // glyph-by-glyph text has nothing to lay out
+            if (Event.current.type != EventType.Repaint) return;   // tracked text has nothing to lay out
+            string one = Spaced(text, size, w, tracking);
+            if (one != null)
+            {
+                Text2(r, one, Style(size, w, anchor), color, shadow);
+                return;
+            }
             float width = TrackedWidth(text, size, w, tracking);
             float x = anchor == TextAnchor.MiddleCenter || anchor == TextAnchor.UpperCenter || anchor == TextAnchor.LowerCenter ? r.center.x - width * 0.5f
                     : anchor == TextAnchor.MiddleRight || anchor == TextAnchor.UpperRight || anchor == TextAnchor.LowerRight ? r.xMax - width : r.x;
