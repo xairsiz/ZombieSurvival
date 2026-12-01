@@ -69,13 +69,18 @@ namespace ZS.EditorTools.World
                 houses++;
                 float w = terrace ? UrbanKit.TerraceWidth : UrbanKit.ShopWidth, d = terrace ? UrbanKit.TerraceDepth : UrbanKit.ShopDepth;
                 float eave = terrace ? UrbanKit.FloorH * 2f - 0.02f : UrbanKit.FloorH * 2f + 0.43f;
-                foreach (float side in new[] { 1f, -1f })
-                    Part(b, "Gutter", Box(new Vector3(w + 0.04f, 0.11f, 0.13f)), mats["ironDark"], new Vector3(0f, eave, side * (d * 0.5f + 0.27f)), default, false);
-                var pipe = new MB();
-                pipe.Tube(new Vector3(w * 0.5f - 0.14f, 0.1f, d * 0.5f + 0.09f), 0.045f, 0.045f, eave - 0.15f, 8, false);
-                pipe.Box(new Vector3(w * 0.5f - 0.14f, eave - 0.06f, d * 0.5f + 0.18f), new Vector3(0.09f, 0.09f, 0.2f));
-                Emit(b, "Downpipe", pipe, mats["ironDark"], Vector3.zero, false);
-                if (terrace && C.rng.Next(100) < 24)
+                // rework 2: houses from the building kit (a "KitV2" marker) hang their own gutters, pipes and dishes
+                bool kit = b.Find("KitV2");
+                if (!kit)
+                {
+                    foreach (float side in new[] { 1f, -1f })
+                        Part(b, "Gutter", Box(new Vector3(w + 0.04f, 0.11f, 0.13f)), mats["ironDark"], new Vector3(0f, eave, side * (d * 0.5f + 0.27f)), default, false);
+                    var pipe = new MB();
+                    pipe.Tube(new Vector3(w * 0.5f - 0.14f, 0.1f, d * 0.5f + 0.09f), 0.045f, 0.045f, eave - 0.15f, 8, false);
+                    pipe.Box(new Vector3(w * 0.5f - 0.14f, eave - 0.06f, d * 0.5f + 0.18f), new Vector3(0.09f, 0.09f, 0.2f));
+                    Emit(b, "Downpipe", pipe, mats["ironDark"], Vector3.zero, false);
+                }
+                if (terrace && C.rng.Next(100) < 24 && !kit)
                 {
                     var dn = BuildKit.Node(b, "SatDish", new Vector3(-w * 0.5f + 0.75f, eave - 0.85f, d * 0.5f + 0.05f), C.R(-35f, 35f)).transform;
                     Part(dn, "Arm", Box(new Vector3(0.04f, 0.04f, 0.5f)), mats["galvanised"], new Vector3(0f, 0f, 0.25f), default, false);

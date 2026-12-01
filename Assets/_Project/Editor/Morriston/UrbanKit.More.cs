@@ -12,6 +12,8 @@ namespace ZS.EditorTools
     public static partial class UrbanKit
     {
         public const int SafehouseStyle = 4;
+        /// <summary>Where boards nailed inside the front window sit: behind the kit's 0.35 m front wall, or the old 0.22 m one.</summary>
+        static float InnerFront => KitMeshes.Ready ? 0.385f : 0.27f;
         public const int InteriorStyles = 4;     // 0 family home, 1 bedsit, 2 hoarder's den, 3 home workshop
 
         static readonly Color[] Wallpapers =
@@ -98,7 +100,7 @@ namespace ZS.EditorTools
             Deco(fur, "Mattress", new Vector3(-hw + 1.1f, 0.2f, 3.0f), new Vector3(1.0f, 0.2f, 1.95f), new Color(0.72f, 0.7f, 0.62f), 0.08f, new Vector3(0, ctx.R(-10f, 10f), 0));
             Deco(fur, "Blanket", new Vector3(-hw + 1.1f, 0.32f, 2.7f), new Vector3(1.05f, 0.06f, 1.2f), new Color(0.3f, 0.35f, 0.3f), 0.04f, new Vector3(0, ctx.R(-25f, 25f), 3));
             for (int i = 0; i < 3; i++)
-                Deco(root, "Board", new Vector3(0.95f, 1.15f + i * 0.42f, hd - 0.27f), new Vector3(1.9f, 0.16f, 0.03f), Boards * ctx.R(0.8f, 1.1f), 0.01f, new Vector3(0, 0, ctx.R(-7f, 7f)));
+                Deco(root, "Board", new Vector3(0.95f, 1.15f + i * 0.42f, hd - InnerFront), new Vector3(1.9f, 0.16f, 0.03f), Boards * ctx.R(0.8f, 1.1f), 0.01f, new Vector3(0, 0, ctx.R(-7f, 7f)));
             var tb = Table(fur, new Vector3(-0.3f, 0.07f, 0.5f), ctx.R(-20f, 20f), new Vector3(0.9f, 0.7f, 0.6f), DarkWood);
             LootPoint(ctx, tb.transform, new Vector3(0, 0.78f, 0), "lt_house", 0.6f);
             for (int i = 0; i < 4; i++)
@@ -136,7 +138,7 @@ namespace ZS.EditorTools
             float hw = w * 0.5f, hd = d * 0.5f;
             // window boarded from the inside, sandbags by the door
             for (int i = 0; i < 4; i++)
-                Deco(root, "Board", new Vector3(0.95f, 1.0f + i * 0.36f, hd - 0.27f), new Vector3(1.95f, 0.17f, 0.03f), Boards * ctx.R(0.85f, 1.1f), 0.01f, new Vector3(0, 0, ctx.R(-5f, 5f)));
+                Deco(root, "Board", new Vector3(0.95f, 1.0f + i * 0.36f, hd - InnerFront), new Vector3(1.95f, 0.17f, 0.03f), Boards * ctx.R(0.85f, 1.1f), 0.01f, new Vector3(0, 0, ctx.R(-5f, 5f)));
             for (int i = 0; i < 5; i++)
                 Deco(fur, "Sandbag", new Vector3(-hw + 0.7f + (i % 3) * 0.55f - (i / 3) * 0.27f, 0.2f + (i / 3) * 0.24f, hd - 0.75f), new Vector3(0.55f, 0.24f, 0.32f), new Color(0.62f, 0.56f, 0.42f), 0.1f, new Vector3(0, ctx.R(-8f, 8f), 0));
             // somewhere to sleep
@@ -216,13 +218,14 @@ namespace ZS.EditorTools
         // ------------------------------------------------------------------ shops with a staff back room
         public const float ShopWidth = TerraceWidth + 0.6f, ShopDepth = TerraceDepth + 3.6f;
 
-        enum ShopKind { Retail, Food, Service }
+        enum ShopKind { Retail, Food, Service, Pub }
         static ShopKind KindOf(ShopType t)
         {
             switch (t.sign)
             {
                 case "CAFE": case "TAKEAWAY": case "BUTCHER": return ShopKind.Food;
                 case "BARBER": case "BOOKIES": return ShopKind.Service;
+                case "PUB": return ShopKind.Pub;
                 default: return ShopKind.Retail;
             }
         }
@@ -233,6 +236,8 @@ namespace ZS.EditorTools
         /// </summary>
         public static void ShopUnit(Transform root, BuildCtx ctx, ShopType type, Color wall, Color trim)
         {
+            // rework 2: the building kit (Editor/Buildings) builds the shopfront and the flat above when its pieces are there
+            if (KitMeshes.Ready) { ShopUnitKit(root, ctx, type, wall, trim); return; }
             float w = ShopWidth, d = ShopDepth, hw = w * 0.5f, hd = d * 0.5f, t = 0.22f;
             float h1 = FloorH + 0.45f, wh = FloorH + 0.4f;
             float pz = -hd + 3.7f;                                         // the partition between shop floor and back room
@@ -259,11 +264,33 @@ namespace ZS.EditorTools
             Window(f, new Vector3(hw - 1.4f, h1 + 1.4f, 0.02f), 1.1f, 1.2f, trim, ctx, ctx.Chance(0.4f) ? 1 : 2);
             if (ctx.Chance(0.45f)) Tag(f, new Vector3(0f, h1 + 1.35f, 0.05f), ctx, 2.4f);
             GableRoof(root, w, d, h1 + FloorH + 0.05f, 1.6f, Slate, wall * 0.95f, 0.2f);
+            ShopInterior(root, ctx, type, w, d, pz, t);
+        }
 
+        /// <summary>The shop floor (by kind of shop), the staff door and the back room; shared by the old and the kit shop.</summary>
+        static void ShopInterior(Transform root, BuildCtx ctx, ShopType type, float w, float d, float pz, float t)
+        {
+            float hw = w * 0.5f, hd = d * 0.5f;
             var fur = Furniture(root);
             Color shelf = new Color(0.7f, 0.7f, 0.68f), dark = new Color(0.3f, 0.3f, 0.32f);
             switch (KindOf(type))
             {
+                case ShopKind.Pub:
+                {
+                    // the bar along the side wall, bottles behind it, tables and stools in the room
+                    Counter(fur, new Vector3(hw - 0.75f, 0.07f, 1.0f), -90, 4.2f, new Color(0.3f, 0.18f, 0.1f), new Color(0.22f, 0.14f, 0.08f), ctx, "lt_kitchen", "Bar");
+                    var back = Cabinet(fur, new Vector3(hw - 0.3f, 0.07f, 1.0f), -90, new Vector3(3.6f, 2.0f, 0.35f), new Color(0.25f, 0.16f, 0.1f));
+                    Container(ctx, back, "lt_store", "Back Bar", 1, 3, null, 0.15f);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var tb = Table(fur, new Vector3(-1.4f + (i % 2) * 0.9f, 0.07f, -0.6f + i * 1.5f), ctx.R(-15f, 15f), new Vector3(0.75f, 0.72f, 0.75f), new Color(0.3f, 0.2f, 0.12f));
+                        LootPoint(ctx, tb.transform, new Vector3(0, 0.78f, 0), "lt_kitchen", 0.35f);
+                        Chair(fur, tb.transform.localPosition + new Vector3(0.7f, 0, 0), -90 + ctx.R(-30, 30), new Color(0.3f, 0.2f, 0.12f));
+                        if (i != 1) Chair(fur, tb.transform.localPosition + new Vector3(-0.7f, 0, 0), 90 + ctx.R(-30, 30), new Color(0.3f, 0.2f, 0.12f));
+                    }
+                    Deco(fur, "Bench", new Vector3(-hw + 0.45f, 0.45f, 1.0f), new Vector3(0.5f, 0.1f, 4.5f), new Color(0.35f, 0.12f, 0.1f), 0.03f);
+                    break;
+                }
                 case ShopKind.Food:
                 {
                     // counter across the room, kitchen behind it, customers in front
@@ -415,6 +442,8 @@ namespace ZS.EditorTools
         /// <summary>Single-storey 1960s bungalow, always enterable: living room and kitchen on one side, bedroom on the other.</summary>
         public static void Bungalow(Transform root, BuildCtx ctx, Color wall, Color roof, int style)
         {
+            // rework 2: the building kit's bungalow (Editor/Buildings/UrbanKit.Other.cs), same plan and interior
+            if (KitMeshes.Ready) { BungalowKit(root, ctx, wall, roof, style); return; }
             float w = BungalowWidth, d = BungalowDepth, h = 2.6f, hw = w * 0.5f, hd = d * 0.5f, t = 0.2f;
             Solid(root, "Foundation", new Vector3(0, -1.45f, 0), new Vector3(w, 3f, d), Brick * 0.9f, 0.03f);
             Shell(root, w, d, h, wall,
@@ -433,8 +462,14 @@ namespace ZS.EditorTools
             Solid(root, "Step", new Vector3(-w * 0.06f, -0.02f, hd + 0.3f), new Vector3(1.4f, 0.22f, 0.6f), Concrete, 0.03f);
             if (ctx.Chance(0.3f)) Tag(f, new Vector3(hw - 4.4f, 1.5f, 0.05f), ctx, 1.2f);
 
+            BungalowInterior(root, ctx, root.Find("Walls"), w, d, h, t, style);
+        }
+
+        /// <summary>The bungalow's partition, wallpaper, carpet and furniture (shared by the old and the kit bungalow).</summary>
+        static void BungalowInterior(Transform root, BuildCtx ctx, Transform walls, float w, float d, float h, float t, int style)
+        {
+            float hw = w * 0.5f, hd = d * 0.5f;
             // inside: a wall splits the bedroom (right) from the living room and kitchen (left)
-            var walls = root.Find("Walls");
             float px = 1.3f;
             Wall(walls, new Vector3(px, 0, hd - t), new Vector3(px, 0, -hd + t), h, 0.12f, Wallpapers[style % Wallpapers.Length], new List<Opening> { Opening.Door(2.4f, 1.0f, 2.05f) }, White);
             Deco(root, "Wallpaper", new Vector3(-hw + t + 0.012f, h * 0.5f + 0.05f, 0), new Vector3(0.02f, h - 0.1f, d - 0.5f), Wallpapers[style % Wallpapers.Length], 0.005f, default, 0f);
