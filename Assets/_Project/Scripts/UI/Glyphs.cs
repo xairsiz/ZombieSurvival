@@ -25,7 +25,8 @@ namespace ZS
             "ground", "cupboard", "fridge", "car", "body", "crate", "bin", "backpack", "hands", "check", "cross", "lock", "generic",
             "item_can", "item_drink", "item_bottle", "item_bar", "item_crisps", "item_apple", "item_ration", "item_medkit", "item_bandage",
             "item_ammo", "item_gear", "item_scrap", "item_tape", "item_cloth", "item_planks", "item_nails", "item_powder", "item_jerrycan",
-            "item_piston", "item_toolbox", "item_sight", "item_muzzle", "item_suppressor", "item_magazine", "item_grip"
+            "item_piston", "item_toolbox", "item_sight", "item_muzzle", "item_suppressor", "item_magazine", "item_grip",
+            "item_paper", "item_badge"
         };
 
         static readonly Dictionary<string, Func<Vector2, float>> shapes = new Dictionary<string, Func<Vector2, float>>
@@ -399,6 +400,24 @@ namespace ZS
                     wraps = Mathf.Min(wraps, Seg(p, m - n * 4f + d * 0.6f, m + n * 4f - d * 0.6f, 0.4f));
                 }
                 return Mathf.Max(handle, -wraps);
+            },
+            // a written sheet with a folded corner (rework 2 integration: blueprints and radio transcripts)
+            ["item_paper"] = p =>
+            {
+                float sheet = Box(p, V(12f, 12f), V(6.6f, 8.8f), 0.5f);
+                float corner = Poly(p, V(14.2f, 2.6f), V(19.2f, 2.6f), V(19.2f, 7.6f));
+                float lines = Min(Seg(p, V(8f, 9.6f), V(13.6f, 9.6f), 0.55f), Seg(p, V(8f, 12.6f), V(16f, 12.6f), 0.55f),
+                                  Seg(p, V(8f, 15.6f), V(16f, 15.6f), 0.55f), Seg(p, V(8f, 18.4f), V(13f, 18.4f), 0.55f));
+                return Mathf.Max(Mathf.Max(sheet, -corner), -lines);
+            },
+            // a round pin badge with a raised rim (rework 2 integration: the collectible badges)
+            ["item_badge"] = p =>
+            {
+                var c = V(12f, 12.4f);
+                float disc = Circle(p, c, 8.2f);
+                float groove = Mathf.Abs(Circle(p, c, 5.8f)) - 0.6f;
+                float star = Circle(p, c, 2.2f);
+                return Mathf.Min(Mathf.Max(disc, -groove), star);
             },
             ["item_cloth"] = p =>
             {

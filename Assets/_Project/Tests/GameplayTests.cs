@@ -34,6 +34,25 @@ namespace ZS.Tests
         }
 
         /// <summary>
+        /// The town's road network. The scene holds several groups named "Roads" (Morriston's, the funfair seafront's,
+        /// the riverside town's), and GameObject.Find returns whichever comes first: after the rework 2 merge that was
+        /// one without colliders, and every car test failed with "no clear lane" (integration, 2026-12-01). The group
+        /// with the most mesh colliders is Morriston's.
+        /// </summary>
+        public static GameObject MainRoads()
+        {
+            GameObject best = null;
+            int bestN = -1;
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (t.name != "Roads") continue;
+                int n = t.GetComponentsInChildren<MeshCollider>().Length;
+                if (n > bestN) { bestN = n; best = t.gameObject; }
+            }
+            return best;
+        }
+
+        /// <summary>
         /// Finds a stretch of open street with nothing blocking it (cars, walls, bins...). The first version only
         /// looked at chest height, so a lane along a pavement with wheelie bins passed (a test zombie spawned on a
         /// bin, the test car was blocked by one): it now also sweeps at knee height. <paramref name="onRoad"/> also
@@ -44,7 +63,7 @@ namespace ZS.Tests
             var starts = new List<Transform>();
             if (gm.firstSpawn) starts.Add(gm.firstSpawn);
             if (gm.spawnPoints != null) starts.AddRange(gm.spawnPoints);
-            var roads = onRoad ? GameObject.Find("Roads") : null;
+            var roads = onRoad ? MainRoads() : null;
             bool OnRoad(Vector3 at)
             {
                 foreach (var h in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 6f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
@@ -142,7 +161,7 @@ namespace ZS.Tests
             yield return null;
             Physics.SyncTransforms();
             var buildings = GameObject.Find("Buildings");
-            var roads = GameObject.Find("Roads");
+            var roads = MainRoads();
             Assert.IsNotNull(buildings);
             int doors = 0, clear = 0, enterable = 0, walkIn = 0, logged = 0, walkInFails = 0, bungalowShot = 0;
             bool safeFound = false, safeClear = false, safeWalk = false;
@@ -1014,7 +1033,7 @@ namespace ZS.Tests
             Vector3 t0p = lo, size = hi - lo;
             var terrain = WorldGround.TerrainAt(new Vector3(hi.x - 45f, 0f, (lo.z + hi.z) * 0.5f));
             int outside = 0; Vector3 example = default;
-            foreach (var mf in GameObject.Find("Roads").GetComponentsInChildren<MeshFilter>())
+            foreach (var mf in MainRoads().GetComponentsInChildren<MeshFilter>())
             {
                 if (!mf.sharedMesh || !mf.sharedMesh.isReadable) continue;
                 foreach (var v in mf.sharedMesh.vertices)
@@ -1903,7 +1922,7 @@ namespace ZS.Tests
             yield return null;
             Physics.SyncTransforms();
             // roads are solid
-            var roads = GameObject.Find("Roads");
+            var roads = MainRoads();
             Assert.IsNotNull(roads, "no Roads object");
             int roadCols = roads.GetComponentsInChildren<MeshCollider>().Length;
             Assert.Greater(roadCols, 10, "roads need colliders");

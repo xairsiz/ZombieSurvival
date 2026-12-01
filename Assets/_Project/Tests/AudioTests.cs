@@ -103,6 +103,10 @@ namespace ZS.Tests
         public void Audio_EveryKeyResolvesToRealRecordings()
         {
             var keys = KeysInCode();
+            // the zombies' sound events (ZombieSounds.Play("zombie_thump_car", ...)) are event names that its table maps
+            // to manifest keys: check what they play, not their names (integration, 2026-12-01)
+            keys = new HashSet<string>(keys.Select(ZombieSounds.Key));
+            foreach (var kv in ZombieSounds.Table) keys.Add(kv.Value);
             foreach (ZombieVariant v in Enum.GetValues(typeof(ZombieVariant)))
                 foreach (var c in new[] { "zombie_idle", "zombie_attack", "zombie_hurt", "zombie_die" })
                     keys.Add(ZombieAudio.VoiceKey(c, v, out _));

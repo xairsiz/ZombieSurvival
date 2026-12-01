@@ -260,6 +260,12 @@ namespace ZS
         public static string PlaceholderGlyph(ItemDefinition def)
         {
             if (!def) return "generic";
+            // the survival stream's new kinds (rework 2 integration): blueprints and radio transcripts are paper,
+            // the collectible badges are badges, and the sleeping bag a rolled cloth
+            string id = def.id ?? "";
+            if (id.StartsWith("bp_") || id.StartsWith("radio_")) return "item_paper";
+            if (id.StartsWith("badge_")) return "item_badge";
+            if (id == "sleeping_bag") return "item_cloth";
             switch (def.shape)
             {
                 case ItemShape.Can: return def.category == ItemCategory.Drink ? "item_drink" : "item_can";

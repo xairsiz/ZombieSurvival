@@ -219,6 +219,14 @@ namespace ZS.Tests
             // the heavy punch (MEL7, RC27): the right hook on the right mouse button, twice the light damage, its own clip
             Assert.IsTrue(mv.HasHook, "the fists should have the right hook");
             yield return new WaitForSeconds(1.0f);
+            // a fresh zombie in the same state as the jab's: since the zombies stream's hit reactions landed, the jab
+            // leaves this one staggered and aware, and a staggered zombie takes extra damage, so the ratio read 3.0
+            // (integration, 2026-12-01). The test compares the punches, not the zombie's state.
+            var zPos = z.transform.position;
+            Object.Destroy(z.gameObject);
+            z = Zombie.Spawn(ZombieVariant.Walker, zPos, Quaternion.LookRotation(-dir), null);
+            AlwaysAnimate(z);
+            yield return new WaitForSeconds(0.3f);
             gm.Player.LookAt(z.transform.position + Vector3.up * 1.3f);
             int hooks = mv.Hooks;
             float stamina = gm.Stats.stamina, hp2 = z.health;

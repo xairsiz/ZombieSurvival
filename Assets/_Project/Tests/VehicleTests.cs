@@ -351,7 +351,7 @@ namespace ZS.Tests
             bc.size = new Vector3(60f, 1f, 2400f);
             bc.center = new Vector3(0f, -0.5f, 0f);
             // a road surface to see in the photos (the map's own asphalt, tiled every 4 m)
-            var roads = GameObject.Find("Roads");
+            var roads = GameplayTests.MainRoads();
             var roadR = roads ? roads.GetComponentInChildren<MeshRenderer>() : null;
             if (roadR && roadR.sharedMaterial)
             {
@@ -873,7 +873,7 @@ namespace ZS.Tests
             var starts = new List<Transform>();
             if (gm.firstSpawn) starts.Add(gm.firstSpawn);
             if (gm.spawnPoints != null) starts.AddRange(gm.spawnPoints);
-            var roads = onRoad ? GameObject.Find("Roads") : null;
+            var roads = onRoad ? GameplayTests.MainRoads() : null;
             bool OnRoad(Vector3 at)
             {
                 foreach (var h in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 6f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
