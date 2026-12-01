@@ -162,7 +162,13 @@ namespace ZS.Tests
             // the fall: ballistic (constant downward acceleration of about g), and short
             var air = fr.Where(f => f.air).ToList();
             Assert.GreaterOrEqual(air.Count, 3, "a crossing ends with a fall to the ground");
-            float airTime = air.Last().t - air.First().t;
+            // the longest single airborne stretch (a climb has two: the jump to the top and the fall off it)
+            float airTime = 0f, runStart = -1f, last = -1f;
+            foreach (var f in fr)
+            {
+                if (f.air) { if (runStart < 0f) runStart = f.t; last = f.t; airTime = Mathf.Max(airTime, last - runStart); }
+                else runStart = -1f;
+            }
             var acc = new List<float>();
             for (int i = 1; i < air.Count - 1; i++)
             {
@@ -295,9 +301,26 @@ namespace ZS.Tests
             // what is drawn: a close look along the wound's own normal, the pose held still; the wound's pixels are the
             // ones that change when it is hidden
             an.enabled = false;
-            // from where you stand (the wound faced the punch), zoomed in
-            Vector3 eye = Camera.main ? Camera.main.transform.position : w.transform.position + w.transform.up * 0.45f;
-            var px = Sample(eye, w.transform.position, w, "rw3_wound_fresh", out int drawn, out float red);
+            // zoomed in from where you stand, else along the wound's normal, else straight out from the chest through it
+            // (in the hut the first two saw no pixel of it once: an arm in the way)
+            Vector3 outward = w.transform.position - chest.position; outward.y = 0f;
+            outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : z.transform.forward;
+            // a hunched walker's chest faces the floor: look from every side and keep the view that sees most of it
+            var eyes = new List<Vector3>();
+            if (Camera.main) eyes.Add(Camera.main.transform.position);
+            foreach (var d in new[] { w.transform.up, outward, z.transform.forward, z.transform.forward - Vector3.up * 0.8f, -z.transform.forward,
+                                      z.transform.right, -z.transform.right, Vector3.up, -Vector3.up })
+                eyes.Add(w.transform.position + d.normalized * 0.5f);
+            Vector3 eye = eyes[0];
+            Color px = Color.black; int drawn = 0; float red = 0f;
+            foreach (var e in eyes)
+            {
+                // a view from inside the floor or a wall sees nothing of it
+                if (Physics.Linecast(w.transform.position + (e - w.transform.position).normalized * 0.05f, e, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                var c = Sample(e, w.transform.position, w, "rw3_wound_try", out int n, out float rd);
+                if (n > drawn) { drawn = n; px = c; red = rd; eye = e; }
+            }
+            px = Sample(eye, w.transform.position, w, "rw3_wound_fresh", out drawn, out red);
             Debug.Log($"[Test] wound fresh on screen: {px} over {drawn} pixels, {red:P0} of them red");
             Assert.Greater(drawn, 100, "the wound should be seen in the close-up");
             // the old wound (sRGB 0.14 albedo, linear 0.017) drew under 0.1 on every channel: none of it reads as red
