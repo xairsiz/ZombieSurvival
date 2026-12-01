@@ -148,6 +148,10 @@ namespace ZS
             s.TrySpendStamina(s.stamina);
             yield return Wait(1.1f);
             yield return Shot("rw2_04_hud_dire");
+            GameSettings.ChipSize = 3;   // the extra-large status icons (NoSave: not written to the player's prefs)
+            yield return Wait(0.3f);
+            yield return Shot("rw2_04b_hud_dire_xl_icons");
+            GameSettings.ChipSize = 1;
             File.AppendAllText(Path.Combine(dir, "hud_cost.txt"), $"ui_ms_per_frame_five_status_icons={HUD.GuiMsPerFrame.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}\n{HUD.SectionReport()}");
             s.health = 80f; s.hunger = 70f; s.thirst = 66f; s.bleeding = false; s.stamina = s.maxStamina;
             yield return Wait(0.5f);

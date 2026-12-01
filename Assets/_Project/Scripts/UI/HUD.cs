@@ -753,8 +753,10 @@ namespace ZS
             Color hc = hp01 > 0.4f ? UIStyles.Text : hp01 > 0.2f ? UIStyles.Accent : A(UIStyles.Red, 0.75f + 0.25f * Mathf.Sin(Time.time * 7f));
 
             float y = bottom - 104f;   // top of the health block
-            // the status strip: 40 px plates, 12 px above the health block, always on in both layouts (UI3)
-            DrawStatusStrip(x, y - 12f - 40f, 40f, 1f);
+            // the status strip: plates of the player's chosen size (40 by default), 12 px above the health block,
+            // always on in both layouts (UI3)
+            float chip = GameSettings.ChipSizes[Mathf.Clamp(GameSettings.ChipSize, 0, GameSettings.ChipSizes.Length - 1)];
+            DrawStatusStrip(x, y - 12f - chip, chip, 1f);
 
             WithAlpha(alpha, () =>
             {

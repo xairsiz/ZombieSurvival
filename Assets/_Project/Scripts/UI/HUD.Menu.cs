@@ -777,6 +777,8 @@ namespace ZS
                     GameSettings.HudPreset = UIStyles.Choice(new Rect(rx, ry, rw, h), "HUD layout", GameSettings.HudPreset, GameSettings.HudPresetNames,
                         GameSettings.HudPreset == 0 ? "Survivor: everything on screen, all the time." : "Immersed: health and ammo appear when they change, the crosshair only while you aim, no compass."); ry += h;
                     GameSettings.HudScale = UIStyles.Slider(new Rect(rx, ry, rw, h), "HUD and text size", GameSettings.HudScale * 100f, 85f, 125f, "0'%'", "Scales the in-game HUD. Menus follow the screen size.") / 100f; ry += h;
+                    GameSettings.ChipSize = UIStyles.Choice(new Rect(rx, ry, rw, h), "Status icon size", GameSettings.ChipSize, GameSettings.ChipSizeNames,
+                        "The hunger, thirst, bleeding and other status icons above your health."); ry += h;
                     gm.ShowFps = UIStyles.Toggle(new Rect(rx, ry, rw, h), "Frame counter", gm.ShowFps, "Shows frames per second in the top right (F7)."); ry += h + 16;
                     UIStyles.Header(new Rect(rx, ry, rw, 20), "Content"); ry += 32;
                     GameSettings.Gore = UIStyles.Choice(new Rect(rx, ry, rw, h), "Gore", GameSettings.Gore, GameSettings.GoreNames,
@@ -823,7 +825,7 @@ namespace ZS
             GameSettings.Sensitivity = 1f; GameSettings.Fov = 68f; GameSettings.InvertY = false;
             GameSettings.ApplyPreset(2);
             GameSettings.VSync = false; GameSettings.FrameLimit = 1; GameSettings.Brightness = 0f;
-            GameSettings.HudScale = 1f; GameSettings.HudPreset = 0;
+            GameSettings.HudScale = 1f; GameSettings.HudPreset = 0; GameSettings.ChipSize = 1;
             GameSettings.Apply();
             GameSettings.Save();
             AudioFX.Play2D("ui_click", 0.6f, 0.9f);
