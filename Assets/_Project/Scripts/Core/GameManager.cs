@@ -35,6 +35,8 @@ namespace ZS
         public WeaponMastery Mastery { get; private set; }
         public PlayerSkills Skills { get; private set; }
         public PlayerInteractor Interactor { get; private set; }
+        /// <summary>The fall, the grade and the hands on dying (rework 3, PLR005).</summary>
+        public DeathSequence Death { get; private set; }
 
         bool inventoryOpen;
         public bool InventoryOpen
@@ -138,6 +140,8 @@ namespace ZS
                 if (!Skills) Skills = player.gameObject.AddComponent<PlayerSkills>();
                 Interactor = player.GetComponent<PlayerInteractor>();
                 if (Mastery && masteryConfig) Mastery.config = masteryConfig;
+                Death = player.GetComponent<DeathSequence>();
+                if (!Death) Death = player.gameObject.AddComponent<DeathSequence>();
             }
         }
 
@@ -213,7 +217,9 @@ namespace ZS
             if ((object)OpenedStation != null && (OpenedStation == null || Vector3.Distance(OpenedStation.transform.position, player.transform.position) > OpenedStation.Reach + 1f))
                 InventoryOpen = false;
 
-            bool cursorFree = InventoryOpen || Paused || InMenu || (Stats && Stats.IsDead);
+            DevOptions.Tick(Weapons);
+            // dead: the cursor comes back with the death screen, not while the body falls
+            bool cursorFree = InventoryOpen || Paused || InMenu || (Stats && Stats.IsDead && (!Death || Death.Elapsed >= DeathSequence.ScreenDelay));
             Cursor.lockState = cursorFree ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = cursorFree;
             Time.timeScale = Paused || InMenu ? 0f : 1f;
@@ -264,7 +270,10 @@ namespace ZS
             LastLifeKills = lifeKills;
             InventoryOpen = false;
             if (Vehicle.Driven) Vehicle.Driven.Exit();
+            // rework 3 (PLR005): this used to draw the fists into the dead hands ("nothing equipped" is the fists);
+            // WeaponHandler.Equip now only empties the hands while dead, and the death sequence hides them and falls
             Weapons.Equip(-1);
+            if (Death) Death.Begin();
             // rework 2 corpse run: everything goes into one bag where you fell, instead of rolling over the street.
             // Story keeps the quick slots (master plan SUR8).
             ItemStack[] kept = null;
@@ -284,6 +293,7 @@ namespace ZS
         public void Respawn()
         {
             Stats.ResetForRespawn();
+            if (Death) Death.End();     // the camera back on the body, the grade off, empty hands drawn
             AliveTime = 0f;
             lifeKills = 0;
             // rework 2: you wake where you last slept (a sleeping bag, or beside the car you slept in); the safehouse
@@ -326,7 +336,9 @@ namespace ZS
             }
             if (kb.f3Key.wasPressedThisFrame) DebugSpawnZombies(4);
             if (kb.f4Key.wasPressedThisFrame) GiveTestKit();
-            if (kb.f5Key.wasPressedThisFrame)
+            // F5 god mode; Shift+F5 infinite ammo (rework 3, PLR006). The HUD's top-left corner shows what is on.
+            if (kb.f5Key.wasPressedThisFrame && kb.shiftKey.isPressed) DevOptions.ToggleInfiniteAmmo();
+            else if (kb.f5Key.wasPressedThisFrame)
             {
                 Stats.GodMode = !Stats.GodMode;
                 Notify("God mode " + (Stats.GodMode ? "ON" : "OFF"), UIStyles.Orange);
@@ -398,7 +410,7 @@ namespace ZS
                 if (a) Inventory.TryAdd(new ItemStack(a, a.maxStack));
             }
             foreach (var id in new[] { "mod_reddot", "mod_suppressor", "mod_compensator", "mod_extmag", "mod_nails", "mod_grip", "mod_light", "weapon_parts", "duct_tape", "medkit", "bandage", "fuel_can", "engine_parts",
-                                       "antiseptic", "splint", "antibiotics", "sleeping_bag" })
+                                       "antiseptic", "splint", "antibiotics", "sleeping_bag", "flashlight" })
             {
                 var d = database.Get(id);
                 if (d) Inventory.TryAdd(new ItemStack(d, Mathf.Min(3, d.maxStack)));

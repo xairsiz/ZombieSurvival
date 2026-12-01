@@ -506,8 +506,8 @@ namespace ZS.Tests
                 foreach (Transform c in t) { var f = Find(c, n); if (f) return f; }
                 return null;
             }
-            // the torch too: it was still the old box hand (sixth playtest)
-            foreach (var id in new[] { "baseball_bat", "crowbar", "machete", "wrench", "flashlight" })
+            // (the torch was held here too until rework 3 made it a tool you carry: PlayerRework3Tests)
+            foreach (var id in new[] { "baseball_bat", "crowbar", "machete", "wrench" })
             {
                 var stack = Give(id);
                 gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
@@ -863,23 +863,26 @@ namespace ZS.Tests
             Capture("play_blind_zombie");
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(600000)]   // first in a filtered run it also pays for the scene load (270 s on 2026-12-01)
         public IEnumerator Flashlight_NeedsTheItem_OrAWeaponLight()
         {
             yield return null;
             Assert.IsFalse(Flashlight.Available, "bare hands have no light");
             Flashlight.I.Toggle();
             Assert.IsFalse(Flashlight.I.On, "the beam must not come on without a light");
+            // rework 3 (PLR004): a torch you carry is enough; it is not held, and a gun in the hands keeps it on
             var torch = Give("flashlight");
-            gm.Weapons.Equip(gm.Inventory.IndexOf(torch));
-            Assert.IsTrue(Flashlight.Available);
+            Assert.IsTrue(Flashlight.Available, "a torch in the inventory gives light");
             Flashlight.I.Toggle();
             Assert.IsTrue(Flashlight.I.On);
-            // a gun without a light puts it out; taping one on brings it back
             var glock = Give("glock");
             gm.Weapons.Equip(gm.Inventory.IndexOf(glock));
             yield return null;
-            Assert.IsFalse(Flashlight.I.On, "switching to a gun with no light should turn the beam off");
+            Assert.IsTrue(Flashlight.I.On, "a gun in the hands keeps the clipped torch on");
+            // without the torch it goes out; a Weapon Light on the gun brings it back
+            gm.Inventory.Remove(torch.def, 1);
+            yield return null;
+            Assert.IsFalse(Flashlight.I.On, "dropping the torch should turn the beam off");
             var mod = Give("mod_light");
             Assert.IsTrue(ItemActions.CanInstall(glock, (ModDefinition)mod.def, out string why), why);
             ItemActions.InstallMod(gm.Inventory.IndexOf(glock), gm.Inventory.IndexOf(mod));

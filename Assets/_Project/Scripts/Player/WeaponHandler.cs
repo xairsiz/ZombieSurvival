@@ -179,6 +179,9 @@ namespace ZS
         // ------------------------------------------------------------------ equipping
         public void Equip(int slot)
         {
+            // player stream (rework 3, PLR005): the dead hold nothing and nothing is drawn into their hands; dying used
+            // to call Equip(-1), which built the fists (DeathSequence hides the view; Respawn equips again)
+            if (stats && stats.IsDead) { CancelActions(); EquippedSlot = -1; EquippedStack = null; return; }
             var s = slot >= 0 ? inv.Get(slot) : null;
             if (s != null && !s.IsWeapon) return;
             if (s != null && slot >= Inventory.HotbarSize) slot = BringToQuickSlot(slot);
@@ -432,7 +435,7 @@ namespace ZS
                 return;
             }
 
-            s.ammo--;
+            if (!DevOptions.InfiniteAmmo) s.ammo--;   // player stream (rework 3, PLR006): the developer's infinite ammo
             nextFireTime = Time.time + w.fireInterval;
 
             // from the unshaken pivot: the view kick and the shake turn only the camera inside it

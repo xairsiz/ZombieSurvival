@@ -9,53 +9,22 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d77749b0b5662b448b60bc940e085b36, type: 3}
+  m_Script: {fileID: 11500000, guid: 859c9cd725b5eb147821e42b82fab5aa, type: 3}
   m_Name: flashlight
-  m_EditorClassIdentifier: ZS.Runtime::ZS.WeaponDefinition
+  m_EditorClassIdentifier: ZS.Runtime::ZS.ToolDefinition
   id: flashlight
   displayName: Torch
-  description: 'A heavy rubber torch. Lights the way while it is in your hand (F).
-    To keep a gun up as well, tape one under the barrel: craft a Weapon Light.'
-  category: 0
+  description: A heavy rubber torch with a belt clip. Carry it and F switches it
+    on, whatever is in your hands. Lights your way, and shows the dead where you
+    are.
+  category: 9
   maxStack: 1
   weight: 1
   icon: {fileID: 2800000, guid: 81585678b371341439e2eaaeb64418bc, type: 3}
   silhouette: {fileID: 2800000, guid: a08fac12a6c05744db9471cb44d72a74, type: 3}
-  shape: 20
+  shape: 26
   primaryColor: {r: 0.16, g: 0.16, b: 0.18, a: 1}
   secondaryColor: {r: 1, g: 1, b: 1, a: 1}
   visualScale: 1
   modelPrefab: {fileID: 8077492328961777038, guid: 6c7f4f54bd6353841b3714d9b2bf5524, type: 3}
-  weaponClass: 4
-  model: 11
-  viewModelPrefab: {fileID: 3549400936585625486, guid: 916bca50ea54f154ca3e94a12cd8ebc3, type: 3}
-  damage: 14
-  headshotMultiplier: 2.2
-  range: 120
-  durabilityPerUse: 0.002
-  fireInterval: 0.15
-  automatic: 0
-  pellets: 1
-  magSize: 15
-  reloadTime: 1.8
-  ammo: {fileID: 0}
-  hipSpread: 2.5
-  adsSpreadMultiplier: 0.3
-  moveSpread: 2.5
-  spreadPerShot: 0.5
-  spreadRecovery: 6
-  recoilVertical: 1.2
-  recoilHorizontal: 0.45
-  recoilRecovery: 6
-  adsFov: 48
-  adsTime: 0.18
-  noiseRadius: 50
-  penetration: 0
-  penetrationFalloff: 0.6
-  swingTime: 0.5
-  hitTime: 0.2
-  reach: 1.6
-  hitRadius: 0.45
-  staminaCost: 6
-  knockback: 0.5
-  twoHanded: 0
+  kind: 1

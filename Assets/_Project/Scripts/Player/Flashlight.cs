@@ -4,9 +4,14 @@ using UnityEngine.InputSystem;
 namespace ZS
 {
     /// <summary>
-    /// The torch beam on the player camera (F). It only works while you have a light to hand: either the
-    /// Flashlight item is the thing you're holding, or the weapon in your hands has a Weapon Light taped to it.
-    /// Essential at night, but zombies notice the beam from further away.
+    /// The torch (F). Rework 3 (PLR004, ninth playtest item 5: "make the flashlight an item you switch on rather than a
+    /// melee attack"): the torch is a tool you carry, not a weapon you hold. While one is anywhere in your inventory it
+    /// is clipped to your jacket, and F switches it on or off whatever is in your hands (a gun, a melee weapon, the
+    /// fists). A Weapon Light taped under the gun in your hands still works without one. Essential at night, but zombies
+    /// notice the beam from further away.
+    ///
+    /// Before rework 3 the beam only worked with the torch held as a melee weapon (it filled the hands and swung like a
+    /// club) or a Weapon Light on the gun in hand.
     /// </summary>
     public class Flashlight : MonoBehaviour
     {
@@ -14,33 +19,67 @@ namespace ZS
         /// <summary>Dev captures and tests: the beam works without the item.</summary>
         public static bool DevAlwaysAvailable;
 
-        // graphics remaster (2026-11-30, art bible A6): a 5000 K LED torch (slightly cold, so it reads against warm
-        // fires), 55 degree cone with a 25 degree hot core, 30 m, a reflector cookie and soft shadows from a 1024 tile,
-        // so zombies throw long shadows down the street. The only shadowed light the player carries.
-        public float range = 30f;
-        public float spotAngle = 55f;
-        public float innerSpotAngle = 25f;
-        // 12: the bible's "3-4x the night ambient at 5 m" assumes auto-exposure lifting the night; without it a 4.5
-        // beam vanished on dark wet tarmac (measured in GraphicsShots.TorchTest)
-        public float intensity = 12f;
-        public Color color = new Color(1f, 0.894f, 0.808f);   // 5000 K
+        // rework 3: sized for a handheld torch clipped to the chest, not a searchlight. Warm white (about 3800 K, a warm LED
+        // or a good incandescent; the graphics remaster's 5000 K read clinical), a 60 degree soft cone with a 30 degree core,
+        // 24 m (it lit the street to 30 m before), and the soft 1024 shadow tile (the only shadowed light the player
+        // carries; measured affordable in the perf probe's "night, flashlight on").
+        public float range = 24f;
+        public float spotAngle = 60f;
+        public float innerSpotAngle = 30f;
+        // 10: the graphics remaster tuned 12 for a 30 m beam on dark wet tarmac (GraphicsShots.TorchTest); a little less
+        // for a torch that should light the next few houses, not the street's far end
+        public float intensity = 10f;
+        // warm white, about 3800 K in sRGB (Unity's CorrelatedColorTemperatureToRGB returns linear values: 3600 K came out
+        // as (1, 0.57, 0.27), an orange sodium lamp, when set as a light colour; the first test run logged it)
+        public Color color = new Color(1f, 0.84f, 0.68f);
         [Tooltip("Zombie sight range multiplier while the light is on at night")] public float visibilityBoost = 1.6f;
 
-        Light beam;
-        public bool On => beam && beam.enabled;
+        /// <summary>Where the clipped torch sits, in the camera's space: on the left of the chest, 34 cm under the eye.</summary>
+        public static readonly Vector3 ChestMount = new Vector3(-0.17f, -0.34f, 0.12f);
+        /// <summary>Where a Weapon Light's beam starts: ahead of the hands, so the gun is not blasted white.</summary>
+        public static readonly Vector3 GunMount = new Vector3(0.12f, -0.02f, 0.75f);
+        /// <summary>The chest beam crosses the line of sight this far ahead, so it lights what you look at.</summary>
+        public const float ConvergeMetres = 9f;
 
-        /// <summary>True when the player is holding a flashlight or a weapon with a light on it.</summary>
-        public static bool Available
+        /// <summary>What gives the light right now.</summary>
+        public enum Source { None, Torch, WeaponLight, Dev }
+
+        Light beam;
+        Source mounted = (Source)(-1);
+        bool hadTorch;
+        int hintedNight = -1;
+
+        public bool On => beam && beam.enabled;
+        /// <summary>The spot light itself (tests and photo tools read it).</summary>
+        public Light Beam => beam;
+
+        /// <summary>True when the player carries a torch, holds a gun with a Weapon Light, or dev mode says so.</summary>
+        public static bool Available => CurrentSource != Source.None;
+
+        public static Source CurrentSource
         {
             get
             {
-                if (DevAlwaysAvailable) return true;
                 var gm = GameManager.I;
+                if (gm && gm.Inventory && CarriesTorch(gm.Inventory)) return Source.Torch;
                 var s = gm && gm.Weapons ? gm.Weapons.EquippedStack : null;
-                if (s == null) return false;
-                if (s.Weapon && s.Weapon.model == WeaponModelKind.Flashlight) return true;
-                return s.GetMod(ModSlot.Light) != null;
+                if (s != null && s.GetMod(ModSlot.Light) != null) return Source.WeaponLight;
+                return DevAlwaysAvailable ? Source.Dev : Source.None;
             }
+        }
+
+        public static bool IsTorch(ItemDefinition d) => d is ToolDefinition t && t.kind == ToolKind.Flashlight;
+
+        /// <summary>A torch anywhere in the inventory (pockets, quick slots or the bag).</summary>
+        public static bool CarriesTorch(Inventory inv)
+        {
+            if (!inv) return false;
+            for (int i = 0; i < inv.Capacity; i++)
+            {
+                var s = inv.Get(i);
+                if (s != null && IsTorch(s.def)) return true;
+            }
+            return false;
         }
 
         void Awake()
@@ -48,8 +87,6 @@ namespace ZS
             I = this;
             var go = new GameObject("Flashlight Beam");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0.12f, -0.02f, 0.75f); // ahead of the hands so the gun is not blasted white
-            go.transform.localRotation = Quaternion.Euler(1.5f, -1.5f, 0f);
             beam = go.AddComponent<Light>();
             beam.type = LightType.Spot;
             beam.range = range;
@@ -66,7 +103,25 @@ namespace ZS
             // the 1024 shadow tile (URP's "High" tier); the setter refuses outside play mode, which only matters to tools
             try { UnityEngine.Rendering.Universal.LightExtensions.GetUniversalAdditionalLightData(beam).additionalLightsShadowResolutionTier = 2; }
             catch (System.Exception) { }
+            Mount(Source.Torch);
             beam.enabled = false;
+        }
+
+        /// <summary>Puts the beam where its source is: the chest for the torch, under the gun for a Weapon Light.</summary>
+        void Mount(Source src)
+        {
+            mounted = src;
+            var t = beam.transform;
+            if (src == Source.WeaponLight)
+            {
+                t.localPosition = GunMount;
+                t.localRotation = Quaternion.Euler(1.5f, -1.5f, 0f);
+            }
+            else
+            {
+                t.localPosition = ChestMount;
+                t.localRotation = Quaternion.LookRotation(new Vector3(0f, 0f, ConvergeMetres) - ChestMount, Vector3.up);
+            }
         }
 
         static Texture2D cookie;
@@ -102,23 +157,47 @@ namespace ZS
 
         void Update()
         {
-            // putting the light away switches it off
-            if (beam.enabled && !Available) { beam.enabled = false; return; }
+            var src = CurrentSource;
+            // putting the light away (dropping the torch, holstering the gun with the light) switches it off
+            if (beam.enabled && src == Source.None) { beam.enabled = false; return; }
+            if (src != Source.None && src != mounted) Mount(src);
             var gm = GameManager.I;
-            if (!gm || !gm.GameplayInputEnabled) return;
+            if (!gm) return;
+            Hints(gm);
+            if (!gm.GameplayInputEnabled) return;
             var kb = Keyboard.current;
             if (kb != null && kb.fKey.wasPressedThisFrame) Toggle();
+        }
+
+        /// <summary>The HUD hints: once when a torch first goes in your pockets, and once a night when it gets dark while
+        /// you carry one and it is off.</summary>
+        void Hints(GameManager gm)
+        {
+            bool has = gm.Inventory && CarriesTorch(gm.Inventory);
+            if (has && !hadTorch && gm.Stats && !gm.Stats.IsDead && !gm.InMenu)
+                GameManager.NotifyThrottled("Torch clipped to your jacket. F switches it on.", UIStyles.Yellow);
+            hadTorch = has;
+            var dn = DayNightCycle.I;
+            if (!has || On || !dn || dn.NightFactor < 0.6f || hintedNight == dn.Day || !gm.GameplayInputEnabled) return;
+            hintedNight = dn.Day;
+            GameManager.NotifyThrottled("It's getting dark. F for your torch.", UIStyles.Muted);
         }
 
         public void Toggle()
         {
             if (!beam.enabled && !Available)
             {
-                GameManager.NotifyThrottled("No light. Hold a torch, or tape one under your gun (craft a Weapon Light).", UIStyles.Muted);
+                GameManager.NotifyThrottled("No torch. Find one, or tape a Weapon Light under your gun.", UIStyles.Muted);
                 return;
             }
             beam.enabled = !beam.enabled;
             AudioFX.Play2D("flashlight", 0.6f);
+        }
+
+        /// <summary>Off without a click (dying, tools).</summary>
+        public void SwitchOff()
+        {
+            if (beam) beam.enabled = false;
         }
 
         /// <summary>How much further zombies can see you right now (used by zombie perception).</summary>

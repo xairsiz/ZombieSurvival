@@ -23,6 +23,9 @@ namespace ZS
             {
                 var custom = Object.Instantiate(def.modelPrefab);
                 custom.name = def.displayName;
+                // rework 3 (player stream): the torch is a tool now; its model is built along +Y like the melee weapons
+                // it was filed with, so it lies flat as they do instead of standing on its tail
+                if (def is ToolDefinition tool && tool.kind == ToolKind.Flashlight) custom.transform.localRotation = Quaternion.Euler(90f, 0f, 90f);
                 return custom;
             }
             return BuildProcedural(def);
