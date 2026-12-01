@@ -22,7 +22,7 @@ namespace ZS
         [Tooltip("The guns' vertical field of view at the hip and fully aimed, degrees")]
         public float hipFov = HipFov, aimFov = AimFov;
         /// <summary>The defaults, settled in the rework 2 master plan (X1): 50 degrees vertical at the hip (the Cransh rigs
-        /// were authored for about 50; L4D2 and CS:GO sit at 39-54), 46 aimed.</summary>
+        /// were authored for about 50; shooters commonly sit at 39-54), 46 aimed.</summary>
         public const float HipFov = 50f, AimFov = 46f;
         [System.NonSerialized] public float aim;
         [System.NonSerialized] public bool active;

@@ -342,6 +342,7 @@ namespace ZS
                 DrawDamageDirections();
                 t = Section(2, t);
                 DrawInteraction();
+                DrawGrabPrompt();
                 DrawPlacement();
                 t = Section(3, t);
                 UIStyles.WorldText = false;

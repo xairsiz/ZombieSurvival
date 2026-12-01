@@ -10,10 +10,10 @@ using UnityEngine.TestTools;
 namespace ZS.Tests
 {
     /// <summary>
-    /// Rework 2's zombies in the real Morriston scene (2026-11-30): Project Zomboid senses (sight by light, stance and
+    /// Rework 2's zombies in the real Morriston scene (2026-11-30): senses (sight by light, stance and
     /// cover; hearing by radius and rolls; memory), the lunge, grab, escape and drag-down, thumping a door until it gives,
     /// vaulting a low wall, horde drift towards repeated gunfire, the crowd closing round the player instead of a queue,
-    /// and Dead Island-style hit reactions (stability, legs, limbs). Photos in Logs/Shots/rw2_*.png.
+    /// and hit reactions (stability, legs, limbs). Photos in Logs/Shots/rw2_*.png.
     /// </summary>
     public class ZombieRework2Tests
     {
@@ -56,7 +56,7 @@ namespace ZS.Tests
         [UnityTest, Timeout(600000)]       // the first test of a run also loads the 3x3 km scene (2-3 minutes)
         public IEnumerator Rework2_Senses_SightHearingAndMemory()
         {
-            // the guns are as loud as Project Zomboid's (1 tile = 1 m)
+            // the guns' noise radii from the research (1 tile = 1 m)
             Assert.AreEqual(100f, gm.database.Get<WeaponDefinition>("glock").noiseRadius, 0.01f, "pistol noise radius");
             Assert.AreEqual(150f, gm.database.Get<WeaponDefinition>("ak47").noiseRadius, 0.01f, "rifle noise radius");
             Assert.AreEqual(200f, gm.database.Get<WeaponDefinition>("pump_shotgun").noiseRadius, 0.01f, "shotgun noise radius");

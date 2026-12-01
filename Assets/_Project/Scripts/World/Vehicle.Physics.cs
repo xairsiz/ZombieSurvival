@@ -4,11 +4,11 @@ namespace ZS
 {
     /// <summary>
     /// The driven car as a real body (rework 2, VEH006; eighth playtest: "rework the driving physics: heavy but
-    /// realistic, like GTA 4"). Research: the GTA IV and Unity vehicle-physics notes (2026-11-30).
+    /// realistic"). Research: the driving-feel and Unity vehicle-physics notes (2026-11-30).
     ///   - A dynamic Rigidbody of the car's real mass (E39 1.6 t, W212 1.72 t, Defender 1.85 t, Transit 2.3 t, Fiesta
     ///     1.08 t), its centre of mass low and set, its inertia set (yaw x1.2: slow to turn in, slow to straighten).
     ///   - Four spring-damper wheels: each probes the road with five rays along the lower arc of its tyre (kerbs roll up,
-    ///     no pop), the spring is preloaded at ride height and soft (1.0-1.45 Hz, GTA IV's band), bump and rebound are
+    ///     no pop), the spring is preloaded at ride height and soft (1.0-1.45 Hz, the research's band), bump and rebound are
     ///     damped apart (the body floats but settles), a progressive bump stop, anti-roll bars. Roll and dive are what
     ///     the body really does: about 6.5 degrees per g of roll, 3 degrees of dive at 1 g.
     ///   - Tyres: slip ratio and slip angle on a Magic-Formula-shaped curve with a sliding plateau at 78% of the peak
@@ -469,8 +469,12 @@ namespace ZS
                     float fxCancel = (w.omega * r - vxl) / (r * r * hs / I + hs / mShare);
                     float fx = Mathf.Abs(fxCancel) < Mathf.Abs(fxCurve) ? fxCancel : fxCurve;
                     float bt = brakeT;
-                    // ABS holds the slip near the tyre's peak: it eases the pressure past 10% slip, nearly lets go past 16%
-                    if (absOn && sr < -0.08f) bt *= Mathf.Clamp01(1f - (-sr - 0.08f) / 0.07f);
+                    // ABS holds the slip near the tyre's peak: it eases the pressure from a quarter past the tyre's peak
+                    // slip (10% on a 0.08 tyre) and nearly lets go 7 points later. It used to ease from a fixed 8%,
+                    // exactly the saloons' peak, so they braked just under their grip (100-0 km/h 47.4-48.5 m; integration
+                    // 2026-12-01, master plan X37: 45-48 m).
+                    float absFrom = h.longPeak * 1.25f;
+                    if (absOn && sr < -absFrom) bt *= Mathf.Clamp01(1f - (-sr - absFrom) / 0.07f);
                     w.omega += (driveT - fx * r) * hs / I;
                     float db = (bt + 0.012f * fz * r) * hs / I;     // brake and rolling resistance oppose the spin
                     w.omega = Mathf.Abs(w.omega) <= db ? 0f : w.omega - Mathf.Sign(w.omega) * db;
@@ -489,7 +493,7 @@ namespace ZS
                 // at rest with the brakes on the tyre holds like static friction (research: stiction), so a parked car
                 // being beaten on, or on a slope, does not creep (the slope's pull included, else it crept a little a step)
                 if (stick) fy = Mathf.Clamp(-(vy / dt + Vector3.Dot(Physics.gravity, ws)) * mShare, -mu * fz, mu * fz);
-                // GTA-style handbrake (rework 2, the owner's "GTA IV" feel): the rear tyres lose most of their side grip
+                // arcade handbrake (rework 2, the owner's heavy-but-realistic feel): the rear tyres lose most of their side grip
                 // while it is held, locked or not, so the tail comes round even when the rear wheels still turn
                 if (handbrake && !w.front && !stick) fy *= 0.45f;
                 Vector3 at = w.contact + up * (w.front ? h.rcFront : h.rcRear);
@@ -498,7 +502,7 @@ namespace ZS
                 w.slipAngle = w.alpha * Mathf.Rad2Deg;
                 if (w.driven) maxSpin = Mathf.Max(maxSpin, sNow);
             }
-            // GTA-style handbrake turn (rework 2: the owner's "GTA IV" feel). With the handbrake held and the wheel turned,
+            // arcade handbrake turn (rework 2: the owner's heavy-but-realistic feel). With the handbrake held and the wheel turned,
             // going forward, the tail is helped round: up to 3 rad/s^2 toward a yaw rate of 1.8 rad/s at full lock, from
             // a walking pace, fading to half above 60 km/h. The tyres alone gave a 23 km/h handbrake turn 6 degrees of
             // slip in a second (a real car does about that; the game's handbrake turn is the arcade part)

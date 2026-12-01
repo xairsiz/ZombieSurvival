@@ -55,7 +55,7 @@ namespace ZS.EditorTools
         }
 
         // Rework 2 (WPN008, WPN009; eighth playtest: "with melee weapons you still haven't raised the left arm", "my right
-        // wrist bends crooked: make proper fists like CS:GO Danger Zone"). Every clip is authored and solved frame by
+        // wrist bends crooked: make proper fists"). Every clip is authored and solved frame by
         // frame in Blender (Tools/Blender/melee_rig.py; melee_arms.py with configs in Tools/Blender/melee, fists_arms.py
         // with Tools/Blender/fists/fists.json): both arms in every clip, the swings in the rig itself (PunchR the
         // forehand, PunchL the backhand), a bare fist's wrist straight on every frame.

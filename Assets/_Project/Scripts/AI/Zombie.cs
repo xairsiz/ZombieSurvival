@@ -8,7 +8,7 @@ namespace ZS
     /// Zombie brain: wander -> hear/see -> chase -> attack. Runs on NavMesh.
     /// Stats are editable on the prefabs in Assets/_Project/Prefabs/Zombies.
     /// When killed the body stays and can be searched (50% chance of cloth).
-    /// Rework 2 (Project Zomboid senses with Left 4 Dead drama): senses, hearing and memory in Zombie.Senses.cs; the
+    /// Rework 2 (simulation senses with director-paced drama): senses, hearing and memory in Zombie.Senses.cs; the
     /// lunge, grab and bite in Zombie.Grab.cs; thumping and vaulting in Zombie.Obstacles.cs; stability, escalating hit
     /// reactions and leg hits here in TakeDamage.
     /// </summary>
@@ -35,9 +35,9 @@ namespace ZS
         public float lungeRange = 3.5f;
         [Range(0, 1)] public float bleedChance = 0.2f;
         public float staggerResist = 0.3f;
-        [Tooltip("Rework 2 (Dead Island 2's Stability): each hit drains its force; at zero it goes down (or a heavy one staggers). Refills at 30/s after 1 s without hits")]
+        [Tooltip("Rework 2 (stability): each hit drains its force; at zero it goes down (or a heavy one staggers). Refills at 30/s after 1 s without hits")]
         public float maxStability = 60f;
-        [Tooltip("Rework 2 (Unturned's stun): one hit of at least this much damage staggers it for a second (commons 25, brute 90, giant 250)")]
+        [Tooltip("Rework 2 (stun threshold): one hit of at least this much damage staggers it for a second (commons 25, brute 90, giant 250)")]
         public float staggerThreshold = 25f;
         [Tooltip("Extra loot roll on the body (from the GameManager's zombie loot table)")]
         [Range(0, 1)] public float lootChance = 0.12f;
@@ -153,8 +153,8 @@ namespace ZS
         public bool Fresh { get; private set; }
 
         /// <summary>
-        /// Its chase speed now: runners are 5.0 m/s by day (94% of your sprint) and about 5.6 at night (106%), Left 4 Dead
-        /// at night, Project Zomboid by day; everyone else as rolled.
+        /// Its chase speed now: runners are 5.0 m/s by day (94% of your sprint) and about 5.6 at night (106%), an
+        /// arcade rush at night, a slow survival sim by day; everyone else as rolled.
         /// </summary>
         public float ChaseSpeedNow => variant == ZombieVariant.Runner && DayNightCycle.I ? chaseSpeed * Mathf.Lerp(1f, RunnerNightBoost, DayNightCycle.I.NightFactor) : chaseSpeed;
 
@@ -240,7 +240,7 @@ namespace ZS
             // is being cornered or surrounded rather than being outrun. Only the rare runner is faster than you.
             hearing = 1f; blind = false; lungeBoost = 1.3f; lungeRange = 3.5f; attackRange = 1.6f;
             grabs = true; grabHold = 1.3f;
-            // rework 2 (roster research ZR1): day plays like Project Zomboid, night like Left 4 Dead. Walkers roll their
+            // rework 2 (roster research ZR1): day plays like a slow survival sim, night like an arcade rush. Walkers roll their
             // own speed: the rotten ones 2.0-2.4 m/s, the fresh ones (recently turned, the "fresh" look) 2.8-3.1, just
             // under your walk; runners 5.0 by day and about 5.6 at night (ChaseSpeedNow)
             var look = GetComponent<ZombieLook>();
@@ -273,7 +273,7 @@ namespace ZS
                 case ZombieVariant.Crawler:
                     // drags itself along: slow, low to the ground, easy to miss in long grass. The belly crawl clip
                     // covers 0.43 m/s; 0.8 m/s is as fast as it can be played (1.9x) without the body sliding (ZOM002).
-                    // It goes for your legs, and its scratches make you bleed (Unturned's crawler rule)
+                    // It goes for your legs, and its scratches make you bleed (the crawler rule)
                     maxHealth = 60f; wanderSpeed = 0.3f; chaseSpeed = 0.8f; damage = 12f; attackCooldown = 1.1f; sightRange = 18f; bleedChance = 0.9f; staggerResist = 0.5f; lootChance = 0.1f; attackRange = 1.3f; lungeBoost = 1.5f;
                     break;
                 case ZombieVariant.Blind:
@@ -293,7 +293,7 @@ namespace ZS
                     staggerThreshold = 250f;
                     break;
             }
-            // rework 2: Stability (Dead Island 2): walker 60, runner 45, crawler 30, brute 250 (melee research spec 8)
+            // rework 2: Stability: walker 60, runner 45, crawler 30, brute 250 (melee research spec 8)
             maxStability = variant switch
             {
                 ZombieVariant.Runner => 45f,
@@ -366,7 +366,7 @@ namespace ZS
                 playerController = gm.Player;
             }
 
-            // voices (roster research ZR3, Unturned's cadence): idle, a one-in-five chance every 4-8 s; chasing every
+            // voices (roster research ZR3): idle, a one-in-five chance every 4-8 s; chasing every
             // 2.5-4 s; brutes and giants every 2-4 s
             groanTimer -= dt;
             if (groanTimer <= 0f)
@@ -476,7 +476,7 @@ namespace ZS
         /// A path to a place it cannot reach (inside a closed house, a garden pen) floods the whole 3 x 3 km navmesh and
         /// can take many seconds; re-asking every 0.25 s restarted it for ever and the zombie stood still (2026-11-30).
         /// A request still pending after 0.6 s is dropped: it walks straight at the goal as far as the walkable ground
-        /// goes (Project Zomboid's straight-line walk to a sound), which also marks the way as blocked for CheckObstacles
+        /// goes (a straight-line walk to a sound), which also marks the way as blocked for CheckObstacles
         /// (thump the door, vault the wall).
         /// </summary>
         void GuardPath()
@@ -693,7 +693,7 @@ namespace ZS
             if (CurrentState == State.Vault || CurrentState == State.Grab) return;
             float dist = Vector3.Distance(transform.position, player.position);
             if (dist > 90f && !Rushing && !IsHunting) { Awareness = 0f; return; }
-            // in a rush they know where you are, the way a Left 4 Dead mob does (the director's crescendos)
+            // in a rush they know where you are, the way a called mob does (the director's crescendos)
             bool noclip = playerController && playerController.Noclip;
             bool sees = !noclip && (Rushing || (CurrentState != State.Stagger && Perceive(dist, dt)));
             // the player sits in a car: the siege runs it (Zombie.Vehicle.cs); a chaser near a car goes to besiege it
@@ -752,7 +752,7 @@ namespace ZS
 
         /// <summary>
         /// Joins a rush: for this long it knows where you are and comes for you. Walkers jog instead of shuffling,
-        /// like Left 4 Dead's commons when a mob is called (fourth playtest: hordes far too small and slow).
+        /// as commons do when a mob is called (fourth playtest: hordes far too small and slow).
         /// </summary>
         public void Rush(float seconds)
         {
@@ -774,7 +774,7 @@ namespace ZS
 
         /// <summary>
         /// Where an idle zombie shuffles next (rework 2): to its group's leader if it is in one (packs with empty streets
-        /// between them, Project Zomboid's rally groups), towards a place where loud noise keeps coming from (horde
+        /// between them, rally groups), towards a place where loud noise keeps coming from (horde
         /// drift), or on along a slowly wandering heading. Some go to feed or to beat on a wall instead.
         /// </summary>
         void StartWander()
@@ -939,7 +939,7 @@ namespace ZS
         public bool TakeDamage(in DamageInfo info)
         {
             if (IsDead) return false;
-            // caught unaware (it hadn't noticed you): ×1.25 (Unturned's backstab multiplier; roster research ZR10)
+            // caught unaware (it hadn't noticed you): ×1.25 (backstab multiplier; roster research ZR10)
             wasUnaware = Unaware;
             health -= info.amount * (wasUnaware ? 1.25f : 1f);
             Effects.I?.BloodHit(info.point, info.direction, info.headshot || info.amount >= 45f);
@@ -997,7 +997,7 @@ namespace ZS
         }
 
         /// <summary>
-        /// A hit's Force (Dead Island 2): melee 10 + knockback × 25 (fists about 19, a machete 25, a crowbar 35, a bat 45),
+        /// A hit's Force: melee 10 + knockback × 25 (fists about 19, a machete 25, a crowbar 35, a bat 45),
         /// gunfire 0.45 × damage. Legs take ×1.3 (they give way), the head ×1.2, arms ×0.7.
         /// </summary>
         float Force(in DamageInfo info, ZombieReactions.Region region)
@@ -1015,8 +1015,7 @@ namespace ZS
         }
 
         /// <summary>
-        /// How the body answers a hit that didn't kill it (Dead Island 2's Stability plus Dying Light 2's escalation;
-        /// melee research spec 8):
+        /// How the body answers a hit that didn't kill it (Stability plus escalation; melee research spec 8):
         ///  - each hit drains its Force from Stability (refills at 30/s after 1 s); at zero an ordinary zombie goes down
         ///    (a leg shot trips it), a heavy one staggers for 0.8 s;
         ///  - hits in a row escalate: the first is the flinch (ZombieReactions), the second a step back (0.5-0.7 s), the
@@ -1068,7 +1067,7 @@ namespace ZS
                 return;
             }
             if (sameFrame) return;
-            // one big hit (Unturned's stun threshold): commons 25, a brute 90, a giant 250
+            // one big hit (the stun threshold): commons 25, a brute 90, a giant 250
             bool big = info.amount >= staggerThreshold;
             // a melee blow to the head of one that hadn't noticed you, from behind, always staggers it
             Vector3 fromMe = player ? transform.position - player.position : -push; fromMe.y = 0f;

@@ -54,7 +54,9 @@ namespace ZS.Tests
             StatusChips.Set("test_cold", 0, null, null);
             Assert.AreEqual(0, StatusChips.Level("test_cold"), "level 0 clears");
             StatusChips.ClearAll();
-            StatusChips.Release("bleeding");
+            // in the integrated game the HUD mirrors the survival rules' Conditions (HUD.Status.cs), which owns these
+            // ids; hand them back to the built-in feed for this check (the loop below runs inside one frame)
+            foreach (var id in new[] { "bleeding", "hunger", "thirst", "stamina", "health", "injured" }) StatusChips.Release(id);
 
             // the feed: satiety from full to empty raises Peckish, Hungry, Famished, Starving in order, one rise each
             var s = gm.Stats;

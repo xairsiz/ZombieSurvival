@@ -4,7 +4,7 @@ using UnityEngine.AI;
 namespace ZS
 {
     /// <summary>
-    /// Rework 2: what a zombie does when something stands between it and what it wants (research "Project Zomboid zombie
+    /// Rework 2: what a zombie does when something stands between it and what it wants (research "zombie
     /// AI, senses and hordes" §4 and specs 8-9).
     ///  - Thumping: a door, window, barricade or fence (<see cref="Thumpable"/>) on its way gets beaten on, a thump every
     ///    1.4-2.0 s, until it gives; every thump is a 25 m noise that brings more of them (at most six at one opening).
@@ -63,7 +63,7 @@ namespace ZS
             }
             if (CanVault && TryVault(goal)) return;
             // no way in at all: the dead know a door gives. Head for the thumpable that leads closest to the goal
-            // (Project Zomboid paths through doors and windows as if they were open, then beats on them)
+            // (zombies path through doors and windows as if they were open, then beat on them)
             if ((agent.pathStatus == NavMeshPathStatus.PathPartial || WalkingStraight) && all.Count > 0)
             {
                 Vector3 end = agent.hasPath ? agent.pathEndPosition : transform.position;
@@ -190,7 +190,7 @@ namespace ZS
                 StartChase();
                 return;
             }
-            // Project Zomboid: a small chance of losing interest once there is no reason left (2% per 10 s here)
+            // a small chance of losing interest once there is no reason left (2% per 10 s here)
             if (Time.time > huntUntil && Random.value < 0.002f) EndThump(false);
         }
 
@@ -296,7 +296,7 @@ namespace ZS
                 ZombieVariant.Brute => 0.9f,
                 _ => 1.4f,
             };
-            // walkers throw themselves over and tumble one time in four (Project Zomboid), runners trip one time in ten;
+            // walkers throw themselves over and tumble one time in four, runners trip one time in ten;
             // a long drop may floor anyone
             bool walkerLike = variant != ZombieVariant.Runner && variant != ZombieVariant.Hound && variant != ZombieVariant.Brute && variant != ZombieVariant.Crawler;
             vaultFall = (!onLink && h >= 0.6f && ((walkerLike && Random.value < FenceTumbleChance) || (variant == ZombieVariant.Runner && Random.value < 0.1f)))
@@ -329,7 +329,7 @@ namespace ZS
                 ZombieSounds.Play("zombie_land_fall", "body_fall", transform.position, 0.8f, 0.9f, 30f);
                 return;
             }
-            // landing next to you it lunges (Project Zomboid's fence lunge: half the time, if you are close)
+            // landing next to you it lunges (the fence lunge: half the time, if you are close)
             if (player && !Vehicle.Driven && FlatDistance(player.position) < 1.9f && Time.time - LastSeenTime < 2f && Random.value < 0.5f)
             {
                 FenceLunges++;

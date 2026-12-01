@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Rework 2: gore that changes behaviour (gore research G3, roster research ZR8 and ZR12; Dead Island's FLESH idea
+    /// Rework 2: gore that changes behaviour (gore research G3, roster research ZR8 and ZR12; the idea
     /// that the body you damage is the body that fights you).
     ///  - An arm off: its blows are weaker (×0.6); both arms off: it can't grab, only lunge and bite. A brute that loses
     ///    an arm (120 damage to it) loses its smash.

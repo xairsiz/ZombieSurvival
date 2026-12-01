@@ -15,7 +15,7 @@ namespace ZS
         /// <summary>event: manifest key</summary>
         static readonly Dictionary<string, string> keys = new Dictionary<string, string>
         {
-            // thumping (one per material, Project Zomboid's lesson: players hear the wrong surface)
+            // thumping (one per material, otherwise players hear the wrong surface)
             ["zombie_thump_door"] = "zombie_thump_door",
             ["zombie_thump_window"] = "zombie_thump_window",
             ["zombie_thump_barricade"] = "zombie_thump_planks",

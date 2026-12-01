@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 namespace ZS.Tests
 {
     /// <summary>
-    /// Rework 2, vehicles stream (2026-11-30): zombies round an occupied car (VEH007, Project Zomboid behaviour) and the
+    /// Rework 2, vehicles stream (2026-11-30): zombies round an occupied car (VEH007) and the
     /// heavy, realistic driving (VEH006). In the real Morriston scene, like GameplayTests. Photos in Logs/Shots/veh_*.png.
     /// </summary>
     public class VehicleTests
@@ -91,7 +91,7 @@ namespace ZS.Tests
                       $"car moved {Vector3.Distance(carStart, car.transform.position):0.000} m; broken-window cells {vz.BrokenCells(vz.DriverWindow)}");
             Assert.GreaterOrEqual(watch.maxAtSlots, 4, "the crowd should reach the car and take places at its panels");
             Assert.Greater(vz.Strikes, 3, "zombies at the car should beat on it");
-            Assert.AreEqual(0, vz.ReachHits, "intact glass protects the driver (PZ's exposure rule)");
+            Assert.AreEqual(0, vz.ReachHits, "intact glass protects the driver (the exposure rule)");
             Assert.AreEqual(0, probe.Violations, "no zombie part may be inside the car: " + probe.Report());
             Vector3 shift = car.transform.position - carStart; shift.y = 0f;
             Assert.Less(shift.magnitude, 0.05f, "zombies must never move the car (one-way separation)");
@@ -136,7 +136,7 @@ namespace ZS.Tests
                       $"{probe.Report()}; system pushes: agents up to {watch.maxRootPush:0.000} m, bodies up to {watch.maxBodyPush:0.000} m");
             Assert.Greater(moved, 2f, "the car should crawl forward into the crowd");
             Assert.Less(maxV, 3f, "the test drives at walking pace");
-            Assert.AreEqual(0, dead, "a walking-pace shove must not kill (PZ fixed zombies dying from low-speed impacts)");
+            Assert.AreEqual(0, dead, "a walking-pace shove must not kill (no zombies dying from low-speed impacts)");
             Assert.AreEqual(0, probe.Violations, "no zombie part may be inside the car: " + probe.Report());
             car.devManual = false;
             car.Exit();
@@ -341,7 +341,7 @@ namespace ZS.Tests
         }
         /// <summary>
         /// A flat test strip high above the map (a 2 km x 60 m slab), so every run measures the car, not the street:
-        /// the research's test scene (Unity vehicle-physics note, section N; GTA IV note, H5).
+        /// the research's test scene (Unity vehicle-physics note, section N; driving-feel note, H5).
         /// </summary>
         Vehicle CarOnStrip(string preferName, out GameObject strip)
         {
@@ -387,7 +387,7 @@ namespace ZS.Tests
         {
             // T1 and T2 of the protocol: full throttle from rest to 100 km/h (automatic shifts at the limiter), then
             // full brakes from 100 km/h to rest. Targets for the E39-type saloon from the research: 0-100 km/h 7.5-10 s
-            // (a 525i is about 8 s; the GTA IV note's heavy band 8.5-9.5 s), 100-0 km/h in 40-48 m with ABS.
+            // (a 525i is about 8 s; the research note's heavy band 8.5-9.5 s), 100-0 km/h in 40-48 m with ABS.
             var car = CarOnStrip("525i", out var strip);
             yield return new WaitForSeconds(1f);                       // settle on the springs
             Assert.IsTrue(car.PhysicsLive, "the driven car should be a live physics body");
@@ -432,7 +432,7 @@ namespace ZS.Tests
         public IEnumerator Handling_LaneChange_BodyRoll()
         {
             // T5/T7 of the protocol: a double lane change at about 70 km/h with the throttle lifted at the entry; the body
-            // rolls visibly (GTA IV feel: about 6.5 deg per g) and the car stays catchable (no spin).
+            // rolls visibly (about 6.5 deg per g) and the car stays catchable (no spin).
             var car = CarOnStrip("525i", out var strip);
             yield return new WaitForSeconds(1f);
             car.devGas = 1f;
@@ -473,7 +473,7 @@ namespace ZS.Tests
             Object.Destroy(strip);
             float gradient = maxRoll / Mathf.Max(0.05f, maxLat);
             Assert.That(maxRoll, Is.InRange(2.5f, 6.5f), "peak body roll in the lane change (master plan: 3.3 +/- 0.5 deg at 0.6 g, E39)");
-            Assert.That(gradient, Is.InRange(4.5f, 7.5f), "roll per g (GTA IV note: 5.5 deg/g for the E39-type, 6.5 for the W212)");
+            Assert.That(gradient, Is.InRange(4.5f, 7.5f), "roll per g (research note: 5.5 deg/g for the E39-type, 6.5 for the W212)");
             Assert.Less(maxSlip, 15f, "the car should stay catchable, not spin");
             Assert.Greater(maxOffset, 1.5f, "the car should actually change lanes");
         }

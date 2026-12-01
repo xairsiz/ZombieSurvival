@@ -207,7 +207,7 @@ namespace ZS
             // the friction circle (fifth playtest: "power slides don't slow down, it slides as if on ice"): tyres
             // busy holding the car sideways have less left to push it forward
             driveAccel *= Mathf.Lerp(1f, slideDrive, sideLoad);
-            // zombies pressing on the front hold a slow car back (VEH007; PZ: a car that ploughs into a horde stops)
+            // zombies pressing on the front hold a slow car back (VEH007: a car that ploughs into a horde stops)
             if (zombiesAround && speed < 3f) driveAccel *= 1f - zombiesAround.CrowdDrag;
             // engine braking (lift off in gear), brakes, handbrake, air and rolling resistance all slow it
             float engineBrake = running && throttle < 0.05f && Gear != 0 && engage > 0.5f

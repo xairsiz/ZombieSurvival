@@ -68,7 +68,7 @@ namespace ZS
             }
 
             // the dead stay dead (RC5): a cleared area is locked for 2 in-game days after its last kill, then grows back
-            // 5% a day while nobody has been near it for 2 days (Dead Island's cleared-cell lock plus Project Zomboid)
+            // 5% a day while nobody has been near it for 2 days (a cleared-cell lock plus slow regrowth)
             float gh = GameHours;
             if (dist <= regrowDistance) lastSeenHours = gh;
             if (lastGameHours >= 0f && Deficit > 0f && gh - lastKillHours >= clearedLockHours && gh - lastSeenHours >= 48f)

@@ -244,6 +244,30 @@ namespace ZS
             model.transform.SetParent(weaponPivot, false);
             ModelBuilder.SetShadows(model.gameObject, false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.receiveShadows = true;
+            EnsureViewmodelFill();
+        }
+
+        Light viewmodelFill;
+
+        /// <summary>
+        /// Rework 2 integration (2026-12-01): a small unshadowed fill light just above and right of the eye. Its 1.1 m
+        /// range reaches the hands and the held weapon, hardly the world. In a building's shade the viewmodel received
+        /// the world's shadow and 0.33 reflections, so steel, wood and the gloves read near black (melee stream's probe).
+        /// The world's shadow still darkens them indoors; the fill keeps their shape and material readable.
+        /// </summary>
+        void EnsureViewmodelFill()
+        {
+            if (viewmodelFill || !weaponPivot) return;
+            var go = new GameObject("ViewmodelFill");
+            go.transform.SetParent(weaponPivot.parent ? weaponPivot.parent : weaponPivot, false);
+            go.transform.localPosition = new Vector3(0.18f, 0.22f, -0.05f);
+            viewmodelFill = go.AddComponent<Light>();
+            viewmodelFill.type = LightType.Point;
+            viewmodelFill.range = 1.1f;
+            viewmodelFill.intensity = 0.6f;
+            viewmodelFill.color = new Color(1f, 0.96f, 0.9f);
+            viewmodelFill.shadows = LightShadows.None;
+            viewmodelFill.renderMode = LightRenderMode.ForcePixel;
         }
 
         void OnInventoryChanged()
@@ -780,7 +804,7 @@ namespace ZS
             swingTimer = 0f;
             swingHitDone = false;
             // a pause of 0.6 s starts the combo again: the jab first with the fists, the forehand first with a weapon
-            // (melee stream, research: Danger Zone's light punches alternate and reset; the machete opens forehand)
+            // (melee stream, research: light punches alternate and reset; the machete opens forehand)
             if (comboResetSeconds > 0f && Time.time - lastSwingAt > swingDuration + comboResetSeconds) punchSide = w.weaponClass == WeaponClass.Unarmed ? 0 : 1;
             lastSwingAt = Time.time;
             punchSide = 1 - punchSide;
@@ -802,7 +826,7 @@ namespace ZS
         [Header("Melee rules (rework 2: RC27, MEL7, MEL8)")]
         [Tooltip("The fists' heavy punch (the right hook) on the right mouse button")]
         public bool heavyPunchOn = true;
-        [Tooltip("The heavy punch's damage and push against a light punch (Danger Zone's 1:2)")]
+        [Tooltip("The heavy punch's damage and push against a light punch (a 1:2 ratio)")]
         public float heavyDamageMultiplier = 2f;
         [Tooltip("The heavy punch's stamina against a light punch (RC27: 12 against 5)")]
         public float heavyStaminaMultiplier = 12f / 5f;
@@ -931,7 +955,7 @@ namespace ZS
 
         /// <summary>
         /// Everything the swing sweeps through, nearest first (fourth playtest: "swing instead of hitting a single
-        /// target, like L4D2"). A wide arc in front of the view for bats, blades and bars; fists hit one. A target
+        /// target"). A wide arc in front of the view for bats, blades and bars; fists hit one. A target
         /// counts as a headshot only when the head is close to where you aimed.
         /// </summary>
         List<MeleeTarget> MeleeTargets(WeaponDefinition w, Vector3 origin, Vector3 dir)

@@ -44,7 +44,7 @@ namespace ZS
     }
 
     /// <summary>
-    /// Rework 2, ZOM4: zombies at a car (Project Zomboid: they thump the panel where you are visible instead of clipping
+    /// Rework 2, ZOM4: zombies at a car (they thump the panel where you are visible instead of clipping
     /// into the body). The `ThumpVehicle` state is entered when the zombie is after the player who sits in a car that is
     /// within 20 m and in sight, or that has stood still within 30 m for 3 s (sound alone sends it to where the noise was
     /// made, not to the car). It walks to a place round the car, faces it and strikes on its type's cadence:

@@ -219,7 +219,7 @@ namespace ZS.EditorTools
             // the first render after a domain reload has stale lighting and fog globals (it came out white): throw it away
             Shot("00_warmup", new Vector3(0f, 3f, 0f), new Vector3(10f, 3f, 10f));
             System.IO.File.Delete(System.IO.Path.Combine(dir, "Kit_00_warmup.png"));
-            // along the north terrace from the far pavement (the L4D2 "street" read)
+            // along the north terrace from the far pavement (the "street" read)
             Shot("01_street_north", new Vector3(-30f, Y(-30f) + eye, -5.2f), new Vector3(10f, Y(10f) + 3.2f, 7.5f));
             Shot("02_street_up_the_hill", new Vector3(-44f, Y(-44f) + eye, 0.5f), new Vector3(0f, Y(0f) + 3.5f, 4f));
             Shot("03_street_south", new Vector3(30f, Y(30f) + eye, 5.0f), new Vector3(-10f, Y(-10f) + 3f, -8f));

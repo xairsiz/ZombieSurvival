@@ -5,7 +5,7 @@ namespace ZS
     /// <summary>
     /// Gunshots, footsteps and melee hits make noise; zombies inside the radius come to investigate.
     /// Rework 2: each noise has a kind and a volume and goes through <see cref="ZombieNoise"/>, where every zombie checks
-    /// it against its own hearing (Project Zomboid style). The two-argument call is unchanged for existing callers.
+    /// it against its own hearing. The two-argument call is unchanged for existing callers.
     /// </summary>
     public static class NoiseSystem
     {

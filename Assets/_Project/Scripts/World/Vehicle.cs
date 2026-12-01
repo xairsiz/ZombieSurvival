@@ -270,7 +270,7 @@ namespace ZS
         }
 
         /// <summary>Gets out. <paramref name="side"/>: +1 the right door, -1 the left, 0 the driver's door unless a zombie
-        /// stands at it (then the far door, PZ's blocked exit).</summary>
+        /// stands at it (then the far door: the blocked exit).</summary>
         public void Exit(int side = 0)
         {
             if (Driven != this) return;
@@ -643,7 +643,7 @@ namespace ZS
                 bool huge = z.variant == ZombieVariant.Giant, big = z.variant == ZombieVariant.Brute;
                 var id = z;
                 // once per body per contact (rework 2): the old rule took speed x 11 every frame the body stayed in front
-                // of the bumper, so even a slow roll killed (PZ had to fix "zombies dying from low-speed impacts")
+                // of the bumper, so even a slow roll killed (survival sims had to fix "zombies dying from low-speed impacts")
                 if (struck.TryGetValue(id, out float lastHit) && Time.time - lastHit <= 0.6f) continue;
                 struck[id] = Time.time;
                 Vector3 at = z.transform.position + Vector3.up;
@@ -783,7 +783,7 @@ namespace ZS
             if (fp) { CockpitCamera(cam); camSmoothRot = cam.rotation; CameraFeel(cam, true, dt); return; }
             lookPitch = Mathf.Clamp(lookPitch, -18f, 40f);
             Vector3 focus = transform.position + Vector3.up * (halfExtents.y * 2f + 0.5f);
-            // the chase camera trails the car's heading by about 0.35 s (rework 2, VEH11; GTA IV's camera is not rigid):
+            // the chase camera trails the car's heading by about 0.35 s (rework 2, VEH11; a good chase camera is not rigid):
             // a bend shows the body leaning, a slide shows the tail stepping out
             chaseYaw = Mathf.LerpAngle(chaseYaw, yaw, 1f - Mathf.Exp(-dt / 0.35f));
             Quaternion orbit = Quaternion.Euler(12f + lookPitch, chaseYaw + lookYaw, 0f);

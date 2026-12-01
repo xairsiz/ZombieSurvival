@@ -5,13 +5,13 @@ using UnityEngine.InputSystem;
 namespace ZS
 {
     /// <summary>
-    /// The player held by zombies (rework 2; research "Project Zomboid zombie AI, senses and hordes" §5 and spec 10):
+    /// The player held by zombies (rework 2; research "zombie AI, senses and hordes" §5 and spec 10):
     ///  - an ordinary zombie's attack is a lunge and a grab: a scratch on contact, then it holds you (you can barely
     ///    move) and bites when the escape window runs out (1.3 s from the front, 0.75 s from behind);
     ///  - break free with a shove (Space while held, or <see cref="Shove"/> from the melee code), a melee hit on the one
     ///    holding you, or by killing it; a shoved zombie stumbles back or falls;
-    ///  - three or more holding you from at least two sides drag you down (heavy damage and bleeding; Project Zomboid's
-    ///    drag-down is death, here it is near it).
+    ///  - three or more holding you from at least two sides drag you down (heavy damage and bleeding; the
+    ///    research's drag-down is death, here it is near it).
     /// The HUD can read <see cref="Grabbed"/> and <see cref="EscapeLeft"/> to show the shove prompt.
     /// </summary>
     public static class PlayerGrab
@@ -37,7 +37,7 @@ namespace ZS
         public static int DragDowns { get; private set; }
         public static float LastShove { get; private set; } = -10f;
 
-        /// <summary>Shoves have a short recovery (Left 4 Dead's shove fatigue counts shoves only).</summary>
+        /// <summary>Shoves have a short recovery (shove fatigue counts shoves only).</summary>
         public static float ShoveCooldown = 0.55f;
         public static bool DragDownEnabled = true;
         public static int DragDownHolders = 3;

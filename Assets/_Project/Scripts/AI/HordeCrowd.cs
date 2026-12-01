@@ -295,7 +295,7 @@ namespace ZS
         public static int GroupCount { get; private set; }
         public static int LargestGroup { get; private set; }
 
-        /// <summary>Group size: 20, ±50% per group (Project Zomboid's rally groups).</summary>
+        /// <summary>Group size: 20, ±50% per group (rally groups).</summary>
         public static int GroupSize = 20;
         public const float JoinRange = 20f, LeaderSpacing = 15f;
         readonly Dictionary<Zombie, int> members = new Dictionary<Zombie, int>(64);
@@ -305,7 +305,7 @@ namespace ZS
                                       && (z.CurrentState == Zombie.State.Idle || z.CurrentState == Zombie.State.Wander);
 
         /// <summary>
-        /// Once a second: idle zombies gather round leaders (Project Zomboid's rally groups: about 20, travelling up to
+        /// Once a second: idle zombies gather round leaders (rally groups: about 20, travelling up to
         /// 20 m to join, leaders 15 m apart), so the dead stand in packs with empty streets between them; a leader's
         /// drift towards noise takes its pack along. Not for the blind, crawlers or hounds (loners).
         /// </summary>

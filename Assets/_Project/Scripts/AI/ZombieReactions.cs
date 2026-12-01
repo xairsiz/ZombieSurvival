@@ -149,7 +149,7 @@ namespace ZS
                 {
                     Vector3 at = onAxis + n * r * 0.92f;
                     if (wounds.Count >= MaxWounds) { if (wounds[0]) Destroy(wounds[0]); wounds.RemoveAt(0); }
-                    // the wound's shape follows the weapon (rework 2; L4D2 and Dead Island scale wounds by weapon): a blade
+                    // the wound's shape follows the weapon (rework 2; wounds scale by weapon): a blade
                     // leaves a long gash across the swing, blunt a wide dark bruise, a bullet a small hole
                     bool blade = info.melee && info.weapon && info.weapon.id == "machete";
                     var w = gore.WoundBlob(bone, at, n, size, size * 0.42f);

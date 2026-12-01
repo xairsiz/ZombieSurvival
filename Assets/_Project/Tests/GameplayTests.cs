@@ -1821,7 +1821,7 @@ namespace ZS.Tests
         [UnityTest]
         public IEnumerator Melee_SwingHitsEveryoneInTheArc()
         {
-            // fourth playtest: "make the melee tools swing instead of hitting a single target like in l4d2"
+            // fourth playtest: "make the melee tools swing instead of hitting a single target"
             var p = Lane(10f, out var dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
             yield return null;
@@ -1868,7 +1868,7 @@ namespace ZS.Tests
         [UnityTest]
         public IEnumerator Rush_ComesFromEverySide_AndKnowsWhereYouAre()
         {
-            // fourth playtest: L4D2-style hordes, "a LOT of zombies come all at once from everywhere"
+            // fourth playtest: big hordes, "a LOT of zombies come all at once from everywhere"
             var p = Lane(10f, out var dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
             yield return null;

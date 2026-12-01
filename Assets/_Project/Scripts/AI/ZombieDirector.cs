@@ -31,7 +31,7 @@ namespace ZS
         public Vector2 hordeDistance = new Vector2(65f, 95f);
         [Tooltip("Minimum seconds between hordes")] public float hordeCooldown = 150f;
 
-        [Header("Rush (Left 4 Dead style mob)")]
+        [Header("Rush (mob)")]
         [Tooltip("Zombies in a rush on day 1")] public int rushSize = 30;
         [Tooltip("More per day")] public int rushPerDay = 4;
         public int rushMax = 60;
@@ -202,7 +202,7 @@ namespace ZS
                 if (z && z.IsChasing && (z.transform.position - player).sqrMagnitude < 400f) n++;
             Engaged = n;
             if (n > 0) lastEngagedTime = Time.time;
-            // intensity only drains while nothing is on the player (L4D), all of it in about 30 s
+            // intensity only drains while nothing is on the player, all of it in about 30 s
             if (Engaged == 0) Intensity = Mathf.Max(0f, Intensity - 100f / Mathf.Max(1f, pacing.fullDecaySeconds) * dt);
 
             // loud noises (gunshots, horns, crashes) build heat that fades; enough of it brings a horde to look
@@ -218,7 +218,7 @@ namespace ZS
             }
             NoiseHeat *= Mathf.Pow(0.5f, dt / Mathf.Max(1f, pacing.noiseHeatHalfLife));
 
-            if (HordeNightActive) return;      // horde nights have their own pacing (like L4D's bosses)
+            if (HordeNightActive) return;      // horde nights have their own pacing (like boss events)
             if (!pacing.enabled)
             {
                 // the old director: always building up, rushes on their timer
@@ -235,7 +235,7 @@ namespace ZS
                     if (Intensity >= peakIntensity && Time.time - PhaseStarted >= pacing.minBuildUp) SetPhase(Phase.Peak, $"intensity {Intensity:0}", Random.Range(peakHold.x, peakHold.y));
                     break;
                 case Phase.Peak:
-                    // hold the peak, then wait for a natural break in the fight before relaxing (L4D's peak fade)
+                    // hold the peak, then wait for a natural break in the fight before relaxing (the peak fade)
                     if (Time.time >= phaseUntil && !RushInProgress && !CrescendoActive && Intensity < peakIntensity * pacing.peakExitShare
                         && Time.time - lastEngagedTime >= pacing.peakExitQuiet)
                         SetPhase(Phase.Relax, "the fight died down", Random.Range(relaxTime.x, relaxTime.y));
@@ -485,7 +485,7 @@ namespace ZS
         }
 
         /// <summary>
-        /// A rush, the way Left 4 Dead calls a mob (fourth playtest: "horde is too small... a LOT of zombies come all
+        /// A rush, the director calling a mob (fourth playtest: "horde is too small... a LOT of zombies come all
         /// at once from everywhere"): a scream and a warning, then 30 (more every day, up to 60) pour in from three or
         /// four directions at once, running, and all of them know where you are for over a minute.
         /// </summary>
@@ -519,7 +519,7 @@ namespace ZS
             var spots = new System.Collections.Generic.List<Vector3>();
             var sideOf = new System.Collections.Generic.List<int>();
             var gm = GameManager.I;
-            // one side is always behind where the player is looking (L4D: most mobs come from behind)
+            // one side is always behind where the player is looking (most mobs come from behind)
             float start = gm && gm.Player ? BehindBearing(gm.Player.transform.position) + Random.Range(-30f, 30f) : Random.value * 360f;
             for (int s = 0; s < sides && gm && gm.Player; s++)
             {

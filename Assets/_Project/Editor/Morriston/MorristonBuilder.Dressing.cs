@@ -6,7 +6,7 @@ using ZS.EditorTools.World;
 namespace ZS.EditorTools
 {
     /// <summary>
-    /// Rework 2 (MAP008): the set dressing of Morriston's streets at Left 4 Dead 2 density, telling the outbreak's
+    /// Rework 2 (MAP008): the set dressing of Morriston's streets at high density, telling the outbreak's
     /// story. The numbers come from the research notes (per 10 m of street, per side):
     /// - the gutter: leaves, silt and litter in a continuous line, a drain gully every 20-28 m with a puddle at half of
     ///   them; patched and cracked tarmac, oil where cars stood;

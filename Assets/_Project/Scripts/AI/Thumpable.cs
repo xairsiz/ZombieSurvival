@@ -5,7 +5,7 @@ using UnityEngine.AI;
 namespace ZS
 {
     /// <summary>
-    /// Something zombies bang on until it gives way (rework 2; research "Project Zomboid zombie AI, senses and hordes"
+    /// Something zombies bang on until it gives way (rework 2; research "zombie AI, senses and hordes"
     /// §4 and "Zombie roster and behaviours" ZR5-ZR6): a door, a window, planks, metal bars, a shutter or a fence. Put it
     /// on the blocking object (with its collider); it carves the navmesh while it stands, so a zombie whose way to you
     /// runs through it walks up and thumps it. Each thump is a 25 m noise that brings more of them. When its health is
@@ -13,7 +13,7 @@ namespace ZS
     /// vanish, and a child named "Broken" (if any) is shown.
     ///
     /// Health (ZR5): an interior door 120, a wooden back door 300, a uPVC front door 450, a shop shutter 1,200, a sash
-    /// window 30; each plank nailed over it 150 and the thing behind takes nothing until the planks are gone (PZ).
+    /// window 30; each plank nailed over it 150 and the thing behind takes nothing until the planks are gone.
     /// A thump does 4 for a walker, 3 for a runner, 30 for a brute, 120 for a giant, every 1.4-2.0 s: one walker opens a
     /// front door in about 3 minutes, six in about half a minute, a brute in about 26 s. Panel and chain-link fences
     /// only give to a crowd of 8 pressing on them (or a brute); at most six zombies beat on one door at a time.
@@ -83,7 +83,7 @@ namespace ZS
                 case Kind.Shutter: return 1200f;
                 case Kind.Window: return 30f;
                 case Kind.Barricade: return 0f;            // only its planks
-                case Kind.MetalBars: return 450f;          // 3 planks' worth (Project Zomboid's 1,000 / 3,000 / 5,000)
+                case Kind.MetalBars: return 450f;          // 3 planks' worth (research tiers 1,000 / 3,000 / 5,000)
                 case Kind.MetalSheet: return 800f;         // the master plan's value (ZOM5)
                 default: return 90f;                       // a panel or chain-link fence (a brute: 3 thumps)
             }
@@ -223,7 +223,7 @@ namespace ZS
 
         void UpdateSight()
         {
-            // up to two planks over a window still let them see through; three or four block it (Project Zomboid)
+            // up to two planks over a window still let them see through; three or four block it
             if (kind == Kind.Window || kind == Kind.Barricade) seeThrough = planksLeft <= 2;
         }
 

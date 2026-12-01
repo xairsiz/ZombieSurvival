@@ -3,13 +3,13 @@ using UnityEngine.AI;
 
 namespace ZS
 {
-    /// <summary>How well a zombie sees (rolled per zombie at spawn, Project Zomboid style).</summary>
+    /// <summary>How well a zombie sees (rolled per zombie at spawn).</summary>
     public enum SightSense { Poor, Normal, Eagle, None }
     /// <summary>How well a zombie hears.</summary>
     public enum HearingSense { Poor, Normal, Pinpoint }
 
     /// <summary>
-    /// Rework 2: senses and memory (research "Project Zomboid zombie AI, senses and hordes" §1-3 and specs 5-7).
+    /// Rework 2: senses and memory (research "zombie AI, senses and hordes" §1-3 and specs 5-7).
     ///  - Every zombie rolls its own sight and hearing (Eagle/Pinpoint 10%, Normal 45%, Poor 45%) and memory (Long 60 s,
     ///    Normal 30 s, Short 12 s), so a horde arrives as a trickle: the sharp ones first.
     ///  - Sight is a cone (full to 70 degrees, half to 110, nothing behind) whose reach shrinks in the dark (unless your
@@ -238,7 +238,7 @@ namespace ZS
                     if (Time.time - LastSeenTime < 0.5f || Rushing) return false;
                     break;
                 case State.Thump:
-                    // Project Zomboid 42.9: a loud, non-zombie sound behind a thumping zombie pulls it off, unless it saw
+                    // a loud, non-zombie sound behind a thumping zombie pulls it off, unless it saw
                     // you in the last 5 s
                     if (ev.sourceIsZombie || Time.time - LastSeenTime < 5f || ev.volume < 30f || d2 > 30f * 30f || Vector3.Dot(d3, transform.forward) > 0f) return false;
                     EndThump(false);

@@ -7,7 +7,7 @@ namespace ZS
 {
     /// <summary>
     /// Zombies round a car with someone in it (VEH007; eighth playtest: "zombies collide into the car when they hit it
-    /// and when they're close. I want them to behave like Project Zomboid while I'm in a vehicle").
+    /// and when they're close. I want them to behave believably while I'm in a vehicle").
     ///
     /// Why they were inside the car: the driver sits at the car's centre and every chaser's destination was the driver.
     /// The car's NavMeshObstacle was switched off on getting in and the car is not part of the navmesh, so the ground
@@ -16,7 +16,7 @@ namespace ZS
     /// 0.6 m past the body, through the doors. This component replaces all of that while the car is occupied:
     ///   - a hull measured from the drawn body and wheels (a grid of half-widths per slice and height, car-local),
     ///   - attack places at the doors' glass, the bonnet and the boot, one zombie each, chosen nearest first with a pull
-    ///     toward the driver's side and toward panels that are already cracked (PZ: they beat on the part of the car
+    ///     toward the driver's side and toward panels that are already cracked (they beat on the part of the car
     ///     where they see you); the rest wait on a ring 1.3 m out,
     ///   - one-way hard separation every frame after the agents and the Animator have moved: the agent is moved out of
     ///     the hull, and if any bone of the posed body is inside, the whole body is moved out along the panel's normal
@@ -617,7 +617,7 @@ namespace ZS
 
         /// <summary>
         /// Four times a second: every chaser in range keeps its place or claims the best free one (nearest first; the
-        /// driver's side and cracked panels pull, PZ: they beat on the part of the car where they see you); the rest
+        /// driver's side and cracked panels pull: they beat on the part of the car where they see you); the rest
         /// take ring places. Places off the navmesh (a wall beside the car) are shut.
         /// </summary>
         void Assign()
@@ -873,7 +873,7 @@ namespace ZS
             }
             LastRootPush = rootMax;
             LastBodyPush = bodyMax;
-            // the crowd at the front holds the car back (PZ: a car that ploughs into a horde slows and stops)
+            // the crowd at the front holds the car back (a car that ploughs into a horde slows and stops)
             float drag = pressing >= 6 ? 1f : pressing * 0.12f;
             CrowdDrag = Mathf.MoveTowards(CrowdDrag, drag, dt * 4f);
         }
@@ -1003,7 +1003,7 @@ namespace ZS
                 for (int s = 0; s < slots.Length; s++) if (slots[s].panel == p) { ShowGlass((int)p, s); break; }
         }
 
-        /// <summary>A seat is open to the zombies when its window is gone (PZ's rule; doors stay shut).</summary>
+        /// <summary>A seat is open to the zombies when its window is gone (the exposure rule; doors stay shut).</summary>
         public bool DriverExposed => glass[(int)DriverWindow] == Glass.Shattered;
 
         // ------------------------------------------------------------------ grabs and pull-outs

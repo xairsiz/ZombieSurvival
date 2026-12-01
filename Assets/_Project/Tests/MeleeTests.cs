@@ -53,6 +53,12 @@ namespace ZS.Tests
             yield return new WaitForSeconds(0.8f);
             var cam = Camera.main;
             LargestParticle = 0f;
+            // the world's own see-through meshes (merged grime and floor decals, glass) exist before any swing; their
+            // merged bounds can enclose the camera, which the bounds measure reads as the whole view (integration,
+            // 2026-12-01: "Dress_Grime covers 100%"). Only what appears during the swing counts as a swing effect.
+            worldSeeThrough = new HashSet<Renderer>();
+            foreach (var r0 in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (!(r0 is ParticleSystemRenderer)) worldSeeThrough.Add(r0);
             float worst = 0f, worstWhite = 0f;
             string worstWhat = "";
 
@@ -97,7 +103,7 @@ namespace ZS.Tests
 
         // ------------------------------------------------------------------ the fists (eighth playtest item 9)
         /// <summary>
-        /// "My right wrist bends crooked: make proper fists like CS:GO Danger Zone." Every fists clip (idle, walk, run,
+        /// "My right wrist bends crooked: make proper fists." Every fists clip (idle, walk, run,
         /// jab, cross, inspect) keeps both wrists straight: measured on every frame (30 a second) of the clips the game
         /// plays, from the arms' bind poses (the forearm a straight wrist gives, carried by the hand, against the real
         /// forearm), and the importer's own numbers agree. Photos of several frames of each clip.
@@ -167,7 +173,7 @@ namespace ZS.Tests
         }
 
         /// <summary>
-        /// Phase 2 (research: Danger Zone's light punches alternate and reset; hit-stop by weapon): left jab, right
+        /// Phase 2 (research: light punches alternate and reset; hit-stop by weapon): left jab, right
         /// cross, left jab while the button is kept up; after a pause the combo starts with the jab again. A punch that
         /// lands freezes the arms (hit-stop) and the zombie takes the damage.
         /// </summary>
@@ -337,6 +343,7 @@ namespace ZS.Tests
         /// </summary>
         /// <summary>The biggest share of the view one particle has drawn (since the test reset it).</summary>
         static float LargestParticle;
+        static HashSet<Renderer> worldSeeThrough;
 
         static float TransparentCover(Camera cam, float near, List<string> log)
         {
@@ -371,6 +378,7 @@ namespace ZS.Tests
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
             {
                 if (r is ParticleSystemRenderer || !r.enabled || !r.isVisible && !Application.isBatchMode) continue;
+                if (worldSeeThrough != null && worldSeeThrough.Contains(r)) continue;   // world dressing, not a swing effect
                 var m = r.sharedMaterial;
                 if (!m || m.renderQueue < 2501) continue;
                 var b = r.bounds;

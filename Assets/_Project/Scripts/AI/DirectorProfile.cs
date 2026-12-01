@@ -3,9 +3,9 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// The director's tempo in data (remaster ZD1; Valve's numbers from Booth's AIIDE 2009 deck): a calm start, a
+    /// The director's tempo in data (remaster ZD1; numbers from the AI-director research): a calm start, a
     /// build-up of at least 15 s, a peak held 3-5 s that ends at a natural break (intensity under 90% and nothing on the
-    /// player for 2 s), then 30-45 s of relax with no rushes and few new zombies. Intensity is 0-100 (L4D's 0-1): damage
+    /// player for 2 s), then 30-45 s of relax with no rushes and few new zombies. Intensity is 0-100 (the research uses 0-1): damage
     /// taken as a share of health, and kills within 3-10 m; it drains fully in about 30 s once nothing is on the player.
     /// Rush and horde-night sizes are the game's own and are not changed here. Off: the old timer-only director.
     /// </summary>

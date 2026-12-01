@@ -7,7 +7,7 @@ namespace ZS
     public enum NoiseKind { Generic, Footstep, FootstepSneak, Gunshot, Melee, Voice, Thump, Vehicle, Alarm, Impact, Lure }
 
     /// <summary>
-    /// One noise as the zombies hear it (rework 2; research "Project Zomboid zombie AI, senses and hordes" §1):
+    /// One noise as the zombies hear it (rework 2; research "zombie AI, senses and hordes" §1):
     /// a radius (how far it carries) and a volume (how attractive it is, used to rank two sounds heard together),
     /// separate from the audio clip that plays. The audio stream should give each sound an audible range close to its
     /// radius ("what you hear is what they hear").
@@ -26,16 +26,16 @@ namespace ZS
     /// <summary>
     /// The zombies' side of <see cref="NoiseSystem"/> (rework 2):
     ///  - every noise goes to every zombie, which checks it against its own hearing (profile, distance, rolls);
-    ///  - loud noises made indoors carry less far (×0.7), as in Project Zomboid;
+    ///  - loud noises made indoors carry less far (×0.7);
     ///  - repeated loud noise heats the map in 32 m cells; the heat fades with a 90 s half-life. Idle zombies far
     ///    beyond a noise's radius drift towards hot cells, so gunfire in one street slowly pulls the neighbourhood's
-    ///    dead there (Project Zomboid's virtual zombies follow sounds up to 100 tiles; horde drift).
+    ///    dead there (in the research, off-screen zombies follow sounds up to 100 tiles; horde drift).
     /// </summary>
     public static class ZombieNoise
     {
         public const float CellSize = 32f;
         public const float HeatHalfLife = 90f;
-        /// <summary>Multiplier on every noise radius (Project Zomboid's firearm multiplier runs 0.2-2).</summary>
+        /// <summary>Multiplier on every noise radius (the research's firearm multiplier runs 0.2-2).</summary>
         public static float NoiseScale = 1f;
         /// <summary>The last noise a zombie could act on (tests, debug overlay).</summary>
         public static NoiseEvent Last;
