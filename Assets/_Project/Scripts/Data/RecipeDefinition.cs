@@ -35,7 +35,7 @@ namespace ZS
         [Min(0.1f)] public float craftSeconds = 3f;
         [Tooltip("Optional: highest weapon mastery level (any weapon) needed to learn this recipe. 0 = always known.")]
         [Range(0, 10)] public int requiredMastery = 0;
-        [Tooltip("Learned only from a blueprint found in the world (rework 2: Dead Island's workbench blueprints, Unturned's recipes)")]
+        [Tooltip("Learned only from a blueprint found in the world (rework 2, master plan SUR12)")]
         public bool needsBlueprint;
         [Tooltip("Level of its trade (Carpentry, Gunsmithing, First Aid or Mechanics: PlayerSkills.TradeOf) needed, 0-5 (rework 2)")]
         [Range(0, 5)] public int requiredSkill;

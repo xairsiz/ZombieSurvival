@@ -39,7 +39,7 @@ namespace ZS
         public bool InBackpack(int i) => backpack && i >= BagSlotsStart && i < Capacity;
 
         /// <summary>Felt weight in kg: items packed in the worn backpack count less by its weight reduction, plus the
-        /// bag itself (rework 2; Project Zomboid's `contents x (1 - WR) + bag`).</summary>
+        /// bag itself (rework 2; `contents x (1 - WR) + bag`, with WR 0 by the master plan).</summary>
         public float CarriedWeight()
         {
             float total = 0f;

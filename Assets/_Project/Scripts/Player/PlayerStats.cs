@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// The player's body (rework 2: Project Zomboid's depth at Unturned's pace; numbers settled by the master plan,
+    /// The player's body (rework 2: a deep body sim at a brisk pace; numbers settled by the master plan,
     /// SUR3-SUR8). Health, hunger, thirst, tiredness and stamina here; wounds, pain and infection in
     /// PlayerStats.Wounds.cs; carried weight in PlayerStats.Load.cs; sleep in PlayerStats.Sleep.cs; every number in
     /// <see cref="SurvivalRules"/>. Needs and healing run on in-game hours. <see cref="Tick"/> is the whole simulation

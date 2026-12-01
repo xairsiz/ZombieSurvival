@@ -17,10 +17,10 @@ namespace ZS
     public enum HurtSource { Other, Zombie, Fall, Crash }
 
     /// <summary>
-    /// The survival rules (rework 2: "a mix of Unturned and Project Zomboid"; numbers settled by the master plan,
+    /// The survival rules (rework 2: the owner's sandbox-survival hybrid; numbers settled by the master plan,
     /// SUR1-SUR14). Everything a preset or a switch can change reads <see cref="WorldRules"/> (rule R27: every rule change
     /// behind a data switch); the level tables and per-wound numbers below are fixed design data. Rates run on in-game
-    /// hours like Project Zomboid's needs, so they hold whatever the day length. The source of each value is in the vault
+    /// hours, so they hold whatever the day length. The source of each value is in the vault
     /// note "Rework 2 - Survival rules (2026-11-30)" and the register "Design - Rework 2 rule-change register".
     /// </summary>
     public static class SurvivalRules
@@ -75,9 +75,9 @@ namespace ZS
         public const float ExertHungerMult = 1.3f, ExertThirstMult = 1.5f, ExertSeconds = 3f;
         public const float SleepHungerMult = 0.5f, SleepThirstMult = 0.3f;
 
-        /// <summary>Hunger levels on the food left (100 = sated): Project Zomboid's 15 / 25 / 45 / 70 of need (SUR3).</summary>
+        /// <summary>Hunger levels on the food left (100 = sated): 15 / 25 / 45 / 70 of need (SUR3).</summary>
         public static readonly float[] HungerLevels = { 85f, 75f, 55f, 30f };
-        /// <summary>Thirst levels on the water left: Project Zomboid's 12 / 25 / 70 / 84 of need.</summary>
+        /// <summary>Thirst levels on the water left: 12 / 25 / 70 / 84 of need (SUR3).</summary>
         public static readonly float[] ThirstLevels = { 88f, 75f, 30f, 16f };
         /// <summary>Health regeneration multiplier by hunger or thirst level (the worse of the two counts).</summary>
         public static readonly float[] NeedRegen = { 1f, 0.75f, 0.5f, 0f, 0f };
@@ -99,7 +99,7 @@ namespace ZS
 
         // ------------------------------------------------------------------ fatigue (0 = rested, 100 = exhausted); Hardcore only (SUR1)
         public static bool FatigueOn => W.fatigueOn;
-        /// <summary>Tiredness per in-game hour awake (Project Zomboid research S15: +4; Tired after about 15 hours).</summary>
+        /// <summary>Tiredness per in-game hour awake (survival research S15: +4; Tired after about 15 hours).</summary>
         public const float FatiguePerHour = 4f;
         public const float FatigueExertMult = 1.5f, FatigueStart = 10f;
         public static readonly float[] FatigueLevels = { 60f, 70f, 80f, 90f };
@@ -128,7 +128,7 @@ namespace ZS
         /// <summary>Per hit that breaks the skin: scratch 55%, laceration 35%, bite 10%.</summary>
         public const float BiteShare = 0.10f, LacerationShare = 0.35f;
         /// <summary>Chance a wound carries the zombie infection (RC13): Story 0 / 10 / 100%, Survivor and Hardcore
-        /// Project Zomboid's 7 / 25 / 100%; 0 with the infection switched off.</summary>
+        /// 7 / 25 / 100%; 0 with the infection switched off.</summary>
         public static float InfectChance(WoundType t)
         {
             if (!W.infectionOn) return 0f;
@@ -181,7 +181,7 @@ namespace ZS
         public const float InfectedWoundDamage = 0.02f;
 
         // ------------------------------------------------------------------ zombie infection (no cure; SUR5)
-        /// <summary>In-game hours from infection to death: Project Zomboid's "2-3 days", x the preset's timeline (Story 1.5).</summary>
+        /// <summary>In-game hours from infection to death: two to three days, x the preset's timeline (Story 1.5).</summary>
         public static Vector2 InfectionLifespan => new Vector2(48f, 72f) * Mathf.Max(0.1f, W.infectionTimeline);
         /// <summary>Progress at which each symptom level starts (25 / 50 / 75 / 90%).</summary>
         public static readonly float[] InfectionLevels = { 0.25f, 0.5f, 0.75f, 0.9f };
@@ -199,7 +199,7 @@ namespace ZS
         public const float LegFractureMove = 0.7f, SplintedLegMove = 0.85f;
         public const float ArmFractureMelee = 0.6f, SplintedArmMelee = 0.85f;
 
-        // ------------------------------------------------------------------ encumbrance (RC8, kg drains stamina; DayZ's model)
+        // ------------------------------------------------------------------ encumbrance (RC8, kg drains stamina)
         public static bool EncumbranceOn => W.encumbranceOn;
         /// <summary>Weight carried with no effect (+3 kg per Pack Mule rank).</summary>
         public static float FreeLoad => W.freeLoadKg;

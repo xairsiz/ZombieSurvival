@@ -5,31 +5,22 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// How dangerous and how rich a kind of place is (rework 2: Project Zomboid's place-specific loot and Unturned's
-    /// tiers towards military sites). Higher tiers hold better kit in better condition, and the dead guard them.
+    /// How dangerous and how rich a kind of place is (rework 2, master plan SUR7: loot by place, and better tiers
+    /// towards military sites). Higher tiers hold better kit in better condition, and the dead guard them.
     /// New values go at the end: assets store the index.
     /// </summary>
     public enum LootTier { Residential, Commercial, Industrial, Emergency, Military }
 
-    /// <summary>World-wide loot rules: a rarity dial per item category, like Project Zomboid's sandbox loot settings
-    /// (a float, not coarse presets: players found Rare to Normal a 3x jump). 1 = as authored.</summary>
+    /// <summary>World-wide loot rules: a rarity dial per item category, like a sandbox loot setting
+    /// (a float, not coarse presets: players found Rare to Normal a 3x jump). 1 = as authored. The dials live in
+    /// WorldRules.lootDials (master plan SUR7, R27).</summary>
     public static class LootRules
     {
-        static readonly float[] categoryMultiplier = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+        public static float Multiplier(ItemCategory c) => W.LootDialFor(c);
 
-        public static float Multiplier(ItemCategory c)
-        {
-            int i = (int)c;
-            return i >= 0 && i < categoryMultiplier.Length ? categoryMultiplier[i] : 1f;
-        }
+        public static void SetMultiplier(ItemCategory c, float m) => W.SetLootDial(c, m);
 
-        public static void SetMultiplier(ItemCategory c, float m)
-        {
-            int i = (int)c;
-            if (i >= 0 && i < categoryMultiplier.Length) categoryMultiplier[i] = Mathf.Max(0f, m);
-        }
-
-        public static void ResetMultipliers() { for (int i = 0; i < categoryMultiplier.Length; i++) categoryMultiplier[i] = 1f; }
+        public static void ResetMultipliers() => W.lootDials.Clear();
 
         // ------------------------------------------------------------------ restocking (master plan SUR7, RC10; WorldRules)
         static WorldRules W => WorldRules.Active;
@@ -48,14 +39,14 @@ namespace ZS
         public static float CountMultiplier => W.lootMultiplier;
 
         // ------------------------------------------------------------------ condition and rounds (SUR7)
-        /// <summary>Condition range of a weapon or tool found anywhere: 10-90% (Unturned's spawn quality).</summary>
+        /// <summary>Condition range of a weapon or tool found anywhere: 10-90% (SUR7).</summary>
         public static Vector2 ConditionRange(LootTier t) => new Vector2(0.10f, 0.90f);
 
         /// <summary>Chance a found weapon is in perfect condition.</summary>
         public static float PristineChance(LootTier t) => 0.10f;
 
         /// <summary>A found gun's magazine is 25% full on average (Story 50%, Hardcore 15%: WorldRules.gunMagazineFill),
-        /// and full 5% of the time (SUR7, RC11; Unturned).</summary>
+        /// and full 5% of the time (SUR7, RC11).</summary>
         public static int FoundAmmo(WeaponDefinition w)
         {
             if (w == null || !w.IsFirearm) return 0;

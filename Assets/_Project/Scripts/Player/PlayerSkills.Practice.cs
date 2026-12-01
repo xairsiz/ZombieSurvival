@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ZS
 {
-    /// <summary>Trades that grow by doing (rework 2 master plan SUR13; Project Zomboid's skills in five levels).
+    /// <summary>Trades that grow by doing (rework 2 master plan SUR13; five levels each).
     /// Values are saved by name: new ones go anywhere, but never rename one.</summary>
     public enum PracticeSkill { Carpentry, Mechanics, FirstAid, Gunsmithing }
 

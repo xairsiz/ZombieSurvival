@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// A blueprint found in the world (rework 2): reading it teaches its recipes for good, like the blueprints that sit
-    /// on a shelf next to a workbench in Dead Island. The knowledge stays with the character through death (it is saved
+    /// A blueprint found in the world (rework 2): reading it teaches its recipes for good; they turn up near
+    /// workbenches and in sheds and garages. The knowledge stays with the character through death (it is saved
     /// in skills.json); the paper is used up.
     /// </summary>
     [CreateAssetMenu(menuName = "Zombie Survival/Blueprint", fileName = "Blueprint")]

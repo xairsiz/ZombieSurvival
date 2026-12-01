@@ -15,7 +15,7 @@ namespace ZS
         public string stationName = "Workbench";
         [Tooltip("How close you have to be to use it")] public float useRange = 3.5f;
 
-        /// <summary>A station's tools count within 8 m (rework 2, master plan RC17: Unturned's tested radius; it was
+        /// <summary>A station's tools count within 8 m (rework 2, master plan RC17: a tested radius from the research; it was
         /// 3.5 m; WorldRules.stationReach). Stations placed with a longer range keep it.</summary>
         public float Reach => Mathf.Max(useRange, WorldRules.Active.stationReach);
 

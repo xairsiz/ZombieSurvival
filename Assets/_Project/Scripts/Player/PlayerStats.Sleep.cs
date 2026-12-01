@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ZS
 {
-    /// <summary>Where you last slept: you wake there after dying (rework 2, Unturned's bed claim; a car is a field camp).</summary>
+    /// <summary>Where you last slept: you wake there after dying (rework 2, SUR8 and SUR16; a car is a field camp).</summary>
     public struct RestPoint
     {
         public bool set;
