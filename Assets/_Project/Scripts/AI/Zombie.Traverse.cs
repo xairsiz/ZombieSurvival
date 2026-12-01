@@ -229,7 +229,12 @@ namespace ZS
             HandTargetL = TopPoint(edge - side * 0.2f * s, top.y) + Vector3.up * 0.03f * s;
             HandTargetR = TopPoint(edge + side * 0.2f * s, top.y) + Vector3.up * 0.03f * s;
             FootTarget = TopPoint(edge + dir * 0.05f * s + side * (FootLeft ? -0.1f : 0.1f) * s, top.y) + Vector3.up * 0.08f * s;
-            Vector3 onTop = new Vector3(top.x, top.y, top.z) + dir * 0.02f;
+            // on the top: the feet stand about 0.1 m behind the root (as in the idle), so the root goes far enough across
+            // for them to be on it; how far the top goes is measured (a 10 cm fence rail, a 25 cm wall, a coping stone).
+            // With the root 14 cm past a 25 cm wall's face the feet hung off its near edge (tests-rw3t4).
+            float depth = TopDepth(edge, dir, top.y);
+            float across = Mathf.Clamp(depth * 0.5f + 0.1f * s, 0.05f, Mathf.Max(0.05f, depth - 0.02f));
+            Vector3 onTop = edge + dir * across;
             onTop.y = TopPoint(onTop, top.y).y;
 
             trCount = 0;
@@ -353,6 +358,20 @@ namespace ZS
             TraverseAirborne = false;
             if (kind != TraverseKind.Drop)
                 ZombieSounds.Play("zombie_vault", "impact_wood", edge + Vector3.up * 0.1f, 0.6f, 0.9f, 25f);
+        }
+
+        /// <summary>How far the top runs on from a point on its near edge, along dir (metres, 0 when it ends at once).</summary>
+        static float TopDepth(Vector3 edge, Vector3 dir, float y)
+        {
+            float depth = 0f;
+            for (float k = 0.02f; k <= 0.8f; k += 0.03f)
+            {
+                Vector3 p = edge + dir * k;
+                if (!Physics.Raycast(new Vector3(p.x, y + 0.3f, p.z), Vector3.down, out var hit, 0.6f, Layers.WorldMask, QueryTriggerInteraction.Ignore)
+                    || Mathf.Abs(hit.point.y - y) > 0.1f) break;
+                depth = k;
+            }
+            return depth;
         }
 
         /// <summary>The top surface under a point (a wall's coping is not flat); the given height when there is none.</summary>
