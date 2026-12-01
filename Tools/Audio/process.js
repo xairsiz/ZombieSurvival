@@ -15,12 +15,17 @@ const ffmpeg = 'D:/DV-tools/ffmpeg/bin/ffmpeg.exe', SR = 48000;
 // level targets: "mmax" = max momentary loudness (400 ms, BS.1770) for one-shots; "int" = integrated for loops/beds.
 const TARGETS = {
   gun: { peak: -1 },                       // gunshots: peak-normalised, the loudness follows the recording
+  tail: { peak: -12 },                     // rework 3: gun tails sit 11 dB under the reports in the files (AudioTests)
   impact: { mmax: -16, peak: -1 }, foley: { mmax: -18, peak: -1 }, voice: { mmax: -16, peak: -1 },
   step: { mmax: -20, peak: -1 }, spot: { mmax: -20, peak: -1 }, ui: { mmax: -22, peak: -3 },
   music: { mmax: -16, peak: -1 }, bed: { int: -24, peak: -3 }, engine: { int: -18, peak: -1 },
 };
-function decode(file, ch) {
-  const b = cp.execFileSync(ffmpeg, ['-v', 'error', '-i', file, '-ac', String(ch), '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 2 ** 31 });
+// rework 3: an optional ffmpeg filter chain ("filter" in a job) runs on the cut segment, before levelling: the zombie
+// voices' processing (pitch and formant shift, rasp, strain) is a documented chain per take, not hand edits
+function decode(file, ch, start, end, filter) {
+  const pre = start != null ? ['-ss', String(start), ...(end ? ['-to', String(end)] : [])] : [];
+  const af = filter ? ['-af', filter] : [];
+  const b = cp.execFileSync(ffmpeg, ['-v', 'error', ...pre, '-i', file, ...af, '-ac', String(ch), '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 2 ** 31 });
   const f = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); const n = Math.floor(f.length / ch);
   const c = []; for (let k = 0; k < ch; k++) { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f[i * ch + k]; c.push(a); } return c;
 }
@@ -59,8 +64,8 @@ const jobsFile = process.argv[2], jobs = JSON.parse(fs.readFileSync(jobsFile, 'u
 for (const j of jobs) {
   try {
     const ch = j.stereo ? 2 : 1, T = TARGETS[j.family]; if (!T) throw new Error('unknown family ' + j.family);
-    let c = decode(j.src, ch);
-    const s0 = Math.max(0, Math.round((j.start || 0) * SR)), s1 = Math.min(c[0].length, j.end ? Math.round(j.end * SR) : c[0].length);
+    let c = j.filter ? decode(j.src, ch, j.start || 0, j.end, j.filter) : decode(j.src, ch);
+    const s0 = j.filter ? 0 : Math.max(0, Math.round((j.start || 0) * SR)), s1 = j.filter ? c[0].length : Math.min(c[0].length, j.end ? Math.round(j.end * SR) : c[0].length);
     c = c.map(a => Float32Array.from(a.subarray(s0, s1 + (j.loop ? Math.round(j.loop * SR) : 0))));
     for (const a of c) { if (j.highpass) { filt(a, 'hp', j.highpass); filt(a, 'hp', j.highpass); } if (j.lowpass) { filt(a, 'lp', j.lowpass); filt(a, 'lp', j.lowpass); } }
     // DC

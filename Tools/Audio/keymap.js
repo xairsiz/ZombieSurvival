@@ -9,12 +9,12 @@ const k = {};
 const add = (key, o) => { k[key] = o; };
 
 // ---------------------------------------------------------------- guns: reports, mechanics, tails (AUD5)
-add('shot_pistol', { sets: ['shot_glock'], bus: W, pitch: 0.03, voices: 3, gunRank: -4 });
-add('shot_deagle', { sets: ['shot_magnum50'], bus: W, pitch: 0.03, voices: 3, gunRank: -0.5 });
-add('shot_revolver', { sets: ['shot_revolver357'], bus: W, pitch: 0.03, voices: 3, gunRank: -1.5 });
-add('shot_smg', { sets: ['shot_uzi'], bus: W, pitch: 0.03, voices: 4, gunRank: -5 });
-add('shot_rifle', { sets: ['shot_ak47'], bus: W, pitch: 0.03, voices: 4, gunRank: -2.5 });
-add('shot_shotgun', { sets: ['shot_shotgun12'], bus: W, pitch: 0.03, voices: 3, gunRank: 0 });
+add('shot_pistol', { sets: ['shot_glock_fp'], bus: W, pitch: 0.03, voices: 3, gunRank: -4 });
+add('shot_deagle', { sets: ['shot_magnum50_fp'], bus: W, pitch: 0.03, voices: 3, gunRank: -0.5 });
+add('shot_revolver', { sets: ['shot_revolver357_fp'], bus: W, pitch: 0.03, voices: 3, gunRank: -1.5 });
+add('shot_smg', { sets: ['shot_uzi_fp'], bus: W, pitch: 0.03, voices: 4, gunRank: -5 });
+add('shot_rifle', { sets: ['shot_ak47_fp'], bus: W, pitch: 0.03, voices: 4, gunRank: -2.5 });
+add('shot_shotgun', { sets: ['shot_shotgun12_fp'], bus: W, pitch: 0.03, voices: 3, gunRank: 0 });
 add('shot_suppressed', { sets: ['shot_suppressed_9mm'], bus: W, pitch: 0.03, voices: 3, db: -3 });
 add('mech_pistol', { sets: ['mech_pistol_slide'], bus: W, pitch: 0.05, voices: 2 });
 add('mech_deagle', { sets: ['mech_pistol_slide'], bus: W, pitch: 0.05, voices: 2, note: 'shares the 9 mm slide recordings (no .50 AE slide recording)' });
@@ -28,8 +28,13 @@ const TAIL_OUT = ['tail_out_rifle/tail_out_rifle_01.wav'], TAIL_IN = ['tail_in_r
 for (const [ctx, out, inn] of [['pistol', 'tail_out_handgun', 'tail_in_handgun'], ['smg', 'tail_out_handgun', 'tail_in_handgun'],
   ['revolver', 'tail_out_magnum', 'tail_in_handgun'], ['deagle', 'tail_out_magnum', 'tail_in_handgun'],
   ['rifle', 'tail_out_rifle', 'tail_in_rifle'], ['shotgun', 'tail_out_shotgun', 'tail_in_shotgun']]) {
-  add('tail_out_' + ctx, { sets: [out], exclude: TAIL_OUT, bus: W, pitch: 0.015, voices: 2 });
-  add('tail_in_' + ctx, { sets: [inn], exclude: TAIL_IN, bus: W, pitch: 0.015, voices: 2 });
+  // rework 3 (AUD007): the player's own shot gets a near-field street answer and a short room slap, never a distant
+  // perspective (the old outdoor tails were shots heard 55-75 m away or over a hill: "it sounds like shooting far
+  // away"). The old sets stay on disk for distant NPC gunfire later.
+  add('tail_out_' + ctx, { sets: ['tail_out_near'], bus: W, pitch: 0.015, voices: 2, note: `rework 3: near-field reflections; was ${out}` });
+  add('tail_in_' + ctx, { sets: ['tail_in_room'], bus: W, pitch: 0.015, voices: 2, note: `rework 3: a short room slap; was ${inn}` });
+  // the close shot's body: the gun's own report below 150 Hz, played under the report
+  add('punch_' + ctx, { sets: ['punch_' + ctx], bus: W, pitch: 0.0, voices: 3, note: 'rework 3: the report\'s own low end' });
 }
 // dry fire, jams, handling, reloads (per gun through "@context")
 add('dry', { sets: ['dry_fire'], bus: F, pitch: 0.05, voices: 2 });
@@ -97,16 +102,35 @@ add('gore_headshot', { sets: ['gore_headshot'], bus: G, pitch: 0.05, voices: 2, 
 
 // ---------------------------------------------------------------- zombies (AUD9): common, female, specials
 const zv = { bus: ZV, pitch: 0.03, voices: 3, max: 40, min: 2 };
-for (const c of ['idle', 'alert', 'chase', 'attack', 'pain', 'death']) add('zombie_' + c, { ...zv, sets: ['zombie_' + c] });
-for (const c of ['idle', 'chase', 'attack', 'pain', 'death']) add('zombie_f_' + c, { ...zv, sets: ['zombie_f_' + c] });
+// Rework 3 (AUD006, ninth playtest items 15 and 19): no healthy person's scream or shout in any zombie bank. Each
+// voice clip's harmonics-to-noise ratio (Tools/Audio/hnr.js) must stay at or under 2 dB: zombie performances measure
+// -6..+1 dB, while the dropped sets measured 3-17 dB (runner screams 7-12, the "zombie screech" men 3.5-7, the brute's
+// "ARRGH" shout and dying-man shout, the blind's woman scream, the female dying gasps 5-10). Female bodies speak
+// only female banks (ZombieAudio.SexOf); runners have a female bank too.
+const HEALTHY = ['zombie_idle/zombie_idle_06.wav', 'zombie_idle/zombie_idle_07.wav', 'zombie_idle/zombie_idle_10.wav', 'zombie_chase/zombie_chase_08.wav',
+  'zombie_death/zombie_death_05.wav', 'zombie_f_idle/zombie_f_idle_03.wav'];
+const FEMALE_PAIN = ['vx_female_creature/vx_female_creature_01.wav', 'vx_female_creature/vx_female_creature_05.wav'];
+for (const c of ['idle', 'alert', 'chase', 'attack', 'pain', 'death']) add('zombie_' + c, { ...zv, sets: ['zombie_' + c], exclude: HEALTHY });
+add('zombie_f_idle', { ...zv, sets: ['zombie_f_idle'], exclude: HEALTHY });
+add('zombie_f_chase', { ...zv, sets: ['zombie_f_chase', 'vx_female_creature'], note: 'rework 3: + Coll Anderson female creature' });
+add('zombie_f_alert', { ...zv, sets: ['vx_female_creature', 'zombie_f_chase'], note: 'rework 3: a female body\'s alert (was the male bank)' });
+add('zombie_f_attack', { ...zv, sets: ['zombie_f_attack'] });
+add('zombie_f_pain', { ...zv, sets: ['vx_female_creature', 'zombie_f_attack'], note: 'rework 3: was jerry.berumen combat screams (a healthy woman)' });
+add('zombie_f_death', { ...zv, sets: ['vx_female_creature', 'zombie_f_idle'], exclude: [...HEALTHY, ...FEMALE_PAIN], note: 'rework 3: was AmeAngelofSin dying gasps (HNR 5-10 dB)' });
 add('zombie_hurt', { ...zv, sets: ['zombie_pain'] });
-add('zombie_die', { ...zv, sets: ['zombie_death'] });
-add('runner_chase', { ...zv, sets: ['runner_chase'], max: 60 });
-add('runner_alert', { ...zv, sets: ['runner_alert'], max: 60 });
-for (const c of ['idle', 'alert', 'attack', 'death']) add('brute_' + c, { ...zv, sets: ['brute_' + c], max: 70 });
+add('zombie_die', { ...zv, sets: ['zombie_death'], exclude: HEALTHY });
+add('runner_chase', { ...zv, sets: ['vx_rage', 'vx_roar', 'vx_creature_attack', 'vx_snarl', 'zombie_chase'], exclude: HEALTHY, max: 60, note: 'rework 3: was real screaming men (HNR 2-11 dB)' });
+add('runner_alert', { ...zv, sets: ['vx_creature_attack', 'vx_snarl', 'zombie_alert'], max: 60, note: 'rework 3: was male screams (HNR 11-17 dB)' });
+add('runner_f_chase', { ...zv, sets: ['vx_female_creature', 'zombie_f_chase'], max: 60, note: 'rework 3: the female runner' });
+add('runner_f_alert', { ...zv, sets: ['vx_female_creature', 'zombie_f_attack'], max: 60, note: 'rework 3: the female runner' });
+add('brute_idle', { ...zv, sets: ['vx_groan', 'vx_grunt'], max: 70, note: 'rework 3: was Kodack growls (HNR 1.6-8.4 dB)' });
+add('brute_alert', { ...zv, sets: ['brute_alert'], max: 70 });
+add('brute_attack', { ...zv, sets: ['vx_roar', 'vx_rage', 'vx_grunt'], max: 70, note: 'rework 3: was an angry man\'s "ARRGH"' });
+add('brute_death', { ...zv, sets: ['vx_paindeath', 'vx_creature_pain'], max: 70, note: 'rework 3: was a dying man\'s shout' });
 for (const c of ['idle', 'alert', 'attack', 'death']) add('hound_' + c, { ...zv, sets: ['hound_' + c] });
-for (const c of ['idle', 'alert']) add('blind_' + c, { ...zv, sets: ['blind_' + c] });
-add('zombie_screech', { ...zv, sets: ['zombie_screech'], max: 120, voices: 2 });
+add('blind_idle', { ...zv, sets: ['blind_idle'] });
+add('blind_alert', { ...zv, sets: ['vx_hiss', 'vx_snarl'], note: 'rework 3: was a woman screaming (a skinless, sexless body)' });
+add('zombie_screech', { ...zv, sets: ['vx_rage', 'vx_roar', 'vx_paindeath'], max: 120, voices: 2, note: 'rework 3: was three men screaming at full voice' });
 add('horde_far', { ...zv, sets: ['horde_far'], max: 200, voices: 2 });
 add('horde', { sets: ['horde_far'], bus: ZV, voices: 2, max: 200, pitch: 0.02, layers: [['stinger_horde', 1, 0, 0]] });
 add('zombie_step', { sets: ['zombie_step'], bus: ZF, pitch: 0.06, voices: 6, max: 15 });
@@ -140,8 +164,12 @@ add('player_die', { sets: ['player_death'], bus: PV, pitch: 0.02, voices: 1 });
 add('player_breath', { sets: ['player_breath_tired'], bus: PV, pitch: 0.02, voices: 1 });
 add('heartbeat_slow', { sets: ['heartbeat_slow'], bus: H, loop: true });
 add('heartbeat_fast', { sets: ['heartbeat_fast'], bus: H, loop: true });
-for (const s of ['concrete', 'grass', 'dirt', 'gravel', 'wood', 'metal', 'water', 'carpet']) add('step_' + s, { sets: ['step_' + s], bus: F, pitch: 0.05, voices: 2 });
-add('step', { sets: ['step_concrete'], bus: F, pitch: 0.05, voices: 2 });
+// rework 3 (AUD005): asphalt, tiles and mud get their own banks; concrete loses the AMBIOSIS takes that rang
+// 120-170 ms (x20.js) and gains outdoor paving
+const STEP_RING = ['step_concrete/step_concrete_01.wav', 'step_concrete/step_concrete_02.wav', 'step_concrete/step_concrete_03.wav', 'step_concrete/step_concrete_04.wav', 'step_concrete/step_concrete_05.wav'];
+for (const s of ['grass', 'dirt', 'gravel', 'wood', 'metal', 'water', 'carpet', 'asphalt', 'tile', 'mud']) add('step_' + s, { sets: ['step_' + s], bus: F, pitch: 0.05, voices: 2 });
+add('step_concrete', { sets: ['step_pavement', 'step_concrete'], exclude: STEP_RING, bus: F, pitch: 0.05, voices: 2 });
+add('step', { sets: ['step_pavement', 'step_concrete'], exclude: STEP_RING, bus: F, pitch: 0.05, voices: 2 });
 add('step1', { sets: ['step_land'], bus: F, pitch: 0.03, voices: 1 });
 
 // ---------------------------------------------------------------- items, containers, crafting, UI (AUD15)

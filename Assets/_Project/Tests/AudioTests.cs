@@ -95,7 +95,8 @@ namespace ZS.Tests
                                       "hitmarker", "hitmarker_head", "hitmarker_kill", "swing", "punch", "slash", "hit_flesh", "melee_wood", "melee_metal" })
                 keys.Add(s);
             // keys not meant to be played directly by name (the zombie_ prefix catches field names like zombie_hurt too)
-            keys.RemoveWhere(k => k.EndsWith("_") || k == "zombie_" || k.Contains("@"));
+            // rework 3: "zombie_f" and "runner_f" in ZombieAudio are bank prefixes (zombie_f_idle...), not keys
+            keys.RemoveWhere(k => k.EndsWith("_") || k == "zombie_" || k == "zombie_f" || k == "runner_f" || k.Contains("@"));
             return keys;
         }
 
@@ -168,7 +169,8 @@ namespace ZS.Tests
             {
                 var w = Gun(k);
                 string ctx = AudioFX.ContextOf(w);
-                var allowed = new HashSet<string> { "shot_" + ctx, "mech_" + ctx, "tail_out_" + ctx, "tail_in_" + ctx, "shot_suppressed" };
+                // rework 3: + the report's own low end (punch_), cut from that gun's recordings
+                var allowed = new HashSet<string> { "shot_" + ctx, "punch_" + ctx, "mech_" + ctx, "tail_out_" + ctx, "tail_in_" + ctx, "shot_suppressed" };
                 var allowedClips = new HashSet<AudioClip>();
                 foreach (var key in allowed) { var e = M.Find(key); if (e != null) foreach (var c in e.clips) allowedClips.Add(c); }
                 AudioFX.Log.Clear();

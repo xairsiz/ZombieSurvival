@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path');
 const wt = process.argv[2] || 'D:/DV-rework2/wt-audio', A = process.argv[3] || 'D:/DV-assets/audio';
 const meas = {};
-for (const mf of ['measure-all.json', 'measure-extra.json'])
+for (const mf of ['measure-all.json', 'measure-extra.json', 'measure-rw3.json'])
   if (fs.existsSync(path.join(A, 'manifest', mf))) for (const r of JSON.parse(fs.readFileSync(path.join(A, 'manifest', mf), 'utf8'))) meas[path.basename(r.file)] = r;
 const man = JSON.parse(fs.readFileSync(path.join(wt, 'Assets/_Project/Audio/Rework2/sound_manifest.json'), 'utf8'));
 const seen = new Set(), rows = ['clip,set,seconds,peak_dbfs,integrated_lufs,mmax_lufs,crest_db,centroid_hz,decay40_s'];

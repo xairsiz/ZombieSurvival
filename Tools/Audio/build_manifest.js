@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const wt = process.argv[2] || 'D:/DV-rework2/wt-audio', A = process.argv[3] || 'D:/DV-assets/audio';
 const keymap = require('./keymap.js');
 const outDir = path.join(wt, 'Assets/_Project/Audio/Rework2');
-const helpers = ['guns', 'vehicles', 'bodies', 'world'];
+const helpers = ['guns', 'vehicles', 'bodies', 'world', 'rw3'];   // rw3: rework 3 audio (steps, gun layers, zombie voices)
 
 // ---- sets from the helper manifests, with their measurements and raw-source records
 const sets = {}, measure = {}, fsSources = {}, sonniss = [];
@@ -22,7 +22,7 @@ for (const h of helpers) {
   if (fs.existsSync(sj)) for (const l of fs.readFileSync(sj, 'utf8').split(/\r?\n/)) if (l.trim()) { const r = JSON.parse(l); fsSources[r.file] = { ...r, helper: h }; }
 }
 // our own measurement of every processed clip (measure.js --json measure-all.json processed): R17
-for (const mf of ['measure-all.json', 'measure-extra.json']) {
+for (const mf of ['measure-all.json', 'measure-extra.json', 'measure-rw3.json']) {
   const mAll = path.join(A, 'manifest', mf);
   if (fs.existsSync(mAll)) for (const r of JSON.parse(fs.readFileSync(mAll, 'utf8'))) measure[path.normalize(r.file).toLowerCase()] = r;
 }
