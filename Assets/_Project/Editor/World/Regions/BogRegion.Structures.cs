@@ -121,6 +121,8 @@ namespace ZS.EditorTools.World
         /// <summary>A sign board on two posts: panel colour, then one or two lines of block letters.</summary>
         void SignBoard(Geo g, Vector2 at, float yaw, float w, float h, float height, string panel, string line1, string line2, Color ink, float letter = 0.22f)
         {
+            // roadside furniture keeps the verge clear of the asphalt (ninth playtest item 18); say so in the build log
+            if (!ClearOfRoad(at, w * 0.5f)) Debug.LogError($"[Bog] sign '{line1}' at {at} stands within {RoadHalf + RoadVerge + w * 0.5f:0.0} m of the road's centre line");
             var m = Frame(P(at.x, at.y), yaw);
             foreach (int s in new[] { -1, 1 }) LBox(g, "PlanksWet", m, new Vector3(s * (w * 0.5f - 0.1f), (height + h) * 0.5f - 0.2f, 0.06f), new Vector3(0.1f, height + h + 0.4f, 0.1f));
             LBox(g, panel, m, new Vector3(0f, height + h * 0.5f, 0f), new Vector3(w, h, 0.05f));
@@ -168,22 +170,38 @@ namespace ZS.EditorTools.World
                 foreach (float z in new[] { cp.yMin, cp.yMax })
                 {
                     if (z == cp.yMin && x > cp.xMin + 14f && x < cp.xMin + 26f) continue;   // the path south to the towpath
-                    var c = P(x, z, 0.45f); g.anchor = c; g.Box("PlanksWet", c, Quaternion.Euler(0f, Hash(x, z) * 8f, 0f), new Vector3(0.16f, 0.9f, 0.16f));
+                    // on the verge half a metre outside the tarmac (they stood on its edge: map audit, item 18)
+                    var c = P(x, z + (z == cp.yMin ? -0.5f : 0.5f), 0.45f); g.anchor = c; g.Box("PlanksWet", c, Quaternion.Euler(0f, Hash(x, z) * 8f, 0f), new Vector3(0.16f, 0.9f, 0.16f));
                     Col(colliders, "Bollard_post", c, Quaternion.identity, new Vector3(0.16f, 0.9f, 0.16f));
                 }
-            // height barrier at the entrance (yellow and black)
-            var hb = Frame(P(cp.xMin - 1.5f, 8f), 90f);
-            foreach (int s in new[] { -1, 1 }) LBox(g, "SteelDark", hb, new Vector3(s * 3.6f, 1.2f, 0f), new Vector3(0.18f, 2.4f, 0.18f));
-            for (int i = 0; i < 8; i++) LBox(g, i % 2 == 0 ? "Yellow" : "SteelDark", hb, new Vector3(-3.5f + i * 0.9f + 0.45f, 2.3f, 0f), new Vector3(0.9f, 0.2f, 0.16f));
-            // dead lamp posts down the road
-            for (int i = 0; i < 4; i++)
+            // height barrier at the car park entrance (yellow and black), square to the road's last stretch, its posts
+            // on the verges RoadVerge (0.8 m) clear of the 7 m asphalt; posts and bar are solid (they had no collider)
+            var rd = (Road[Road.Length - 1] - Road[Road.Length - 2]).normalized;
+            var hbAt = Road[Road.Length - 1] - rd * 1.5f;
+            var hb = Frame(P(hbAt.x, hbAt.y), Mathf.Atan2(rd.x, rd.y) * Mathf.Rad2Deg);
+            float hx = RoadHalf + RoadVerge;
+            foreach (int s in new[] { -1, 1 })
             {
-                float x = -400f + i * 32f;
-                var lm = Frame(P(x, 6f), 180f);
+                LBox(g, "SteelDark", hb, new Vector3(s * hx, 1.2f, 0f), new Vector3(0.18f, 2.4f, 0.18f));
+                Col(colliders, "HeightBarrier_post", hb.MultiplyPoint3x4(new Vector3(s * hx, 1.2f, 0f)), hb.rotation, new Vector3(0.18f, 2.4f, 0.18f));
+            }
+            int bars = Mathf.CeilToInt(hx * 2f / 0.9f);
+            // hazard yellow, not the yellow-tinted tread plate: in build11's photo the bar read as a dark gantry
+            for (int i = 0; i < bars; i++) LBox(g, i % 2 == 0 ? "SignYellow" : "SteelDark", hb,new Vector3(-hx + (i + 0.5f) * (hx * 2f / bars), 2.3f, 0f), new Vector3(hx * 2f / bars, 0.2f, 0.16f));
+            Col(colliders, "HeightBarrier_bar", hb.MultiplyPoint3x4(new Vector3(0f, 2.3f, 0f)), hb.rotation, new Vector3(hx * 2f, 0.2f, 0.16f));
+            // dead lamp posts down the road, every 32 m on the north verge, the arm out over the road. (Ninth playtest
+            // item 18: they were placed at a fixed z = 6 while the road bends from z = 0 to z = 8 towards the car park,
+            // so the fourth stood 0.6 m from the centre line. Spots now come from the road's own line.)
+            foreach (var (at, toRoad) in RoadSide(20f, 32f, RoadHalf + RoadVerge + 0.4f, 6f))
+            {
+                if (!ClearOfRoad(at, 0.1f)) continue;   // on the A48 where it overlaps the access road
+
+                float yaw = Mathf.Atan2(toRoad.x, toRoad.y) * Mathf.Rad2Deg;
+                var lm = Frame(P(at.x, at.y), yaw);
                 LTube(g, "SteelDark", lm, Vector3.zero, new Vector3(0f, 6.5f, 0f), 0.08f, 8);
                 LBeam(g, "SteelDark", lm, new Vector3(0f, 6.4f, 0f), new Vector3(0f, 6.6f, 1.3f), 0.08f, 0.08f);
                 LBox(g, "SteelDark", lm, new Vector3(0f, 6.55f, 1.5f), new Vector3(0.3f, 0.15f, 0.6f));
-                Col(colliders, "LampPole", P(x, 6f, 3.2f), Quaternion.identity, new Vector3(0.2f, 6.5f, 0.2f));
+                Col(colliders, "LampPole", P(at.x, at.y, 3.2f), Quaternion.identity, new Vector3(0.2f, 6.5f, 0.2f));
             }
             // the reserve's welcome board at the turn-in
             SignBoard(g, new Vector2(-312f, 13f), 180f, 3.6f, 1.6f, 1.0f, "SignGreen", "CORS CRYMLYN", "NATURE RESERVE", new Color(0.85f, 0.84f, 0.78f), 0.26f);
@@ -198,8 +216,11 @@ namespace ZS.EditorTools.World
                 }
 
             // a police roadblock someone drove round, and the cars that didn't make it
+            // It closes the south lane and its third block lies knocked onto the verge: the north lane stays open (3 m),
+            // because this is the only road into the bog and the player drives in (until rework 3 it closed the road).
             var block = Node(props, "Roadblock", Vector3.zero).transform;
-            for (int i = 0; i < 3; i++) Prop("concrete_road_barrier_02", block, P(-352f + i * 0.6f, -2.5f + i * 2.6f), 90f + Hash(i, 3f) * 10f, 1f, true, null, "Barrier_concrete");
+            for (int i = 0; i < 2; i++) Prop("concrete_road_barrier_02", block, P(-352f + i * 0.6f, -2.6f + i * 2f), 90f + Hash(i, 3f) * 10f, 1f, true, null, "Barrier_concrete");
+            Prop("concrete_road_barrier_02", block, P(-349.5f, -5.6f), 128f, 1f, true, null, "Barrier_concrete");
             PlaceCars();
             KeepOut(new Vector2(-352f, 0f), 6f);
         }

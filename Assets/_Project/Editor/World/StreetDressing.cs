@@ -88,7 +88,9 @@ namespace ZS.EditorTools.World
             if (g == float.MinValue) { floorNoGround++; return false; }
             if (baseY.HasValue) floorHeightSum += g - baseY.Value;
             if (floorSamples.Count < 4 && floorTries % 500 == 1) floorSamples.Add($"({p.x:0.0}, {g:0.00}, {p.y:0.0})");
-            bool ok = DecalKit.Add(cell, new Vector3(p.x, g, p.y), Vector3.up, w, h, angle, (x, z) => { float y = Ground(x, z); return y == float.MinValue ? g : y; }, lift);
+            // the city's painted street surfaces stand up to 2 cm above their colliders, which the probe reads: decals laid
+            // 2 cm over the collider ended 2 mm over the paint and flickered or vanished (map audit, ninth playtest item 17)
+            bool ok = DecalKit.Add(cell, new Vector3(p.x, g, p.y), Vector3.up, w, h, angle, (x, z) => { float y = Ground(x, z); return y == float.MinValue ? g : y; }, lift + 0.02f);
             if (!ok) floorDropped++;
             return ok;
         }

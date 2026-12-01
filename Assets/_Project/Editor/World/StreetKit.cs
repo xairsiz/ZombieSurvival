@@ -242,7 +242,11 @@ namespace ZS.EditorTools.World
             var lg = go.GetComponent<LODGroup>();
             if (!lg) lg = go.AddComponent<LODGroup>();
             lg.SetLODs(new[] { new LOD(h > 3f ? 0.1f : 0.16f, r0.ToArray()), new LOD(cull, r1.ToArray()) });
-            lg.fadeMode = LODFadeMode.None;
+            // ninth playtest item 17 ("textures glitch while walking"): a hard switch to the decimated far model, and
+            // the cull after it, popped visibly at walking pace. Dithered cross-fade (URP's LOD cross-fade is on in
+            // PC_RPAsset; the kit's materials are URP/Lit) blends each switch over half a second.
+            lg.fadeMode = LODFadeMode.CrossFade;
+            lg.animateCrossFading = true;
             lg.RecalculateBounds();
             AddCollider(go, e, colliderOverride ?? e.collider);
             Placed++;
@@ -273,6 +277,11 @@ namespace ZS.EditorTools.World
             if (kind == "capsule")
             {
                 var cc = go.AddComponent<CapsuleCollider>();
+                // a capsule kit is a post (lamp column, sign, bollard, pole): it stands on the post, whose foot is the
+                // model's origin. The box centre put the lamp column's capsule 0.7 m out under its arm, an invisible
+                // post at the kerb edge (map audit, ninth playtest item 18).
+                bool post = mn.x <= 0f && mx.x >= 0f && mn.z <= 0f && mx.z >= 0f;
+                if (post) c = new Vector3(0f, c.y, 0f);
                 cc.center = c;
                 cc.height = size.y;
                 cc.radius = Mathf.Max(0.05f, Mathf.Min(size.x, size.z) * 0.5f);

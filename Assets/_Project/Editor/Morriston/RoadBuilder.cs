@@ -180,6 +180,10 @@ namespace ZS.EditorTools
             }
         }
 
+        /// <summary>True if p lies on any drivable street's carriageway (between its kerbs, plus a margin). Street
+        /// furniture checks every street, not only the one it was placed from (ninth playtest item 18).</summary>
+        public bool OnAnyCarriageway(Vector2 p, float margin) => segGrid != null && OnOtherCarriageway(p, null, margin);
+
         /// <summary>True if p lies on another drivable road's carriageway (plus a margin): pavements and kerbs stop there.</summary>
         bool OnOtherCarriageway(Vector2 p, Road self, float margin)
         {
@@ -197,6 +201,7 @@ namespace ZS.EditorTools
         public void BuildMeshes(Transform parent, Material asphalt, Material kerb, Material whiteLine, Material yellowLine)
         {
             IndexSegments();
+            AssignTiers();
             var kerbStone = World.GroundKit.Get("granite_tile", 1.2f, new Color(0.86f, 0.86f, 0.84f), 0.8f);
             var flags = World.GroundKit.Get("concrete_pavement", 2.4f, new Color(0.9f, 0.9f, 0.88f));
             // footway bitmac is finer and paler than the carriageway (and read as a black slab at 1.08 in the first shots)
@@ -248,7 +253,44 @@ namespace ZS.EditorTools
 
         float RoadY(Road r, int i, Vector2 p, float yOff) => Mathf.Max(tb.Height(p.x, p.y), r.profile[i] - 0.05f) + yOff;
 
-        static float YOff(Road r) => 0.05f + (r.major ? 0.03f : 0f) + r.width * 0.001f;
+        float YOff(Road r) => 0.05f + (r.major ? 0.03f : 0f) + r.width * 0.001f + Tier(r);
+
+        // Streets that meet overlap at the junction. Two of the same kind and width lay their asphalt at exactly the
+        // same height there, with different UVs: the cracks and patches flickered between the two as you walked (map
+        // audit, ninth playtest item 17). Each street gets a tier, 0-3, that differs from every street it touches,
+        // and lies 6 mm per tier higher; a 6-18 mm step under a junction can't be seen, a fight can.
+        readonly Dictionary<Road, int> tiers = new Dictionary<Road, int>();
+        float Tier(Road r) => tiers.TryGetValue(r, out int t) ? t * 0.006f : 0f;
+
+        void AssignTiers()
+        {
+            tiers.Clear();
+            foreach (var r in roads)
+            {
+                if (!r.drivable) continue;
+                var used = new HashSet<int>();
+                foreach (var o in roads)
+                {
+                    if (o == r || !o.drivable || !tiers.TryGetValue(o, out int ot)) continue;
+                    if (Touch(r, o)) used.Add(ot);
+                }
+                int t = 0;
+                while (used.Contains(t) && t < 3) t++;
+                tiers[r] = t;
+            }
+        }
+
+        static bool Touch(Road a, Road b)
+        {
+            float lim = (a.width + b.width) * 0.5f + 1f;
+            for (int i = 0; i < a.pts.Count; i += 2)
+                for (int j = 0; j < b.pts.Count - 1; j++)
+                {
+                    if ((a.pts[i] - b.pts[j]).sqrMagnitude > (lim + 6f) * (lim + 6f)) continue;
+                    if (OsmData.SegDist(a.pts[i], b.pts[j], b.pts[j + 1], out _) < lim) return true;
+                }
+            return false;
+        }
 
         /// <summary>
         /// The pavement either side: from the back of the kerb to the building line, at kerb height with a 1.5%
@@ -330,7 +372,7 @@ namespace ZS.EditorTools
             var white = new List<int>();
             var yellow = new List<int>();
             float dist = 0f;
-            float yOff = 0.05f + (r.major ? 0.03f : 0f) + r.width * 0.001f;
+            float yOff = YOff(r);
             Vector2 Normal(int i)
             {
                 Vector2 d = i == 0 ? r.pts[1] - r.pts[0] : i == n - 1 ? r.pts[n - 1] - r.pts[n - 2] : (r.pts[i + 1] - r.pts[i - 1]);

@@ -899,6 +899,9 @@ namespace ZS.EditorTools
                             {
                                 Vector2 q = lp + dir * slide;
                                 if (InBuilding(q, 0.5f) || BlocksDoor(q, 0.2f)) continue;
+                                // and never on another street's carriageway: the offset is from this street's centre
+                                // line, so near a junction or a bend it can land on the next street (ninth playtest item 18)
+                                if (rb.OnAnyCarriageway(q, 0.4f)) continue;
                                 PlaceAt(P["StreetLamp"], streets, q, yawAlong + (side > 0 ? 90 : -90));
                                 break;
                             }
