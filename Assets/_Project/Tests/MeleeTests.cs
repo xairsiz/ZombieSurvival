@@ -177,7 +177,10 @@ namespace ZS.Tests
         /// cross, left jab while the button is kept up; after a pause the combo starts with the jab again. A punch that
         /// lands freezes the arms (hit-stop) and the zombie takes the damage.
         /// </summary>
-        [UnityTest]
+        // the first test of a run also loads the scene: in rework 3's filtered run (mtests10, memory-gated with two
+        // other Unity jobs) that load alone took about 160 s, and this test, first by name, ran past the 180 s
+        // default before it logged a single punch
+        [UnityTest, Timeout(600000)]
         public IEnumerator Fists_Combo_Alternates_Resets_AndHitStops()
         {
             var p = Lane(4f, out var dir);
