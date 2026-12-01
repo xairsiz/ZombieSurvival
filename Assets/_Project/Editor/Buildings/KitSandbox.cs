@@ -107,6 +107,8 @@ namespace ZS.EditorTools
                 Strip("Kerb", "kerb", s > 0 ? 3.45f : -3.75f, s > 0 ? 3.75f : -3.45f, 0.02f, new Color(0.62f, 0.62f, 0.6f));
                 Strip("Backland", "grass", s > 0 ? 6.4f : -40f, s > 0 ? 40f : -6.4f, -0.05f, new Color(0.4f, 0.45f, 0.3f));
             }
+            // the yard north of the backs: the fire station, a trading-estate unit, the petrol station, a turned house
+            Strip("Yard", "concrete", 40f, 100f, -0.05f, new Color(0.55f, 0.55f, 0.53f));
             MeshCombiner.Context = "Roads";
             MeshCombiner.CombineExcluding(roads, null);
             MeshCombiner.Context = "Buildings";
@@ -185,12 +187,27 @@ namespace ZS.EditorTools
             kiosk.SetPositionAndRotation(new Vector3(-62f, Y(-62f), 5.4f), Quaternion.Euler(0, 0, 0));
             HouseKit.Kiosk(kiosk, 3.4f, 2.6f, 2.7f, new Color(0.55f, 0.72f, 0.66f), new Color(0.55f, 0.12f, 0.1f), 7);
             Kiosk = kiosk;
+            // the yard (facing south, to the street): fire station, a unit, the petrol station, and a house turned 25
+            // degrees (its brick courses and slate rows must follow it: UVs, not world-space triplanar)
+            FireStation = Place("Morriston_Fire_Station", new Vector3(-45f, Y(-45f), 58f), 180f, r => UrbanKit.FireStation(r, ctx, 20f, 16f));
+            Warehouse = Place("Warehouse_A", new Vector3(-8f, Y(-8f), 60f), 180f, r => UrbanKit.Warehouse(r, ctx, 16f, 22f, "UNIT 1", new Color(0.42f, 0.48f, 0.54f)));
+            Petrol = Place("PetrolStation", new Vector3(30f, Y(30f), 62f), 180f, r => UrbanKit.PetrolStation(r, ctx));
+            Turned = Place("Terrace_Turned", new Vector3(62f, Y(62f), 55f), 205f, r => UrbanKit.TerraceHouse(r, ctx, UrbanKit.Renders[3], UrbanKit.Stone, false, false, 0, 1));
+            // shipping containers by the unit: two side by side, one stacked, turned a little (as the map stacks them)
+            var cc = new[] { new Color(0.55f, 0.25f, 0.2f), new Color(0.25f, 0.4f, 0.55f), new Color(0.62f, 0.5f, 0.18f) };
+            for (int i = 0; i < 3; i++)
+            {
+                var p = new Vector3(12f, Y(12f) + (i == 2 ? 2.62f : 0f), 48f + (i == 1 ? 2.8f : 0f));
+                var box = Buildings.ShippingContainer(ctx, p, 90f + (i - 1) * 3f, cc[i], i == 0);
+                if (i == 0) Containers = box;
+            }
+            LogLods(FireStation); LogLods(Warehouse); LogLods(Turned); LogLods(Containers);
             LogLods(Chapel); LogLods(PlainChapel); LogLods(Store);
             if (ShopRow) LogLods(ShopRow);
             if (Pub) LogLods(Pub);
         }
 
-        public static Transform PlainChapel, Store, Kiosk;
+        public static Transform PlainChapel, Store, Kiosk, FireStation, Warehouse, Petrol, Turned, Containers;
 
         // ---------------------------------------------------------------------------------------------- photos
         public static void Photos()
@@ -244,6 +261,66 @@ namespace ZS.EditorTools
             if (Store) Shot("18_store", Store.position + Store.forward * 18f + Store.right * 6f + Vector3.up * eye, Store.position + Store.forward * 8f + Vector3.up * 3f, 62f);
             if (Kiosk) Shot("19_kiosk", Kiosk.position + Kiosk.forward * -6f + Kiosk.right * 2.5f + Vector3.up * eye, Kiosk.position + Vector3.up * 1.8f, 60f);
             if (Pub) Shot("16_pub", Pub.position + Pub.forward * 12f + Pub.right * 5f + Vector3.up * eye, Pub.position + Pub.forward * 6f + Vector3.up * 3.5f, 60f);
+            if (north.Count > 9)
+            {
+                // the end of the row from the other side and closer: verge, quoins, base course, windows, sign
+                var e = north[9];          // the first house past the gap: its west gable
+                Shot("09b_gable_end_close", e.position + e.forward * 6f + e.right * 7f + Vector3.up * eye, e.position + e.right * 2.7f + Vector3.up * 3.5f, 62f);
+            }
+            void Front(string n, Transform b, float dist, float side, float lookUp)
+            {
+                if (b) Shot(n, b.position + b.forward * dist + b.right * side + Vector3.up * eye, b.position + b.forward * (dist * 0.3f) + Vector3.up * lookUp, 62f);
+            }
+            Front("20_fire_station", FireStation, 24f, -9f, 4f);
+            Front("20b_fire_station_tower", FireStation, 30f, 14f, 9f);
+            Front("21_warehouse", Warehouse, 22f, 8f, 3.5f);
+            Front("21b_warehouse_back", Warehouse, -24f, -10f, 3.5f);
+            Front("22_petrol_station", Petrol, 22f, -10f, 3f);
+            Front("22b_petrol_pumps", Petrol, 14f, 3f, 1.6f);
+            Front("23_turned_house", Turned, 9f, 4f, 3.5f);
+            Front("23b_turned_house_gable", Turned, 6f, 9f, 4f);
+            if (Containers) Shot("24_containers", Containers.position + new Vector3(-4f, eye, -9f), Containers.position + new Vector3(1.5f, 1.6f, 0f), 60f);
+            UvCheck();
+            if (Turned) Shot("uv_01_turned_house", Turned.position + Turned.forward * 9f + Turned.right * 4f + Vector3.up * eye, Turned.position + Turned.forward * 2.7f + Vector3.up * 3.5f, 62f);
+            if (Turned) Shot("uv_02_turned_roof", Turned.position + Turned.forward * 10f + Turned.right * -3f + Vector3.up * 9f, Turned.position + Vector3.up * 6.5f, 60f);
+            Shot("uv_03_street_north", new Vector3(-30f, Y(-30f) + eye, -5.2f), new Vector3(10f, Y(10f) + 3.2f, 7.5f));
+            if (Chapel) Shot("uv_04_chapel", Chapel.position + Chapel.forward * 34f + Chapel.right * -12f + Vector3.up * 2f, Chapel.position + Vector3.up * 11f, 64f);
+            if (Warehouse) Shot("uv_05_warehouse", Warehouse.position + Warehouse.forward * 22f + Warehouse.right * 8f + Vector3.up * eye, Warehouse.position + Vector3.up * 3.5f, 62f);
+        }
+
+        /// <summary>
+        /// The UV check (lead: diagonal brick and slate): the kit's merged meshes drawn with a 1 m course pattern from
+        /// their own UV0 (red line every metre along u, blue every metre along v, courses every 12.5 cm), so the shots show
+        /// whether the courses run level along every wall and down every roof slope, at any rotation.
+        /// </summary>
+        static void UvCheck()
+        {
+            var tex = new Texture2D(256, 256, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            var px = new Color32[256 * 256];
+            for (int y = 0; y < 256; y++)
+                for (int x = 0; x < 256; x++)
+                {
+                    int course = y / 32;
+                    bool joint = y % 32 < 2 || ((x + (course % 2) * 32) % 64) < 2;
+                    var c = joint ? new Color32(60, 60, 60, 255) : new Color32(175, 165, 150, 255);
+                    if (y < 5) c = new Color32(205, 30, 30, 255);
+                    if (x < 5) c = new Color32(30, 60, 205, 255);
+                    px[y * 256 + x] = c;
+                }
+            tex.SetPixels32(px); tex.Apply(true);
+            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Kit_UvCheck" };
+            mat.SetTexture("_BaseMap", tex); mat.SetColor("_BaseColor", Color.white); mat.SetFloat("_Smoothness", 0.15f);
+            int n = 0;
+            foreach (var mr in ctx.buildings.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var p = mr.transform.parent;
+                if (!p || p.name != "_Combined" || !p.parent || !p.parent.name.StartsWith("LOD")) continue;
+                var mats = mr.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] && mats[i].shader && mats[i].shader.name == "ZS/Toon") { mats[i] = mat; n++; }
+                mr.sharedMaterials = mats;
+            }
+            Debug.Log($"[KitSandbox] UV check material on {n} merged kit meshes");
         }
     }
 }

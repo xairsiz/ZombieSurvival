@@ -189,9 +189,16 @@ namespace ZS.EditorTools
             /// <summary>Merges each detail level into a few meshes and ties them together in a LOD group.</summary>
             public void Finish(float lod0 = 0.2f, float lod1 = 0.055f, float cull = 0.004f)
             {
+                // every part gets UVs in metres before the merge, and the merged meshes are drawn from them (_LayerMapping 2):
+                // brick courses and slate rows follow the building at any rotation and run down the roof slope (lead: the
+                // world-space triplanar ran them diagonally across every building not square to the world)
+                var temp = new List<Mesh>();
+                MetricUVs(root, l0, temp); MetricUVs(root, l1, temp); MetricUVs(root, l2, temp);
                 MeshCombiner.CombineExcluding(l0, null);
                 MeshCombiner.CombineExcluding(l1, null);
                 MeshCombiner.CombineExcluding(l2, null);
+                foreach (var m in temp) if (m) Object.DestroyImmediate(m);
+                UseMeshUVs(l0); UseMeshUVs(l1); UseMeshUVs(l2);
                 var lods = new List<LOD>();
                 var r0 = l0.GetComponentsInChildren<Renderer>(true);
                 var r1 = l1.GetComponentsInChildren<Renderer>(true);
@@ -205,6 +212,113 @@ namespace ZS.EditorTools
                 lg.fadeMode = LODFadeMode.None;
                 lg.SetLODs(lods.ToArray());
                 lg.RecalculateBounds();
+            }
+        }
+
+        // ================================================================================== surfaces from the meshes' own UVs
+        /// <summary>
+        /// Gives every ZS/Toon part under a detail level UVs in metres (copies of the shared meshes, destroyed after the
+        /// merge): boxes, slabs and prisms project each face onto its own plane in the building's space (u along the face,
+        /// v up it or up the slope), so courses run on across neighbouring parts and round corners; the Blender pieces
+        /// keep their box-projected metre UVs, scaled by how far the piece was stretched; cylinders are unrolled.
+        /// </summary>
+        static void MetricUVs(Transform root, Transform level, List<Mesh> temp)
+        {
+            var toRoot = root.worldToLocalMatrix;
+            var rs = root.lossyScale;
+            foreach (var mf in level.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var src = mf.sharedMesh;
+                var mr = mf.GetComponent<MeshRenderer>();
+                var mat = mr ? mr.sharedMaterial : null;
+                if (!src || !mat || !mat.shader || mat.shader.name != "ZS/Toon") continue;
+                if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap")) continue;     // textured parts keep their UVs
+                var v = src.vertices; var n = src.normals; var uv = src.uv;
+                if (n == null || n.Length != v.Length) continue;
+                bool piece = src.name.Contains("__"), cyl = src.name == "Cylinder";
+                bool hasUv = uv != null && uv.Length == v.Length;
+                var M = toRoot * mf.transform.localToWorldMatrix;
+                var ls = mf.transform.lossyScale;
+                var s = new Vector3(Mathf.Abs(ls.x / rs.x), Mathf.Abs(ls.y / rs.y), Mathf.Abs(ls.z / rs.z));
+                var outUv = new Vector2[v.Length];
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (piece && hasUv)
+                    {
+                        // house_kit.py's box_uv: a face along Blender X (Unity X) uses (Y, Z) = Unity (z, y), along Blender
+                        // Y (Unity Z) uses (X, Z) = Unity (x, y), a level face uses (X, Y) = Unity (x, z)
+                        var ln = n[i];
+                        float ax = Mathf.Abs(ln.x), ay = Mathf.Abs(ln.y), az = Mathf.Abs(ln.z);
+                        var f = ax >= ay && ax >= az ? new Vector2(s.z, s.y) : az >= ay ? new Vector2(s.x, s.y) : new Vector2(s.x, s.z);
+                        outUv[i] = Vector2.Scale(uv[i], f);
+                    }
+                    else if (cyl && hasUv)
+                    {
+                        // Unity's cylinder: 2 units long, radius 0.5; u round the side, v along it; the caps planar over the diameter
+                        outUv[i] = Mathf.Abs(n[i].y) > 0.9f ? uv[i] * s.x : new Vector2(uv[i].x * Mathf.PI * s.x, uv[i].y * 2f * s.y);
+                    }
+                    else outUv[i] = FaceUV(M.MultiplyPoint3x4(v[i]), M.MultiplyVector(n[i]).normalized);
+                }
+                var m = Object.Instantiate(src);
+                m.name = src.name;
+                m.uv = outUv;
+                mf.sharedMesh = m;
+                temp.Add(m);
+            }
+        }
+
+        /// <summary>UVs in metres for a point on a flat face (building space): u along the face, v up it (or up the slope).</summary>
+        public static Vector2 FaceUV(Vector3 p, Vector3 n)
+        {
+            if (Mathf.Abs(n.y) > 0.97f) return new Vector2(p.x, p.z);
+            var t = Vector3.Cross(Vector3.up, n).normalized;
+            var b = Vector3.Cross(n, t);
+            return new Vector2(Vector3.Dot(p, t), Vector3.Dot(p, b));
+        }
+
+        static readonly Dictionary<Material, Material> uvTwins = new Dictionary<Material, Material>();
+        static readonly int LayerMappingId = Shader.PropertyToID("_LayerMapping");
+        static bool loggedMapping;
+
+        /// <summary>
+        /// The merged meshes draw their surface layers from UV0 (the art stream's ZS/Toon _LayerMapping 2: UV0 in metres
+        /// with tangent-space normals) on twins of the merge's vertex-colour materials, and get tangents for it.
+        /// </summary>
+        static void UseMeshUVs(Transform level)
+        {
+            foreach (var mr in level.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mats = mr.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (!m || !m.shader || m.shader.name != "ZS/Toon" || !m.HasProperty("_UseVertexColor") || m.GetFloat("_UseVertexColor") < 0.5f) continue;
+                    if (!uvTwins.TryGetValue(m, out var tw) || !tw)
+                    {
+                        tw = new Material(m) { name = m.name + "_UV", enableInstancing = true };
+                        tw.SetFloat(LayerMappingId, 2f);
+                        uvTwins[m] = tw;
+                        if (!loggedMapping)
+                        {
+                            loggedMapping = true;
+                            // HasProperty is true for any value set on the material: ask the shader itself
+                            bool inShader = tw.shader.FindPropertyIndex("_LayerMapping") >= 0;
+                            Debug.Log($"[Kit] kit surfaces from mesh UVs: _LayerMapping = 2 {(inShader ? "(used by this ZS/Toon)" : "(stored; this ZS/Toon has no _LayerMapping yet, so it draws world triplanar until the art stream's shader is merged)")}");
+                        }
+                    }
+                    // the merge fills its twins' layer arrays lazily: keep this one in step
+                    foreach (var tex in new[] { "_DetailArray", "_DetailNormalArray", "_GrimeMap" })
+                        if (m.HasProperty(tex) && tw.GetTexture(tex) != m.GetTexture(tex)) tw.SetTexture(tex, m.GetTexture(tex));
+                    foreach (var fl in new[] { "_HasDetail", "_HasDetailNormal" })
+                        if (m.HasProperty(fl)) tw.SetFloat(fl, m.GetFloat(fl));
+                    mats[i] = tw;
+                    changed = true;
+                }
+                if (!changed) continue;
+                mr.sharedMaterials = mats;
+                var mf = mr.GetComponent<MeshFilter>();
+                if (mf && mf.sharedMesh) mf.sharedMesh.RecalculateTangents();
             }
         }
 
@@ -314,16 +428,39 @@ namespace ZS.EditorTools
             foreach (var (a, b, hs) in cols)
             {
                 Piece(cur, a, y0, y1);
+                // openings whose heights overlap sit side by side in one band (two upper windows over one wide shop
+                // window): the band is filled between and round them. Cut one by one, the sliver beside the first
+                // window walled up the second (Jobcentre and housing office upper floors, found by the self-check)
                 hs.Sort((p, q) => p.sill.CompareTo(q.sill));
-                float y = y0;
+                var bands = new List<(float s, float top, List<Hole> hs)>();
                 foreach (var h in hs)
                 {
-                    float ha = Mathf.Max(a, h.x - h.w * 0.5f), hb = Mathf.Min(b, h.x + h.w * 0.5f);
                     float s = Mathf.Clamp(h.sill, y0, y1), top = Mathf.Clamp(h.Top, y0, y1);
-                    Piece(a, b, y, s);                 // the wall under this opening (and between stacked ones)
-                    Piece(a, ha, s, top);              // slivers beside a narrower opening in a wider column
-                    Piece(hb, b, s, top);
-                    y = Mathf.Max(y, top);
+                    int last = bands.Count - 1;
+                    if (last >= 0 && s < bands[last].top - 0.001f)
+                    {
+                        bands[last].hs.Add(h);
+                        bands[last] = (bands[last].s, Mathf.Max(bands[last].top, top), bands[last].hs);
+                    }
+                    else bands.Add((s, top, new List<Hole> { h }));
+                }
+                float y = y0;
+                foreach (var (bs, bt, bh) in bands)
+                {
+                    Piece(a, b, y, bs);                // the wall under this band (and between stacked bands)
+                    bh.Sort((p, q) => p.x.CompareTo(q.x));
+                    float xc = a;
+                    foreach (var h in bh)
+                    {
+                        float ha = Mathf.Max(xc, h.x - h.w * 0.5f), hb = Mathf.Min(b, h.x + h.w * 0.5f);
+                        float s = Mathf.Clamp(h.sill, y0, y1), top = Mathf.Clamp(h.Top, y0, y1);
+                        Piece(xc, ha, bs, bt);         // between openings
+                        Piece(ha, hb, bs, s);          // under a shorter opening in the band
+                        Piece(ha, hb, top, bt);        // over it
+                        xc = Mathf.Max(xc, hb);
+                    }
+                    Piece(xc, b, bs, bt);
+                    y = Mathf.Max(y, bt);
                 }
                 Piece(a, b, y, y1);
                 cur = b;

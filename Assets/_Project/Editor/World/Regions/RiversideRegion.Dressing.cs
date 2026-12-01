@@ -70,7 +70,7 @@ namespace ZS.EditorTools.World
                 float w = terrace ? UrbanKit.TerraceWidth : UrbanKit.ShopWidth, d = terrace ? UrbanKit.TerraceDepth : UrbanKit.ShopDepth;
                 float eave = terrace ? UrbanKit.FloorH * 2f - 0.02f : UrbanKit.FloorH * 2f + 0.43f;
                 // rework 2: houses from the building kit (a "KitV2" marker) hang their own gutters, pipes and dishes
-                bool kit = b.Find("KitV2");
+                bool kit = b.Find("KitV2") || b.Find("LOD0");      // the empty marker does not survive the prefab merge
                 if (!kit)
                 {
                     foreach (float side in new[] { 1f, -1f })
