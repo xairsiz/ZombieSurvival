@@ -273,7 +273,7 @@ namespace ZS.Tests
             // every clip the incoming-damage path can play, except the pain voice (a voice is tonal by nature): flesh,
             // cloth and bone may not ring 100 ms (X20); zombie fists on a car's sheet metal may ring up to 400 ms
             // (AUD7: "metal on metal may ring <= 400 ms")
-            var keys = new[] { ("hurt", 100f), ("zhit_attack", 100f), ("punch", 100f), ("hit_flesh", 100f), ("punch_wet", 100f), ("punch_bone", 100f), ("bullet_flesh", 100f), ("car_body_thump", 400f) };
+            var keys = new[] { ("hurt", 100f), ("zhit_attack", 100f), ("zombie_grab", 100f), ("zombie_bite", 100f), ("punch", 100f), ("hit_flesh", 100f), ("punch_wet", 100f), ("punch_bone", 100f), ("bullet_flesh", 100f), ("car_body_thump", 400f) };
             var fails = new List<string>();
             foreach (var (k, limit) in keys)
             {

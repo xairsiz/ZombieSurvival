@@ -112,7 +112,24 @@ add('horde', { sets: ['horde_far'], bus: ZV, voices: 2, max: 200, pitch: 0.02, l
 add('zombie_step', { sets: ['zombie_step'], bus: ZF, pitch: 0.06, voices: 6, max: 15 });
 add('zombie_step_heavy', { sets: ['zombie_bodyfall'], bus: ZF, pitch: 0.04, voices: 2, max: 60, db: -4, note: 'a brute or giant stamp: a body-fall thump' });
 add('body_fall', { sets: ['zombie_bodyfall'], bus: ZF, pitch: 0.05, voices: 4, max: 35 });
-add('door', { sets: ['zombie_bang_door'], bus: ZF, pitch: 0.05, voices: 2, max: 28 });
+add('door', { sets: ['zombie_bang_door'], bus: ZF, pitch: 0.05, voices: 2, max: 25 });
+// zombie interactions (zombies stream request, 2026-12-01): thumps are 25 m AI noises, so audible to 25 m (X28)
+const thump = { bus: ZF, pitch: 0.05, voices: 3, max: 25, min: 2 };
+add('zombie_thump_door', { ...thump, sets: ['zombie_bang_door'] });
+add('zombie_thump_window', { ...thump, sets: ['zombie_thump_window'] });
+add('zombie_thump_planks', { ...thump, sets: ['zombie_thump_planks'] });
+add('zombie_thump_metal', { ...thump, sets: ['zombie_thump_metal'] });
+add('zombie_thump_chainlink', { ...thump, sets: ['zombie_thump_chainlink'] });
+add('zombie_break_door', { ...thump, sets: ['zombie_break_door'], max: 40, voices: 2 });
+add('zombie_break_window', { ...thump, sets: ['car_glass_break'], max: 40, voices: 2, note: 'window panes smashed (the car window set)' });
+add('zombie_break_planks', { ...thump, sets: ['zombie_break_planks'], max: 40, voices: 2 });
+add('zombie_break_plank', { ...thump, sets: ['zombie_break_plank'], max: 30, voices: 2 });
+add('zombie_grab', { sets: ['player_hit_cloth'], exclude: RING, bus: H, pitch: 0.05, voices: 2 });
+add('zombie_bite', { sets: ['zombie_bite'], exclude: ['zombie_bite/zombie_bite_02.wav', 'zombie_bite/zombie_bite_05.wav'], bus: H, pitch: 0.04, voices: 2, duck: [-4, 0.5], layers: [['player_pain_heavy', 1, 0.05, 0]] });
+add('player_shove', { sets: ['punch_body'], exclude: RING, bus: F, pitch: 0.05, voices: 2, db: -4, layers: [['zombie_grab', 1, 0, -6]], note: 'a two-handed shove: a body impact under a cloth grab' });
+add('player_dragdown', { sets: ['zombie_bodyfall'], bus: H, pitch: 0.03, voices: 1, layers: [['player_pain_heavy', 1, 0.05, 0], ['gore_splat', 1, 0.3, -6]], note: 'pulled down by the horde: a fall, a cry, a wet tear' });
+add('zombie_vault', { sets: ['zombie_vault'], bus: ZF, pitch: 0.05, voices: 2, max: 20 });
+add('zombie_trip', { sets: ['zombie_bodyfall'], bus: ZF, pitch: 0.05, voices: 2, max: 25 });
 add('zhit_attack', { sets: ['player_hit_cloth'], exclude: RING, bus: H, pitch: 0.05, voices: 2, note: 'the claw: cloth grabbed or torn, at the player (2 takes pass the bell test)' });
 
 // ---------------------------------------------------------------- the player (AUD6)
@@ -184,6 +201,9 @@ for (const s of ['tyre_skid_asphalt', 'tyre_skid_gravel', 'tyre_roll_asphalt', '
 add('suspension_bump', { sets: ['suspension_bump'], bus: V, pitch: 0.05, voices: 2, max: 30 });
 for (const s of ['car_impact_light', 'car_impact_medium', 'car_impact_heavy']) add(s, { sets: [s], bus: V, pitch: 0.04, voices: 2, max: 90 });
 add('car_body_thump', { sets: ['car_impact_light'], bus: V, pitch: 0.05, voices: 2, max: 40, db: -4, note: 'zombie fists on the bodywork: light body knocks' });
+// aliases other streams' code used before the merge (the lead mapped them by hand in the checkpoint merge)
+add('car_crash', { sets: ['car_impact_medium', 'car_impact_heavy'], bus: V, pitch: 0.04, voices: 2, max: 90 });
+add('glass_break', { sets: ['car_glass_break'], bus: V, pitch: 0.04, voices: 2, max: 60 });
 add('car_hit_body', { sets: ['car_hit_body'], bus: V, pitch: 0.05, voices: 2, max: 45 });
 add('car_scrape', { ...loop, sets: ['car_scrape'] });
 add('car_glass_break', { sets: ['car_glass_break'], bus: V, pitch: 0.04, voices: 1, max: 60 });

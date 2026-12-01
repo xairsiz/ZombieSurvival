@@ -34,6 +34,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 - "BMW 114i E87 Foley Horn Short Inside Mono.wav" by Soundholder, https://freesound.org/people/Soundholder/sounds/425496/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: car_horn_bmw.
 - "BMW 114i E87 Foley Handbrake Pull Mono.wav" by Soundholder, https://freesound.org/people/Soundholder/sounds/425497/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: car_handbrake.
 - "Diesel Car Star Rev Stop.mp3" by the_bloke33, https://freesound.org/people/the_bloke33/sounds/75362/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: w212_stop.
+- "wooden plank snap.wav" by Tomlija, https://freesound.org/people/Tomlija/sounds/98056/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: zombie_break_plank.
 - "Bullet_Impact_2" by toxicwafflezz, https://freesound.org/people/toxicwafflezz/sounds/150838/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: impact_dirt.
 - "shot1.wav" by vumseplutten1709, https://freesound.org/people/vumseplutten1709/sounds/238923/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Used in: impact_metal.
 - "Low cello bass note" by aarrnnoo, https://freesound.org/people/aarrnnoo/sounds/516188/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: stinger_night.
@@ -52,8 +53,10 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 - "Shotgun shell falling onto concrete.wav" by bigal13, https://freesound.org/people/bigal13/sounds/654490/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: hull_concrete.
 - "Clay pigeon shooting Rifle near Trutnov" by carlnorthcore, https://freesound.org/people/carlnorthcore/sounds/155654/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: tail_out_shotgun.
 - "Swinging on creaky chain swing.wav" by CGEffex, https://freesound.org/people/CGEffex/sounds/96222/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: spot_chains.
+- "JBF Plywood Breaking 2.aif" by cmusounddesign, https://freesound.org/people/cmusounddesign/sounds/96167/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_break_planks.
 - "Melon Stab" by d.n.audio.uk, https://freesound.org/people/d.n.audio.uk/sounds/461048/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: bullet_flesh.
 - "Shoulder grabs, arm grab, various, dry" by DeqstersLab, https://freesound.org/people/DeqstersLab/sounds/726302/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: player_hit_cloth.
+- "Stick breaking knack" by dersuperanton, https://freesound.org/people/dersuperanton/sounds/435866/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_break_plank.
 - "20081221.grey.heron.wav" by dobroide, https://freesound.org/people/dobroide/sounds/65264/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: spot_heron.
 - "AKM Charging 2" by DrinkingWindGames, https://freesound.org/people/DrinkingWindGames/sounds/851738/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: rifle_charge.
 - "AKM Ejecting Loaded Polymer Magazine" by DrinkingWindGames, https://freesound.org/people/DrinkingWindGames/sounds/851743/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: rifle_mag_out.
@@ -87,8 +90,10 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 - "Key Insert and Remove on 1990 Volvo 240 Sedan" by j_soundeffects, https://freesound.org/people/j_soundeffects/sounds/636508/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: car_key.
 - "female combat screams hit weapon heavy breathing" by jerry.berumen, https://freesound.org/people/jerry.berumen/sounds/772832/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_f_pain.
 - "windy_driving.wav" by joedeshon, https://freesound.org/people/joedeshon/sounds/117094/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: wind_car.
+- "Window tap with loose glass" by johnaudiotech, https://freesound.org/people/johnaudiotech/sounds/346715/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_thump_window.
 - "Punching a face.wav" by Jordishaw, https://freesound.org/people/Jordishaw/sounds/490803/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: player_hit_body.
 - "Low long scream" by jorickhoofd, https://freesound.org/people/jorickhoofd/sounds/180346/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_screech.
+- "Breaking wood" by jorickhoofd, https://freesound.org/people/jorickhoofd/sounds/178658/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_break_planks.
 - "peugot 206 car interior accelerating and breaking suddenly suspension and tire squeek bumping objects inside vehicle" by jorickhoofd, https://freesound.org/people/jorickhoofd/sounds/176641/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: suspension_bump.
 - "small rock dropped into creek.wav" by JPBILLINGSLEYJR, https://freesound.org/people/JPBILLINGSLEYJR/sounds/468526/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: impact_water.
 - "Punching a Heavy-bag" by jschoeman231215, https://freesound.org/people/jschoeman231215/sounds/708283/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: car_hit_body.
@@ -118,6 +123,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 - "Glock dry fire" by NASTYUSHKA, https://freesound.org/people/NASTYUSHKA/sounds/758940/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: dry_fire.
 - "Night-time Sounds" by naturenotesuk, https://freesound.org/people/naturenotesuk/sounds/808078/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: bed_night.
 - "Herring Gulls" by naturenotesuk, https://freesound.org/people/naturenotesuk/sounds/871298/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: spot_gull.
+- "break_through_blocked_door.aiff" by nothayama, https://freesound.org/people/nothayama/sounds/172491/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_break_door.
 - "ferry disembarkation alarm" by odilonmarcenaro, https://freesound.org/people/odilonmarcenaro/sounds/275238/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: crescendo_klaxon.
 - "Aggressive Guard Dogs" by Oneirophile, https://freesound.org/people/Oneirophile/sounds/142344/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: hound_attack.
 - "FX_Body_Blows_01.wav" by PeteBarry, https://freesound.org/people/PeteBarry/sounds/493788/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: punch_body.
@@ -128,6 +134,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 - "house on fire" by skowix, https://freesound.org/people/skowix/sounds/871765/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: bed_city_fire.
 - "OWI_Death rattle.wav" by SkullkSound, https://freesound.org/people/SkullkSound/sounds/445917/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_death.
 - "5 Bat Hits" by Slave2theLight, https://freesound.org/people/Slave2theLight/sounds/157021/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: melee_blunt_flesh.
+- "Parking Garage - Metal Door - Knock & Bang" by sndadv, https://freesound.org/people/sndadv/sounds/187284/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: zombie_thump_metal.
 - "Longsword Swing 1 {Good edge alignment}" by Sophia_C, https://freesound.org/people/Sophia_C/sounds/525166/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: whoosh_light.
 - "NPC/PLAYER - Damage Grunts (Male)" by SoundBiterSFX, https://freesound.org/people/SoundBiterSFX/sounds/731505/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: player_pain.
 - "NPC/Player - Out of Breath (Male)" by SoundBiterSFX, https://freesound.org/people/SoundBiterSFX/sounds/731510/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used in: player_breath_tired.
@@ -173,6 +180,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/Soundholder/sounds/425496/ | Soundholder | CC BY 3.0 | yes | car_horn_bmw | 1 |
 | https://freesound.org/people/Soundholder/sounds/425497/ | Soundholder | CC BY 3.0 | yes | car_handbrake | 1 |
 | https://freesound.org/people/the_bloke33/sounds/75362/ | the_bloke33 | CC BY 3.0 | yes | w212_stop | 1 |
+| https://freesound.org/people/Tomlija/sounds/98056/ | Tomlija | CC BY 3.0 | yes | zombie_break_plank | 1 |
 | https://freesound.org/people/toxicwafflezz/sounds/150838/ | toxicwafflezz | CC BY 3.0 | yes | impact_dirt | 1 |
 | https://freesound.org/people/vumseplutten1709/sounds/238923/ | vumseplutten1709 | CC BY 3.0 | yes | impact_metal | 1 |
 | https://freesound.org/people/aarrnnoo/sounds/516188/ | aarrnnoo | CC BY 4.0 | yes | stinger_night | 1 |
@@ -191,8 +199,10 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/bigal13/sounds/654490/ | bigal13 | CC BY 4.0 | yes | hull_concrete | 1 |
 | https://freesound.org/people/carlnorthcore/sounds/155654/ | carlnorthcore | CC BY 4.0 | yes | tail_out_shotgun | 1 |
 | https://freesound.org/people/CGEffex/sounds/96222/ | CGEffex | CC BY 4.0 | yes | spot_chains | 1 |
+| https://freesound.org/people/cmusounddesign/sounds/96167/ | cmusounddesign | CC BY 4.0 | yes | zombie_break_planks | 1 |
 | https://freesound.org/people/d.n.audio.uk/sounds/461048/ | d.n.audio.uk | CC BY 4.0 | yes | bullet_flesh | 1 |
 | https://freesound.org/people/DeqstersLab/sounds/726302/ | DeqstersLab | CC BY 4.0 | yes | player_hit_cloth | 2 |
+| https://freesound.org/people/dersuperanton/sounds/435866/ | dersuperanton | CC BY 4.0 | yes | zombie_break_plank | 1 |
 | https://freesound.org/people/dobroide/sounds/65264/ | dobroide | CC BY 4.0 | yes | spot_heron | 1 |
 | https://freesound.org/people/DrinkingWindGames/sounds/851738/ | DrinkingWindGames | CC BY 4.0 | yes | rifle_charge | 1 |
 | https://freesound.org/people/DrinkingWindGames/sounds/851743/ | DrinkingWindGames | CC BY 4.0 | yes | rifle_mag_out | 1 |
@@ -226,8 +236,10 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/j_soundeffects/sounds/636508/ | j_soundeffects | CC BY 4.0 | yes | car_key | 1 |
 | https://freesound.org/people/jerry.berumen/sounds/772832/ | jerry.berumen | CC BY 4.0 | yes | zombie_f_pain | 4 |
 | https://freesound.org/people/joedeshon/sounds/117094/ | joedeshon | CC BY 4.0 | yes | wind_car | 2 |
+| https://freesound.org/people/johnaudiotech/sounds/346715/ | johnaudiotech | CC BY 4.0 | yes | zombie_thump_window | 2 |
 | https://freesound.org/people/Jordishaw/sounds/490803/ | Jordishaw | CC BY 4.0 | yes | player_hit_body | 2 |
 | https://freesound.org/people/jorickhoofd/sounds/180346/ | jorickhoofd | CC BY 4.0 | yes | zombie_screech | 1 |
+| https://freesound.org/people/jorickhoofd/sounds/178658/ | jorickhoofd | CC BY 4.0 | yes | zombie_break_planks | 2 |
 | https://freesound.org/people/jorickhoofd/sounds/176641/ | jorickhoofd | CC BY 4.0 | yes | suspension_bump | 2 |
 | https://freesound.org/people/JPBILLINGSLEYJR/sounds/468526/ | JPBILLINGSLEYJR | CC BY 4.0 | yes | impact_water | 1 |
 | https://freesound.org/people/jschoeman231215/sounds/708283/ | jschoeman231215 | CC BY 4.0 | yes | car_hit_body | 1 |
@@ -257,6 +269,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/NASTYUSHKA/sounds/758940/ | NASTYUSHKA | CC BY 4.0 | yes | dry_fire | 1 |
 | https://freesound.org/people/naturenotesuk/sounds/808078/ | naturenotesuk | CC BY 4.0 | yes | bed_night | 1 |
 | https://freesound.org/people/naturenotesuk/sounds/871298/ | naturenotesuk | CC BY 4.0 | yes | spot_gull | 1 |
+| https://freesound.org/people/nothayama/sounds/172491/ | nothayama | CC BY 4.0 | yes | zombie_break_door | 1 |
 | https://freesound.org/people/odilonmarcenaro/sounds/275238/ | odilonmarcenaro | CC BY 4.0 | yes | crescendo_klaxon | 1 |
 | https://freesound.org/people/Oneirophile/sounds/142344/ | Oneirophile | CC BY 4.0 | yes | hound_attack | 3 |
 | https://freesound.org/people/PeteBarry/sounds/493788/ | PeteBarry | CC BY 4.0 | yes | punch_body | 3 |
@@ -267,6 +280,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/skowix/sounds/871765/ | skowix | CC BY 4.0 | yes | bed_city_fire | 1 |
 | https://freesound.org/people/SkullkSound/sounds/445917/ | SkullkSound | CC BY 4.0 | yes | zombie_death | 1 |
 | https://freesound.org/people/Slave2theLight/sounds/157021/ | Slave2theLight | CC BY 4.0 | yes | melee_blunt_flesh | 3 |
+| https://freesound.org/people/sndadv/sounds/187284/ | sndadv | CC BY 4.0 | yes | zombie_thump_metal | 3 |
 | https://freesound.org/people/Sophia_C/sounds/525166/ | Sophia_C | CC BY 4.0 | yes | whoosh_light | 1 |
 | https://freesound.org/people/SoundBiterSFX/sounds/731505/ | SoundBiterSFX | CC BY 4.0 | yes | player_pain | 5 |
 | https://freesound.org/people/SoundBiterSFX/sounds/731510/ | SoundBiterSFX | CC BY 4.0 | yes | player_breath_tired | 1 |
@@ -305,6 +319,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/bbrocer/sounds/382655/ | bbrocer | CC0 1.0 | yes | search | 1 |
 | https://freesound.org/people/Biro2131/sounds/867604/ | Biro2131 | CC0 1.0 | yes | shot_suppressed_9mm | 1 |
 | https://freesound.org/people/BlondPanda/sounds/778374/ | BlondPanda | CC0 1.0 | yes | spot_thunder | 1 |
+| https://freesound.org/people/Breviceps/sounds/445987/ | Breviceps | CC0 1.0 | yes | zombie_bite | 1 |
 | https://freesound.org/people/brianhanson2nd/sounds/171211/ | brianhanson2nd | CC0 1.0 | yes | dry_fire | 1 |
 | https://freesound.org/people/Bricklover/sounds/532880/ | Bricklover | CC0 1.0 | yes | craft_bench | 2 |
 | https://freesound.org/people/brokenmachinery/sounds/730078/ | brokenmachinery | CC0 1.0 | yes | ui_hover | 1 |
@@ -346,6 +361,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/elynch0901/sounds/464491/ | elynch0901 | CC0 1.0 | yes | punch_face | 1 |
 | https://freesound.org/people/Emulius/sounds/744722/ | Emulius | CC0 1.0 | yes | spot_thunder | 1 |
 | https://freesound.org/people/ericnorcross81/sounds/574752/ | ericnorcross81 | CC0 1.0 | yes | bone_break | 3 |
+| https://freesound.org/people/FartMuffin/sounds/571421/ | FartMuffin | CC0 1.0 | yes | zombie_thump_chainlink | 1 |
 | https://freesound.org/people/felix.blume/sounds/136399/ | felix.blume | CC0 1.0 | yes | shot_ak47 | 3 |
 | https://freesound.org/people/felix.blume/sounds/154794/ | felix.blume | CC0 1.0 | yes | spot_flag | 1 |
 | https://freesound.org/people/Fission9/sounds/583348/ | Fission9 | CC0 1.0 | yes | impact_water | 1 |
@@ -387,6 +403,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/jedspear/sounds/322920/ | jedspear | CC0 1.0 | yes | crescendo_motor | 1 |
 | https://freesound.org/people/jhumbucker/sounds/250539/ | jhumbucker | CC0 1.0 | yes | zombie_bang_door | 1 |
 | https://freesound.org/people/jmdh/sounds/181177/ | jmdh | CC0 1.0 | yes | zombie_bodyfall | 1 |
+| https://freesound.org/people/Juandamb/sounds/430599/ | Juandamb | CC0 1.0 | yes | zombie_vault | 1 |
 | https://freesound.org/people/julietclarke/sounds/469296/ | julietclarke | CC0 1.0 | yes | inventory_open | 1 |
 | https://freesound.org/people/JustInvoke/sounds/138480/ | JustInvoke | CC0 1.0 | yes | bullet_flesh | 1 |
 | https://freesound.org/people/kaffemaskin/sounds/574835/ | kaffemaskin | CC0 1.0 | yes | runner_chase | 2 |
@@ -398,6 +415,8 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/Kinoton/sounds/503277/ | Kinoton | CC0 1.0 | yes | punch_face | 2 |
 | https://freesound.org/people/Kodack/sounds/257358/ | Kodack | CC0 1.0 | yes | brute_idle | 3 |
 | https://freesound.org/people/Koolwhip/sounds/328010/ | Koolwhip | CC0 1.0 | yes | drink | 2 |
+| https://freesound.org/people/kyles/sounds/637480/ | kyles | CC0 1.0 | yes | zombie_thump_metal | 1 |
+| https://freesound.org/people/kyles/sounds/452609/ | kyles | CC0 1.0 | yes | zombie_break_door | 2 |
 | https://freesound.org/people/kyles/sounds/454112/ | kyles | CC0 1.0 | yes | pills | 1 |
 | https://freesound.org/people/kyles/sounds/637481/ | kyles | CC0 1.0 | yes | locker_open | 1 |
 | https://freesound.org/people/kyles/sounds/637161/ | kyles | CC0 1.0 | yes | tyre_skid_gravel | 1 |
@@ -406,6 +425,8 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/LPA134/sounds/329516/ | LPA134 | CC0 1.0 | yes | car_impact_light | 1 |
 | https://freesound.org/people/lukabea/sounds/660501/ | lukabea | CC0 1.0 | yes | bed_morriston_wind | 1 |
 | https://freesound.org/people/LukaCafuka/sounds/758207/ | LukaCafuka | CC0 1.0 | yes | impact_glass | 1 |
+| https://freesound.org/people/lukiacostello/sounds/446253/ | lukiacostello | CC0 1.0 | yes | zombie_thump_window | 2 |
+| https://freesound.org/people/lukiacostello/sounds/446252/ | lukiacostello | CC0 1.0 | yes | zombie_thump_planks | 4 |
 | https://freesound.org/people/lurpsis/sounds/444136/ | lurpsis | CC0 1.0 | yes | impact_glass | 1 |
 | https://freesound.org/people/lzmraul/sounds/389454/ | lzmraul | CC0 1.0 | yes | step_dirt | 4 |
 | https://freesound.org/people/magnuswaker/sounds/528834/ | magnuswaker | CC0 1.0 | yes | bullet_flesh | 1 |
@@ -415,6 +436,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/mazlyn/sounds/338267/ | mazlyn | CC0 1.0 | yes | zombie_f_chase | 1 |
 | https://freesound.org/people/MessyAcousticApocalypse666/sounds/594781/ | MessyAcousticApocalypse666 | CC0 1.0 | yes | melee_metal_flesh | 1 |
 | https://freesound.org/people/mlsulli/sounds/234855/ | mlsulli | CC0 1.0 | yes | step_carpet | 2 |
+| https://freesound.org/people/modusmogulus/sounds/812599/ | modusmogulus | CC0 1.0 | yes | zombie_vault | 1 |
 | https://freesound.org/people/monte32/sounds/353799/ | monte32 | CC0 1.0 | yes | step_dirt | 5 |
 | https://freesound.org/people/moosegravy/sounds/435405/ | moosegravy | CC0 1.0 | yes | tail_out_shotgun | 1 |
 | https://freesound.org/people/Morgan169/sounds/362024/ | Morgan169 | CC0 1.0 | yes | eat | 1 |
@@ -425,6 +447,7 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/myfreesoundaccount1998/sounds/595734/ | myfreesoundaccount1998 | CC0 1.0 | yes | impact_concrete | 3 |
 | https://freesound.org/people/Mystikuum/sounds/401820/ | Mystikuum | CC0 1.0 | yes | hound_idle | 3 |
 | https://freesound.org/people/naturenotesuk/sounds/468422/ | naturenotesuk | CC0 1.0 | yes | spot_reedbird | 2 |
+| https://freesound.org/people/niamhd00145229/sounds/422683/ | niamhd00145229 | CC0 1.0 | yes | zombie_vault | 1 |
 | https://freesound.org/people/nicktermer/sounds/259543/ | nicktermer | CC0 1.0 | yes | punch_face | 1 |
 | https://freesound.org/people/nikkolaus/sounds/442560/ | nikkolaus | CC0 1.0 | yes | mech_pistol_slide | 1 |
 | https://freesound.org/people/ninebilly/sounds/173007/ | ninebilly | CC0 1.0 | yes | car_handbrake | 1 |
@@ -482,10 +505,12 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/shelbyshark/sounds/444701/ | shelbyshark | CC0 1.0 | yes | zombie_bang_door | 3 |
 | https://freesound.org/people/Sheyvan/sounds/540752/ | Sheyvan | CC0 1.0 | yes | punch_face | 1 |
 | https://freesound.org/people/Soapuel/sounds/489442/ | Soapuel | CC0 1.0 | yes | spot_metal_creak | 2 |
+| https://freesound.org/people/SoundCollectah/sounds/109359/ | SoundCollectah | CC0 1.0 | yes | zombie_break_plank | 1 |
 | https://freesound.org/people/SoundingSam/sounds/706295/ | SoundingSam | CC0 1.0 | yes | spot_siren_far | 1 |
 | https://freesound.org/people/soundmary/sounds/117627/ | soundmary | CC0 1.0 | yes | step_gravel | 4 |
 | https://freesound.org/people/soykevin/sounds/213509/ | soykevin | CC0 1.0 | yes | zombie_attack | 2 |
 | https://freesound.org/people/spootyskater/sounds/612699/ | spootyskater | CC0 1.0 | yes | zombie_death | 2 |
+| https://freesound.org/people/Starvolt/sounds/189220/ | Starvolt | CC0 1.0 | yes | zombie_thump_chainlink | 2 |
 | https://freesound.org/people/Stoniac/sounds/842731/ | Stoniac | CC0 1.0 | yes | pistol_slide_release | 2 |
 | https://freesound.org/people/suonidigenova/sounds/55034/ | suonidigenova | CC0 1.0 | yes | spot_chains | 1 |
 | https://freesound.org/people/suspensiondigital/sounds/389701/ | suspensiondigital | CC0 1.0 | yes | pickup | 1 |
@@ -500,9 +525,9 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/tonsil5/sounds/555420/ | tonsil5 | CC0 1.0 | yes | zombie_pain | 1 |
 | https://freesound.org/people/tonsil5/sounds/555412/ | tonsil5 | CC0 1.0 | yes | zombie_death | 1 |
 | https://freesound.org/people/TotallyPhilip/sounds/755495/ | TotallyPhilip | CC0 1.0 | yes | shotgun_pump | 1 |
+| https://freesound.org/people/TRP/sounds/575283/ | TRP | CC0 1.0 | yes | car_glass_break | 2 |
 | https://freesound.org/people/TRP/sounds/577504/ | TRP | CC0 1.0 | yes | tyre_roll_gravel | 2 |
 | https://freesound.org/people/TRP/sounds/616953/ | TRP | CC0 1.0 | yes | car_hit_body | 2 |
-| https://freesound.org/people/TRP/sounds/575283/ | TRP | CC0 1.0 | yes | car_glass_break | 2 |
 | https://freesound.org/people/unfa/sounds/221528/ | unfa | CC0 1.0 | yes | impact_glass | 1 |
 | https://freesound.org/people/unfa/sounds/160478/ | unfa | CC0 1.0 | yes | hound_death | 2 |
 | https://freesound.org/people/unfa/sounds/610998/ | unfa | CC0 1.0 | yes | player_pain_heavy | 2 |
@@ -524,6 +549,8 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | https://freesound.org/people/zachrau/sounds/383144/ | zachrau | CC0 1.0 | yes | spot_sheep | 1 |
 | https://freesound.org/people/zemidlo/sounds/165523/ | zemidlo | CC0 1.0 | yes | stinger_crescendo | 1 |
 | https://freesound.org/people/Zott820/sounds/370344/ | Zott820 | CC0 1.0 | yes | shotgun_pump | 1 |
+| http://ftpmirror.your.org/pub/misc/sonniss2019/individual/Andrew%20Vailcross%20-%20BMW%203%20Series%20E46/BMW%20E46%2C%20Cars%2C%20Vehicles%2C%20Engine%2C%20Start-Up%2C%20Idle%2C%20Engine%20Stop%2001%20(CM3).wav | Andrew Vailcross - BMW 3 Series E46 | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | e39_idle, e39_start, e39_stop | 3 |
+| http://ftpmirror.your.org/pub/misc/sonniss2019/individual/Andrew%20Vailcross%20-%20BMW%203%20Series%20E46/BMW%20E46%2C%20Cars%2C%20Vehicles%2C%20Engine%2C%20Acceleration%20Medium%2C%20Driving%20At%20Constant%20Speed%2006%20(3ch%20Mix).wav | Andrew Vailcross - BMW 3 Series E46 | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | e39_on_2000, e39_off_2000, e39_off_2500, e39_off_3000 | 4 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Audiobeast%20-%20The%20London%20Warehouse%20Firearms%20Library/Audiobeast_Large_Warehouse_Colt_M1911_.45_ACP_Pistol_10m_MKH8040_Pair_001_Single_Shot_x6.wav | Audiobeast - The London Warehouse Firearms Library | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | tail_in_handgun | 3 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Audiobeast%20-%20The%20London%20Warehouse%20Firearms%20Library/Audiobeast_Small_Room_H%26K_416_5.56_Assault_Rifle_05m_LS5_001_Single_Shot_x1.wav | Audiobeast - The London Warehouse Firearms Library | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | tail_in_rifle | 1 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Audiobeast%20-%20The%20London%20Warehouse%20Firearms%20Library/Audiobeast_Medium_Warehouse_Remington_870_12g_Pump_Action_Shotgun_10m_U87_001_Single_Shot_x8.wav | Audiobeast - The London Warehouse Firearms Library | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | tail_in_shotgun | 3 |
@@ -537,6 +564,8 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | http://ftpmirror.your.org/pub/misc/sonniss2017/individual/Gamemaster%20Audio%20-%20%20Punch%20Sound%20Pack/punch_general_body_impact_03.wav | Gamemaster Audio -  Punch Sound Pack | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | punch_body | 1 |
 | http://ftpmirror.your.org/pub/misc/sonniss2017/individual/Gamemaster%20Audio%20-%20%20Punch%20Sound%20Pack/punch_grit_wet_impact_05.wav | Gamemaster Audio -  Punch Sound Pack | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | punch_wet | 1 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/MatiasMacSD%20-%20INFECTED%20ZONE/ZombieVocalizationsGeneral_003.wav | MatiasMacSD - INFECTED ZONE | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | zombie_idle, zombie_chase, zombie_death | 4 |
+| http://ftpmirror.your.org/pub/misc/sonniss2016/individual/MatiasMacSD%20-%20INFECTED%20ZONE/BiteCreakBloodJuicy_002.wav | MatiasMacSD - INFECTED ZONE | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | zombie_bite | 2 |
+| http://ftpmirror.your.org/pub/misc/sonniss2020/individual/Pole%20Position%20-%20Car%20Destruction/Car_Destruction_Chassis_Impact_t36_Ext_Drop_on_Ground_Metal_Crash_Bounce_Various_MKH8060.wav | Pole Position - Car Destruction | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | car_impact_light | 2 |
 | http://ftpmirror.your.org/pub/misc/sonniss2018/individual/Pole%20Position%20-%20The%20Outdoor%20Gun%20Acoustics%20Library/MP5_forest_road_10m_behind_gun_pointing_at_forest_off_axis_MKH8060.wav | Pole Position - The Outdoor Gun Acoustics Library | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | tail_out_handgun | 2 |
 | http://ftpmirror.your.org/pub/misc/sonniss2018/individual/Pole%20Position%20-%20The%20Outdoor%20Gun%20Acoustics%20Library/AK47_big_open_area_2m_above_behind_gun_RSM191_M.wav | Pole Position - The Outdoor Gun Acoustics Library | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | tail_out_rifle | 2 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Pole%20Position%20Production%20-%20AKM%207.62x39mm/AKM_7.62x39mm_1m_left_on_ground_DPA4062_clean_Triple_shots_x_1.wav | Pole Position Production - AKM 7.62x39mm | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | shot_ak47 | 3 |
@@ -549,7 +578,6 @@ Every sound the game ships, by source. Made by `Tools/Audio/build_manifest.js`; 
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Pole%20Position%20Production%20-%20Uzi%209mm/Uzi_9mm_1m_right_MKH8040_1_clean_Five_shots_x_1.wav | Pole Position Production - Uzi 9mm | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | shot_uzi | 5 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Pole%20Position%20Production%20-%20Various%20Gun%20Foley%20%26%20Handling/Steyr_TMP_9mm_foley_distant_MKH418S_S_cocking_%26_dry_fire.wav | Pole Position Production - Various Gun Foley & Handling | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | mech_smg_bolt, smg_bolt | 5 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Pole%20Position%20Production%20-%20Various%20Gun%20Foley%20%26%20Handling/Smith_%26_Wesson_M29_.44_Magnum_foley_close_up_MKH416_cylinder_open_%26_close.wav | Pole Position Production - Various Gun Foley & Handling | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | revolver_open, revolver_close | 6 |
-| undefined | Sonniss GDC bundle | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | e39_idle, e39_on_2000, e39_off_2000, e39_off_2500, e39_off_3000, e39_start, e39_stop, car_impact_light | 9 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Stuart%20Duffield%20-%20Bullet%20SFX/Bullet_Drop_Wood_04.wav | Stuart Duffield - Bullet SFX | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | casing_wood | 1 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Stuart%20Duffield%20-%20Bullet%20SFX/Bullet_Drop_Leaves_03.wav | Stuart Duffield - Bullet SFX | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | casing_dirt | 1 |
 | http://ftpmirror.your.org/pub/misc/sonniss2016/individual/Stuart%20Duffield%20-%20Bullet%20SFX/ShotgunShell_Land_Concrete_02.wav | Stuart Duffield - Bullet SFX | Sonniss GDC licence (royalty-free, commercial use, no attribution) | no | hull_concrete | 1 |

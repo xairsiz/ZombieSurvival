@@ -22,8 +22,10 @@ for (const h of helpers) {
   if (fs.existsSync(sj)) for (const l of fs.readFileSync(sj, 'utf8').split(/\r?\n/)) if (l.trim()) { const r = JSON.parse(l); fsSources[r.file] = { ...r, helper: h }; }
 }
 // our own measurement of every processed clip (measure.js --json measure-all.json processed): R17
-const mAll = path.join(A, 'manifest', 'measure-all.json');
-if (fs.existsSync(mAll)) for (const r of JSON.parse(fs.readFileSync(mAll, 'utf8'))) measure[path.normalize(r.file).toLowerCase()] = r;
+for (const mf of ['measure-all.json', 'measure-extra.json']) {
+  const mAll = path.join(A, 'manifest', mf);
+  if (fs.existsSync(mAll)) for (const r of JSON.parse(fs.readFileSync(mAll, 'utf8'))) measure[path.normalize(r.file).toLowerCase()] = r;
+}
 const sj2 = path.join(A, 'sonniss', 'sources.jsonl');
 if (fs.existsSync(sj2)) for (const l of fs.readFileSync(sj2, 'utf8').split(/\r?\n/)) if (l.trim()) sonniss.push(JSON.parse(l));
 
@@ -32,7 +34,8 @@ function clipInfo(setName, c) {
   const s = sets[setName];
   const out = { set: setName, file: c.file, subject: (c.note ? c.note + '. ' : '') + (s.what || ''), rpm: c.rpm || 0 };
   if (c.source === 'sonniss' || (c.url && c.url.includes('sonniss'))) {
-    const raw = sonniss.find(r => r.url === c.url || r.file === c.src) || {};
+    const base = c.src ? String(c.src).split(/[\\/]/).pop() : '';
+    const raw = sonniss.find(r => (c.url && r.url === c.url) || r.file === c.src || r.file === base) || {};
     Object.assign(out, { source: c.url || raw.url, author: c.library || raw.library || 'Sonniss GDC bundle', licence: 'Sonniss GDC licence (royalty-free, commercial use, no attribution)', preview: false,
       year: c.year || raw.year, rawSha: c.sha256 || raw.sha256 || '', rawKey: `Sonniss${c.year || raw.year}/individual/${c.library || raw.library}/${c.src || raw.file}` });
   } else {
