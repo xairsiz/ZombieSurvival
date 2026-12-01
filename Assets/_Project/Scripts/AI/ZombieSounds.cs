@@ -1,40 +1,61 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ZS
 {
     /// <summary>
-    /// Named zombie sound events (rework 2). The audio stream owns every clip and maps these names in the SoundBank;
-    /// until a name is mapped, the call plays an existing fallback sound so nothing goes silent. The names:
-    ///  - thumps: zombie_thump_door, zombie_thump_window, zombie_thump_barricade, zombie_thump_metal, zombie_thump_fence;
-    ///  - breaks: zombie_break_door, zombie_break_window, zombie_break_barricade, zombie_break_plank;
-    ///  - grabs: zombie_lunge (the vocal swing), zombie_grab (cloth and body), zombie_bite (wet tear), player_shove
-    ///    (the player pushing one off), player_dragdown (several pulling the player down);
-    ///  - movement: zombie_vault (a body going over a fence), zombie_land_fall (falling flat on the far side),
-    ///    zombie_trip (a leg giving way: limping, a knee hitting the ground);
-    ///  - gore: zombie_leg_sever (a leg taken off, the body dropping to crawl).
+    /// Zombie sound events (rework 2) played as keys of the audio stream's sound manifest (recorded clips only, no
+    /// synthesis). The voices (idle, alert, chase, attack, pain, death) go through Zombie.ZombieVoice and the audio
+    /// stream's ZombieAudio banks; this table covers the rest. Each event plays an existing manifest key today; the
+    /// "wanted" keys are the dedicated recordings the audio stream is asked to add, and the table switches to them by
+    /// editing one line each. Nothing is probed at run time (a missing key is logged as an error by AudioFX).
     /// </summary>
     public static class ZombieSounds
     {
-        public static void Play(string name, string fallback, Vector3 at, float volume = 1f, float pitch = 1f, float maxDistance = 45f)
+        /// <summary>event: (key played now, the dedicated key wanted from the audio stream)</summary>
+        static readonly Dictionary<string, (string now, string wanted)> keys = new Dictionary<string, (string, string)>
         {
-            if (!AudioFX.I) { AudioFX.Play(fallback, at, volume, pitch, 0.06f, maxDistance); return; }
-            AudioFX.Play(Has(name) ? name : fallback, at, volume, pitch, 0.06f, maxDistance);
+            // thumping (one per material, Project Zomboid's lesson: players hear the wrong surface)
+            ["zombie_thump_door"] = ("impact_wood", "zombie_thump_door"),
+            ["zombie_thump_window"] = ("impact_glass", "zombie_thump_window"),
+            ["zombie_thump_barricade"] = ("melee_wood", "zombie_thump_planks"),
+            ["zombie_thump_metal"] = ("impact_metal", "zombie_thump_metal"),
+            ["zombie_thump_fence"] = ("melee_metal", "zombie_thump_chainlink"),
+            ["zombie_thump_car"] = ("car_body_thump", "car_body_thump"),
+            // giving way
+            ["zombie_break_door"] = ("melee_wood", "zombie_break_door"),
+            ["zombie_break_window"] = ("car_glass_break", "zombie_break_window"),
+            ["zombie_break_barricade"] = ("melee_wood", "zombie_break_planks"),
+            ["zombie_break_plank"] = ("impact_wood", "zombie_break_plank"),
+            // grabs
+            ["zombie_grab"] = ("zhit_attack", "zombie_grab"),
+            ["zombie_bite"] = ("punch_wet", "zombie_bite"),
+            ["player_shove"] = ("punch", "player_shove"),
+            ["player_dragdown"] = ("player_pain_heavy", "player_dragdown"),
+            // movement and gore
+            ["zombie_vault"] = ("zombie_step_heavy", "zombie_vault"),
+            ["zombie_land_fall"] = ("body_fall", "body_fall"),
+            ["zombie_trip"] = ("body_fall", "zombie_trip"),
+            ["zombie_leg_sever"] = ("gore_dismember", "gore_dismember"),
+        };
+
+        /// <summary>The manifest key an event plays now.</summary>
+        public static string Key(string evt) => keys.TryGetValue(evt, out var k) ? k.now : evt;
+
+        /// <summary>The events and the dedicated keys wanted for them (the handback lists these for the audio stream).</summary>
+        public static IEnumerable<KeyValuePair<string, (string now, string wanted)>> Table => keys;
+
+        /// <summary>Plays an event at a point. <paramref name="fallback"/> is only used for an event the table doesn't know.</summary>
+        public static void Play(string evt, string fallback, Vector3 at, float volume = 1f, float pitch = 1f, float maxDistance = 45f)
+        {
+            string key = keys.TryGetValue(evt, out var k) ? k.now : fallback;
+            AudioFX.Play(key, at, volume, pitch, maxDistance: maxDistance);
         }
 
-        public static void Play2D(string name, string fallback, float volume = 1f, float pitch = 1f)
+        public static void Play2D(string evt, string fallback, float volume = 1f, float pitch = 1f)
         {
-            AudioFX.Play2D(AudioFX.I && Has(name) ? name : fallback, volume, pitch);
-        }
-
-        static readonly System.Collections.Generic.Dictionary<string, bool> known = new System.Collections.Generic.Dictionary<string, bool>();
-
-        /// <summary>Does the sound bank (or the synthesizer) know this name?</summary>
-        public static bool Has(string name)
-        {
-            if (known.TryGetValue(name, out bool k)) return k;
-            k = AudioFX.I && AudioFX.I.Resolve(name, out _) != null;
-            known[name] = k;
-            return k;
+            string key = keys.TryGetValue(evt, out var k) ? k.now : fallback;
+            AudioFX.Play2D(key, volume, pitch);
         }
     }
 }

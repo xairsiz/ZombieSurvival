@@ -382,7 +382,7 @@ namespace ZS
             {
                 bool big = variant == ZombieVariant.Brute || variant == ZombieVariant.Giant;
                 groanTimer = big ? Random.Range(2f, 4f) : IsChasing ? Random.Range(2.5f, 4f) : Random.Range(4f, 8f);
-                if (IsChasing || big || Random.value < 0.2f) ZombieVoice(IsChasing ? "zombie_chase" : "zombie_idle", IsChasing ? 0.8f : 0.55f);
+                if (IsChasing || big || Random.value < 0.2f) Voice(IsChasing ? "zombie_chase" : "zombie_idle", IsChasing ? 0.8f : 0.55f);
             }
 
             thinkTimer -= dt;
@@ -647,7 +647,7 @@ namespace ZS
                     AudioFX.Play(Random.value < 0.5f ? "melee_wood" : "door", idleFace, 0.55f, Random.Range(0.75f, 0.95f), 0.1f, 28f);
                 }
             }
-            else if (Random.value < dt * 0.25f) ZombieVoice("zombie_idle", 0.4f);
+            else if (Random.value < dt * 0.25f) Voice("zombie_idle", 0.4f);
         }
 
         void ClearIdleAct()
@@ -699,37 +699,10 @@ namespace ZS
 
         void ZombieVoice(string clip, float volume)
         {
-            // rework 2 (ZR3): only zombies within 40 m speak (a runner's shriek 60 m), and at most 12 voices at once,
-            // nearest first: a 60-zombie rush is a crowd bed and a dozen voices, not 60 sources fighting for the mix
-            bool shriek = clip == "zombie_screech";
-            float range = shriek ? 60f : 40f;
-            if (player && (player.position - transform.position).sqrMagnitude > range * range) return;
-            if (!TakeVoice(clip == "zombie_die" || clip == "zombie_attack" || shriek)) return;
             // every zombie has its own voice: the same recordings at a pitch that differs per individual
             if (voice < 0f) voice = Random.Range(0.86f, 1.14f);
             float pitch = variant == ZombieVariant.Giant ? 0.6f : variant == ZombieVariant.Brute ? 0.75f : variant == ZombieVariant.Runner ? 1.18f : variant == ZombieVariant.Blind ? 1.3f : variant == ZombieVariant.Hound ? 1.55f : 1f;
-            AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, range);
-        }
-
-        /// <summary>Most zombie voices at once (ZR3).</summary>
-        public const int MaxVoices = 12;
-        static readonly float[] voiceEnds = new float[MaxVoices];
-        /// <summary>Voices that wanted to speak but had no slot (tests, debug).</summary>
-        public static int VoicesDropped { get; private set; }
-        public static int VoicesNow { get { int n = 0; for (int i = 0; i < MaxVoices; i++) if (voiceEnds[i] > Time.time) n++; return n; } }
-
-        /// <summary>A free voice slot for about 1.6 s; an important sound (a death, an attack, a shriek) may take the slot ending soonest.</summary>
-        static bool TakeVoice(bool important)
-        {
-            int soonest = 0;
-            for (int i = 0; i < MaxVoices; i++)
-            {
-                if (voiceEnds[i] <= Time.time) { voiceEnds[i] = Time.time + 1.6f; return true; }
-                if (voiceEnds[i] < voiceEnds[soonest]) soonest = i;
-            }
-            if (!important) { VoicesDropped++; return false; }
-            voiceEnds[soonest] = Time.time + 1.6f;
-            return true;
+            AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, 32f);
         }
 
         /// <summary>Extra reach needed to hit someone sitting in the middle of a car.</summary>
@@ -776,7 +749,7 @@ namespace ZS
                     if (fresh)
                     {
                         // runners shriek when they spot you; the rest groan, and the groan turns the idle ones near it
-                        ZombieVoice(variant == ZombieVariant.Runner ? "zombie_screech" : "zombie_alert", variant == ZombieVariant.Runner ? 1f : 0.8f);
+                        Voice(variant == ZombieVariant.Runner ? "zombie_screech" : "zombie_alert", variant == ZombieVariant.Runner ? 1f : 0.8f);
                         NoiseSystem.Emit(transform.position, variant == ZombieVariant.Runner ? 16f : 10f, NoiseKind.Voice, 8f, true);
                         HordeCrowd.AlertGroup(this);
                     }
@@ -945,8 +918,7 @@ namespace ZS
             AttackAnim = 0f;
             agent.isStopped = true;
             agent.velocity = Vector3.zero;
-            ZombieVoice("zombie_attack", 0.85f);
-            ZombieSounds.Play("zombie_lunge", "zombie_attack", transform.position + Vector3.up * 1.4f, 0.5f, 1f, 18f);
+            Voice("zombie_attack", 0.85f);
         }
 
         /// <summary>
@@ -972,21 +944,20 @@ namespace ZS
             if (!attackHitDone && AttackAnim >= 0.5f)
             {
                 attackHitDone = true;
+                if (LandsAsGrab()) return;       // rework 2: ordinary zombies grab (Zombie.Grab.cs); the strike below is the brutes'
                 if (player && playerStats && !playerStats.IsDead)
                 {
                     float d = FlatDistance(player.position);
                     Vector3 to = player.position - transform.position; to.y = 0;
-                    if (StrikeOverride != null && overridden && StrikeOverride(this)) { }
-                    else if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
+                    if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
-                        if (Vehicle.Driven) { Vehicle.Driven.TakeHit(damage); ZombieDirector.I?.OnPlayerHurt(damage); }      // it beats on the bodywork instead
-                        else if (WillGrab()) { BeginGrab(); return; }
+                        if (Vehicle.Driven) Vehicle.Driven.TakeHit(damage);       // it beats on the bodywork instead
                         else
                         {
                             playerStats.TakeDamage(damage, transform.position, bleedChance);
                             AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
-                            ZombieDirector.I?.OnPlayerHurt(damage);
                         }
+                        ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }
             }
@@ -1029,7 +1000,7 @@ namespace ZS
             if (Time.time > nextPain && Random.value < 0.8f)
             {
                 nextPain = Time.time + Random.Range(0.7f, 1.5f);
-                ZombieVoice("zombie_hurt", 0.85f);
+                Voice("zombie_hurt", 0.85f);
             }
             // a melee blow on the one holding you breaks its grip (the shove's partner)
             if (CurrentState == State.Grab && info.melee) { ShovedOff(info.direction); return false; }
@@ -1244,7 +1215,7 @@ namespace ZS
             agent.enabled = false;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             if (Spawner) Spawner.OnZombieDied(this);
-            ZombieVoice("zombie_die", 0.8f);
+            Voice("zombie_die", 0.8f);
             // the remaster's gore (ZombieReactions, ZombieGore) sprays its own darker blood; the old bright burst only without it
             if (info.headshot && ZombieGore.Level == GoreLevel.Off) Effects.I?.Blood(info.point, info.direction, 16);
             var gm = GameManager.I;
