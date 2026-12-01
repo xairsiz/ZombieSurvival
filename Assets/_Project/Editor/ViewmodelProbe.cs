@@ -314,6 +314,8 @@ namespace ZS.EditorTools
                     void Arms(bool aimed)
                     {
                         if (!vm) return;
+                        vm.aimWeight = aimed ? 1f : 0f;                              // as WeaponHandler sets it
+                        vm.HandsDown(camGo.transform);
                         if (vm.bodyArms) vm.SolveBody(camGo.transform);
                         else if (aimed) vm.ReachAt(camGo.transform, 1f);
                     }
