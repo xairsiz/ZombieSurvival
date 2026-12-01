@@ -57,6 +57,11 @@ namespace ZS.Tests
             // every searchable crate stood in an invisible 1 m cube (BuildKit.Container's default BoxCollider): 22 on
             // the world built before the fix
             Assert.AreEqual(0, rep.collidersInvisible, "no collider may have nothing drawn on any of its faces (an invisible wall you can hit)");
+            // tenth playtest ("yellow rectangles floating inside the house"): the staff room's flat notice in front of every
+            // shop's back window, the food shops' menu board over the staff door; 239 of 285 sheets on the world built
+            // before the fix. Every sheet hung on an interior wall must have the wall behind its middle and its corners
+            Assert.Greater(rep.panels, 100, "the wall-panel check found too few hung sheets to mean anything");
+            Assert.AreEqual(0, rep.panelsOffWall, "every notice, poster, map and menu must hang on a wall, not over a window or a door or off the wall");
         }
     }
 }
