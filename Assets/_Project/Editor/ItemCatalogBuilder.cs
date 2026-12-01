@@ -101,10 +101,8 @@ namespace ZS.EditorTools
             {
                 w.damage = 50; w.swingTime = 0.62f; w.hitTime = 0.24f; w.reach = 2.0f; w.hitRadius = 0.5f; w.staminaCost = 11; w.knockback = 0.6f; w.durabilityPerUse = 0.009f; w.twoHanded = false; w.primaryColor = new Color(0.7f, 0.72f, 0.75f);
             });
-            var flashlight = Weapon("flashlight", "Torch", WeaponClass.Melee, WeaponModelKind.Flashlight, "A heavy rubber torch. Lights the way while it is in your hand (F). To keep a gun up as well, tape one under the barrel: craft a Weapon Light.", w =>
-            {
-                w.damage = 14; w.swingTime = 0.5f; w.hitTime = 0.2f; w.reach = 1.6f; w.hitRadius = 0.45f; w.staminaCost = 6; w.knockback = 0.5f; w.durabilityPerUse = 0.002f; w.twoHanded = false; w.primaryColor = new Color(0.16f, 0.16f, 0.18f);
-            });
+            // the torch is a tool you carry since rework 3 (PLR004), no longer a melee weapon: see TorchTool
+            TorchTool(c, fresh);
             var glock = Weapon("glock", "Service Pistol", WeaponClass.Pistol, WeaponModelKind.Glock, "Police-issue 9mm with a generous magazine. Dependable, if unremarkable.", w =>
             {
                 w.damage = 26; w.fireInterval = 0.13f; w.magSize = 17; w.reloadTime = 1.6f; w.ammo = a9; w.hipSpread = 2.0f; w.adsSpreadMultiplier = 0.3f; w.moveSpread = 2.2f;
@@ -246,7 +244,7 @@ namespace ZS.EditorTools
             Pack("backpack_hiking", "Hiking Rucksack", 12, new Color(0.85f, 0.45f, 0.15f), new Color(0.3f, 0.4f, 0.3f), "Plenty of room. Made for a weekend in the Beacons.");
             Pack("rucksack_military", "Army Bergen", 18, new Color(0.36f, 0.4f, 0.26f), new Color(0.26f, 0.29f, 0.19f), "The biggest bag you will find. Army issue, and it shows.");
 
-            BuildSurvivalItems(c, fresh, Food, Mod, new[] { bat, wrench, crowbar, machete }, new[] { fists, bat, wrench, crowbar, machete, flashlight, glock, revolver, deagle, uzi, ak, shotgun });
+            BuildSurvivalItems(c, fresh, Food, Mod, new[] { bat, wrench, crowbar, machete }, new[] { fists, bat, wrench, crowbar, machete, glock, revolver, deagle, uzi, ak, shotgun });
 
             // ---------------------------------------------------------------- database
             c.db = Asset<ItemDatabase>(Root, "ItemDatabase", true);

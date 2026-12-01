@@ -268,7 +268,8 @@ namespace ZS.Tests
             var p = Lane(6f, out var dir);
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
             var cam = Camera.main;
-            foreach (var id in new[] { "machete", "crowbar", "wrench", "baseball_bat", "flashlight" })
+            // (the torch left this list in rework 3: it is a tool you carry now, PLR004)
+            foreach (var id in new[] { "machete", "crowbar", "wrench", "baseball_bat" })
             {
                 var stack = Give(id);
                 gm.Weapons.Equip(gm.Inventory.IndexOf(stack));

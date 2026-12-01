@@ -371,7 +371,8 @@ namespace ZS
                 Section(8, t);
             }
             if (gm.ShowFps) UIStyles.T(new Rect(W - Side - 300, 12, 300, 20), $"{fps:0} FPS   ·   UI {GuiMsPerFrame.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} MS   ·   {Zombie.All.Count} ZOMBIES", UIStyles.XS, Wt.SemiBold, UIStyles.Muted, TextAnchor.UpperRight);
-            if (gm.Stats.GodMode) UIStyles.T(new Rect(Side, 12, 300, 20), "GOD MODE", UIStyles.XS, Wt.Bold, UIStyles.Accent);
+            string dev = DevOptions.HudText(gm.Stats);   // GOD MODE and/or INFINITE AMMO (player stream, rework 3)
+            if (dev != null) UIStyles.T(new Rect(Side, 12, 420, 20), dev, UIStyles.XS, Wt.Bold, UIStyles.Accent);
             UIStyles.WorldText = false;
 
             SetScale(baseScale);

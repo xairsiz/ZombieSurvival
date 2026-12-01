@@ -39,6 +39,48 @@ namespace ZS.EditorTools
             { "backpack_daypack", 0.6f }, { "backpack_hiking", 1.2f }, { "rucksack_military", 2.0f }, { "sleeping_bag", 1.8f },
         };
 
+        /// <summary>
+        /// The torch (rework 3, PLR004; ninth playtest: "make the flashlight an item you switch on rather than a melee
+        /// attack"): a tool you carry; F switches it on whatever is in your hands (Flashlight.cs). It was a melee weapon
+        /// at Items/Weapons/flashlight.asset; it keeps that file, its id and its GUID, so every reference made before
+        /// (the loot tables, the safehouse crate, the Weapon Light recipe, the database, a scene's containers) now loads
+        /// the tool. Where the file is still the old weapon, its script reference is switched in place.
+        /// </summary>
+        static ToolDefinition TorchTool(Catalog c, bool fresh)
+        {
+            const string folder = Root + "/Items/Weapons";
+            ConvertScript<ToolDefinition>($"{folder}/flashlight.asset");
+            var t = Asset<ToolDefinition>(folder, "flashlight", true);
+            if (fresh || string.IsNullOrEmpty(t.id) || t.kind != ToolKind.Flashlight || t.category != ItemCategory.Tool)
+            {
+                t.id = "flashlight"; t.displayName = "Torch"; t.category = ItemCategory.Tool; t.kind = ToolKind.Flashlight; t.maxStack = 1;
+                t.shape = ItemShape.ModLight; t.primaryColor = new Color(0.16f, 0.16f, 0.18f); t.secondaryColor = Color.white;
+                t.description = "A heavy rubber torch with a belt clip. Carry it and F switches it on, whatever is in your hands. Lights your way, and shows the dead where you are.";
+            }
+            c.items["flashlight"] = t;
+            return t;
+        }
+
+        /// <summary>Switches an asset's script to <typeparamref name="T"/> in its own file, keeping the asset's GUID (and
+        /// so every reference to it). Fields the new type doesn't have are dropped the next time it is saved.</summary>
+        static void ConvertScript<T>(string path) where T : ScriptableObject
+        {
+            var existing = AssetDatabase.LoadMainAssetAtPath(path);
+            if (!existing || existing is T) return;
+            var probe = ScriptableObject.CreateInstance<T>();
+            var script = MonoScript.FromScriptableObject(probe);
+            Object.DestroyImmediate(probe);
+            string guid = script ? AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(script)) : null;
+            if (string.IsNullOrEmpty(guid)) { Debug.LogError($"[Items] no script for {typeof(T).Name}: {path} left as it was"); return; }
+            string file = System.IO.Path.GetFullPath(path);
+            string text = System.IO.File.ReadAllText(file);
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"m_Script: \{fileID: 11500000, guid: [0-9a-f]{32}, type: 3\}", $"m_Script: {{fileID: 11500000, guid: {guid}, type: 3}}");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"m_EditorClassIdentifier: .*", $"m_EditorClassIdentifier: ZS.Runtime::{typeof(T).FullName}");
+            System.IO.File.WriteAllText(file, text);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            Debug.Log($"[Items] {path} is a {typeof(T).Name} now (same GUID)");
+        }
+
         /// <summary>Share of packed weight each bag takes off: none (master plan X55: everything in bags counts fully;
         /// the field stays as a data switch).</summary>
         static readonly Dictionary<string, float> BagWeightReduction = new Dictionary<string, float>
