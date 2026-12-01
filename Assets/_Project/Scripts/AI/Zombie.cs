@@ -429,7 +429,8 @@ namespace ZS
                         // the lunge: a burst of speed over the last few metres
                         agent.speed = ChaseSpeedNow * limp * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
+                    // someone in a car is only besieged (ThumpVehicle through ICarSiege, Zombie.Vehicle.cs), never swung at
+                    if (player && !Vehicle.Driven && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
@@ -684,9 +685,6 @@ namespace ZS
             AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, 32f);
         }
 
-        /// <summary>Extra reach needed to hit someone sitting in the middle of a car.</summary>
-        static float CarReach => Vehicle.Driven ? Vehicle.Driven.halfExtents.z * 0.8f : 0f;
-
         float FlatDistance(Vector3 p)
         {
             var d = p - transform.position;
@@ -927,14 +925,11 @@ namespace ZS
                 {
                     float d = FlatDistance(player.position);
                     Vector3 to = player.position - transform.position; to.y = 0;
-                    if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
+                    // a swing never lands on a car or on someone inside one: a driven car is struck only by the siege
+                    if (!Vehicle.Driven && d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
-                        if (Vehicle.Driven) Vehicle.Driven.TakeHit(damage);       // it beats on the bodywork instead
-                        else
-                        {
-                            playerStats.TakeDamage(damage, transform.position, bleedChance);
-                            AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
-                        }
+                        playerStats.TakeDamage(damage, transform.position, bleedChance);
+                        AudioFX.PlayVariant("zhit_attack", player.position + Vector3.up, 0.8f);   // the claw: cloth and skin (rework 2 audio)
                         ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }
