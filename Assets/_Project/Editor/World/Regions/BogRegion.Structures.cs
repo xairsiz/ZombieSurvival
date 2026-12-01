@@ -67,6 +67,7 @@ namespace ZS.EditorTools.World
             foreach (var o in list)
             {
                 float s0 = Mathf.Clamp(o.x - o.y * 0.5f, 0f, len), s1 = Mathf.Clamp(o.x + o.y * 0.5f, 0f, len);
+                if (o.w <= 0f) AuditDoor(m, a + dir * o.x, outward, o.y, o.z, t);   // MAP010: the audit checks every doorway
                 Piece(cur, s0, 0f, h);
                 if (o.w > 0f) Piece(s0, s1, 0f, o.w);
                 Piece(s0, s1, o.w + o.z, h);
@@ -250,52 +251,122 @@ namespace ZS.EditorTools.World
             // steps up to the front door
             for (int i = 0; i < 4; i++) { var c = new Vector3(-hw - 0.5f - i * 0.32f, F - 0.12f - i * 0.24f, 0f); LBox(g, "Concrete", m, c, new Vector3(0.6f, 0.24f, 2.6f)); LCol(m, "Step", c, new Vector3(0.6f, 0.24f, 2.6f)); }
             var fm = m * Matrix4x4.Translate(new Vector3(0f, F, 0f));
-            // walls: west front (door, boarded windows), east over the fen (big windows, veranda door)
-            LWall(g, "Siding", fm, new Vector3(-hw, 0, -hd), new Vector3(-hw, 0, hd), H, 0.2f, new[] { new Vector4(10f, 1.8f, 2.2f, 0f), new Vector4(4f, 1.6f, 1.2f, 1.0f), new Vector4(16f, 1.6f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
-            LWall(g, "Siding", fm, new Vector3(hw, 0, hd), new Vector3(hw, 0, -hd), H, 0.2f, new[] { new Vector4(14f, 1.0f, 2.1f, 0f), new Vector4(8f, 6f, 1.6f, 0.9f), new Vector4(2.5f, 3f, 1.6f, 0.9f) }, "Wall_board", "PlanksWet", true);
-            LWall(g, "Siding", fm, new Vector3(-hw + 0.1f, 0, hd - 0.1f), new Vector3(hw - 0.1f, 0, hd - 0.1f), H, 0.2f, new[] { new Vector4(6f, 2f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
-            LWall(g, "Siding", fm, new Vector3(hw - 0.1f, 0, -hd + 0.1f), new Vector3(-hw + 0.1f, 0, -hd + 0.1f), H, 0.2f, null, "Wall_board", "PlanksWet", true);
-            // office partition at the south end, with its own door
-            LWall(g, "Siding", fm, new Vector3(-hw + 0.2f, 0, -hd + 6f), new Vector3(hw - 0.2f, 0, -hd + 6f), H, 0.12f, new[] { new Vector4(8.2f, 0.95f, 2.1f, 0f) }, "Wall_board");
-            LBox(g, "Planks", fm, new Vector3(0f, H + 0.05f, 0f), new Vector3(W - 0.2f, 0.08f, D - 0.2f));
+            auditLabel = "ReserveCentre";
+            HutMaterials();
+            AuditBuilding("ReserveCentre", "ReserveCentre", fm, Vector3.zero, new Vector3(W + 0.2f, H, D));
+            // walls (MAP010, ninth playtest: a display board hung across the front door, the office partition stood in the
+            // middle of the veranda door, planks floated off the east wall and inside its big window, shelves stood in
+            // front of the windows). Every opening is listed once here and everything placed on a wall is checked against
+            // this list. West front (local -x): door, two boarded windows. East over the fen: the veranda door north of
+            // the office partition, three hall windows (one boarded, two glazed). North: one glazed window.
+            const float T = 0.2f, fw = 0.08f;                    // wall thickness, LWall's frame width
+            float partZ = -hd + 6f;                              // the office partition's centre line (z = -4)
+            const float frontDoorW = 1.3f, eastDoorZ = -2.6f;    // the veranda door stands 0.8 m clear of the partition
+            var eastWin = new[] { 0.8f, 4.4f, 8.0f };            // hall windows on the east wall (centre z), 2.2 x 1.5 m, sill 0.9
+            LWall(g, "Siding", fm, new Vector3(-hw, 0, -hd), new Vector3(-hw, 0, hd), H, T, new[] { new Vector4(hd, frontDoorW, 2.2f, 0f), new Vector4(4f, 1.6f, 1.2f, 1.0f), new Vector4(16f, 1.6f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(hw, 0, hd), new Vector3(hw, 0, -hd), H, T, new[] { new Vector4(hd - eastDoorZ, 1.0f, 2.1f, 0f), new Vector4(hd - eastWin[0], 2.2f, 1.5f, 0.9f), new Vector4(hd - eastWin[1], 2.2f, 1.5f, 0.9f), new Vector4(hd - eastWin[2], 2.2f, 1.5f, 0.9f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(-hw + 0.1f, 0, hd - 0.1f), new Vector3(hw - 0.1f, 0, hd - 0.1f), H, T, new[] { new Vector4(6f, 2f, 1.2f, 1.0f) }, "Wall_board", "PlanksWet", true);
+            LWall(g, "Siding", fm, new Vector3(hw - 0.1f, 0, -hd + 0.1f), new Vector3(-hw + 0.1f, 0, -hd + 0.1f), H, T, null, "Wall_board", "PlanksWet", true);
+            // office partition at the south end, wall to wall (it stopped 10 cm short of both), with its own door
+            LWall(g, "Siding", fm, new Vector3(-hw + 0.1f, 0, partZ), new Vector3(hw - 0.1f, 0, partZ), H, 0.12f, new[] { new Vector4(8.3f, 0.95f, 2.1f, 0f) }, "Wall_board");
+            // the ceiling boards had no underside (LBox leaves the bottom face out): from the hall you looked up past
+            // them into the dark roof, and the light fitting under them hung in the air
+            LBox(g, "Planks", fm, new Vector3(0f, H + 0.05f, 0f), new Vector3(W - 0.2f, 0.08f, D - 0.2f), default, 1f, true);
             LGable(g, "CorrugatedDark", "Siding", fm, W, D, H, 2.3f, 0.6f);
-            // boards over the front windows, glass shards and half-boarded east windows
-            foreach (float z in new[] { -6f, 6f })
-                for (int i = 0; i < 4; i++)
-                    LBox(g, "Planks", fm, new Vector3(-hw - 0.14f, 1.1f + i * 0.3f, z), new Vector3(0.04f, 0.2f, 1.9f), new Vector3((i - 1.5f) * 4f, 0f, 0f));
-            for (int i = 0; i < 3; i++) LBox(g, "Planks", fm, new Vector3(hw + 0.14f, 1.2f + i * 0.45f, -2f + i * 1.3f), new Vector3(0.04f, 0.2f, 2.2f), new Vector3((i - 1) * 9f, 0f, 0f));
-            LBox(g, "Glass", fm, new Vector3(hw, 1.7f, 4.3f), new Vector3(0.03f, 1.4f, 1.6f));
-            LBox(g, "Glass", fm, new Vector3(hw, 1.7f, -7.2f), new Vector3(0.03f, 1.4f, 2.6f));
-            // the front door, open into the hall; a chalk cross for a safe room
-            LBox(g, "PlanksWet", fm, new Vector3(-hw + 0.55f, 1.1f, 0.6f + 0.5f), new Vector3(0.05f, 2.15f, 0.9f), new Vector3(0f, 70f, 0f));
-            LBox(g, "SignWhite", fm, new Vector3(-hw - 0.12f, 1.6f, -1.3f), new Vector3(0.01f, 0.5f, 0.05f), new Vector3(45f, 0f, 0f));
-            LBox(g, "SignWhite", fm, new Vector3(-hw - 0.12f, 1.6f, -1.3f), new Vector3(0.01f, 0.5f, 0.05f), new Vector3(-45f, 0f, 0f));
-            // inside: reception counter, display boards, benches, shelves, the office with a camp bed and supplies
+            // Boards over a window are nailed to its frame: they span the opening plus both jamb trims exactly, their back
+            // face on the trims' front face (wall face + 3 cm), tilted at most 3 degrees so both ends stay on the jambs.
+            void BoardUp(float wallX, float sgn, float zc, float width, float sill, float height, int planks, int seed)
+            {
+                float len = width + fw * 2f, x = wallX + sgn * (T * 0.5f + 0.03f + 0.02f);
+                for (int i = 0; i < planks; i++)
+                {
+                    float y = sill + 0.14f + i * (height - 0.28f) / Mathf.Max(1, planks - 1);
+                    float tilt = (Hash(seed, i) - 0.5f) * 6f;
+                    LBox(g, "Planks", fm, new Vector3(x, y, zc), new Vector3(0.04f, 0.2f, len), new Vector3(tilt, 0f, 0f));
+                }
+            }
+            BoardUp(-hw, -1f, -6f, 1.6f, 1.0f, 1.2f, 4, 1);
+            BoardUp(-hw, -1f, 6f, 1.6f, 1.0f, 1.2f, 4, 2);
+            BoardUp(hw, 1f, eastWin[0], 2.2f, 0.9f, 1.5f, 3, 3);
+            // glass in the other hall windows and the north window, set in the wall's middle plane, the size of the opening
+            // (a bare pane that size read as one more flat grey panel in the first photos: each gets a timber mullion and
+            // transom across it, so it reads as a four-light window)
+            foreach (float z in new[] { eastWin[1], eastWin[2] })
+            {
+                LBox(g, "Glass", fm, new Vector3(hw, 0.9f + 0.75f, z), new Vector3(0.02f, 1.5f, 2.2f));
+                LBox(g, "PlanksWet", fm, new Vector3(hw, 0.9f + 0.75f, z), new Vector3(0.07f, 1.5f, 0.06f));
+                LBox(g, "PlanksWet", fm, new Vector3(hw, 0.9f + 0.95f, z), new Vector3(0.07f, 0.06f, 2.2f));
+            }
+            LBox(g, "Glass", fm, new Vector3(-hw + 0.1f + 6f, 1.6f, hd - 0.1f), new Vector3(2f, 1.2f, 0.02f));
+            LBox(g, "PlanksWet", fm, new Vector3(-hw + 0.1f + 6f, 1.6f, hd - 0.1f), new Vector3(0.06f, 1.2f, 0.07f));
+            LBox(g, "PlanksWet", fm, new Vector3(-hw + 0.1f + 6f, 1.75f, hd - 0.1f), new Vector3(2f, 0.06f, 0.07f));
+            // the front door: a ledged leaf hung on the north jamb, swung 95 degrees into the hall beside the opening
+            {
+                // hinged against the jamb trim's inner face (x = -hw + T/2 + 0.03), its edge on the trim
+                float a = 95f * Mathf.Deg2Rad, lw = frontDoorW - 0.1f;
+                var hinge = new Vector3(-hw + T * 0.5f + 0.03f + 0.005f, 0f, frontDoorW * 0.5f + 0.045f);
+                var dir = new Vector3(Mathf.Sin(a), 0f, -Mathf.Cos(a));
+                LBox(g, "PlanksWet", fm, hinge + dir * (lw * 0.5f) + Vector3.up * 1.07f, new Vector3(0.05f, 2.12f, lw), new Vector3(0f, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, 0f));
+            }
+            // a chalk cross for a safe room, drawn on the boards (it stood 1.5 cm off them)
+            LBox(g, "SignWhite", fm, new Vector3(-hw - T * 0.5f - 0.004f, 1.6f, -1.3f), new Vector3(0.008f, 0.5f, 0.05f), new Vector3(45f, 0f, 0f));
+            LBox(g, "SignWhite", fm, new Vector3(-hw - T * 0.5f - 0.004f, 1.6f, -1.3f), new Vector3(0.008f, 0.5f, 0.05f), new Vector3(-45f, 0f, 0f));
+            // inside: reception counter, two pinboards, benches, shelves against the partition, the office
             LBox(g, "Planks", fm, new Vector3(-2f, 0.5f, 7.5f), new Vector3(4.5f, 1.0f, 0.7f)); LCol(fm, "Counter", new Vector3(-2f, 0.5f, 7.5f), new Vector3(4.5f, 1.0f, 0.7f));
             LBox(g, "PlanksWet", fm, new Vector3(-2f, 1.02f, 7.5f), new Vector3(4.6f, 0.05f, 0.8f));
-            for (int i = 0; i < 3; i++) LBox(g, i == 1 ? "SignGreen" : "SignWhite", fm, new Vector3(-hw + 0.14f, 1.6f, -2.5f + i * 2.4f), new Vector3(0.03f, 1.1f, 1.8f));
+            Prop("wooden_lantern_01", props, fm.MultiplyPoint3x4(new Vector3(-3.7f, 1.045f, 7.4f)), 160f, 1f, false);
+            // The pinboards: hessian over a timber frame, a painted header with the board's name, notices pinned on.
+            // They hang between the door and the windows (door edge +-0.68 m with its trim, windows from +-5.12 m).
+            foreach (var (zc, title, seed) in new[] { (-3.1f, "WILDLIFE SIGHTINGS", 5), (3.1f, "RESERVE NOTICES", 6) })
+            {
+                float bx = -hw + T * 0.5f;                       // the wall's inner face
+                const float bw = 1.7f, bh = 1.0f, by = 1.05f;
+                LBox(g, "Hessian", fm, new Vector3(bx + 0.015f, by + bh * 0.5f, zc), new Vector3(0.03f, bh, bw));
+                foreach (int s in new[] { -1, 1 })
+                {
+                    LBox(g, "PlanksWet", fm, new Vector3(bx + 0.025f, by + bh * 0.5f, zc + s * (bw * 0.5f + 0.025f)), new Vector3(0.05f, bh + 0.1f, 0.05f));
+                    LBox(g, "PlanksWet", fm, new Vector3(bx + 0.025f, by + 0.5f * bh + s * (bh * 0.5f + 0.025f), zc), new Vector3(0.05f, 0.05f, bw));
+                }
+                LBox(g, "PlanksWet", fm, new Vector3(bx + 0.02f, by + bh + 0.2f, zc), new Vector3(0.04f, 0.22f, bw + 0.1f));
+                SignText(props, title, fm.MultiplyPoint3x4(new Vector3(bx + 0.044f, by + bh + 0.2f, zc)), -90f, 0.075f, new Color(0.86f, 0.84f, 0.76f));
+                // A4 and A5 notices, a few yellowed, one red "keep the door shut", each pinned flat on the hessian
+                for (int k = 0; k < 7; k++)
+                {
+                    float u = (Hash(seed, k) - 0.5f) * (bw - 0.35f), v = by + 0.2f + Hash(k, seed) * (bh - 0.42f);
+                    bool a5 = Hash(seed * 3, k) > 0.6f;
+                    string paper = k == 3 && seed == 6 ? "SignRed" : (Hash(k * 7, seed) > 0.75f ? "SignYellow" : "SignWhite");
+                    LBox(g, paper, fm, new Vector3(bx + 0.031f, v, zc + u), new Vector3(0.002f, a5 ? 0.21f : 0.297f, a5 ? 0.148f : 0.21f), new Vector3((Hash(k, k + seed) - 0.5f) * 10f, 0f, 0f));
+                }
+            }
             foreach (float z in new[] { 1f, 3.5f })
             {
                 LBox(g, "Planks", fm, new Vector3(2.5f, 0.45f, z), new Vector3(2.2f, 0.06f, 0.45f));
                 foreach (int s in new[] { -1, 1 }) LBox(g, "PlanksWet", fm, new Vector3(2.5f + s * 0.95f, 0.22f, z), new Vector3(0.08f, 0.44f, 0.4f));
             }
-            foreach (float z in new[] { 5.5f, 8.5f })
+            // steel shelving against the partition's hall side (it stood in front of the east windows)
+            foreach (float x in new[] { -4.4f, -1.7f })
             {
-                var sm = fm * Matrix4x4.TRS(new Vector3(hw - 0.5f, 0f, z), Quaternion.Euler(0f, -90f, 0f), Vector3.one);
+                var sm = fm * Matrix4x4.TRS(new Vector3(x, 0f, partZ + 0.06f + 0.025f), Quaternion.identity, Vector3.one);
                 LBox(g, "SteelDark", sm, new Vector3(0f, 0.95f, 0f), new Vector3(1.8f, 1.9f, 0.05f));
-                for (int k = 0; k < 4; k++) LBox(g, "Steel", sm, new Vector3(0f, 0.15f + k * 0.55f, 0.22f), new Vector3(1.8f, 0.04f, 0.45f));
-                LCol(sm, "Shelf_metal", new Vector3(0f, 0.95f, 0.2f), new Vector3(1.8f, 1.9f, 0.5f));
-                Loot(sm.MultiplyPoint3x4(new Vector3(0f, 0.72f, 0.22f)), "lt_store", 0.6f);
-                Loot(sm.MultiplyPoint3x4(new Vector3(0.4f, 1.27f, 0.22f)), "lt_camp", 0.5f);
+                foreach (int s in new[] { -1, 1 }) LBox(g, "SteelDark", sm, new Vector3(s * 0.88f, 0.95f, 0.24f), new Vector3(0.04f, 1.9f, 0.45f));
+                for (int k = 0; k < 4; k++) LBox(g, "Steel", sm, new Vector3(0f, 0.15f + k * 0.55f, 0.245f), new Vector3(1.72f, 0.04f, 0.44f));
+                LCol(sm, "Shelf_metal", new Vector3(0f, 0.95f, 0.24f), new Vector3(1.8f, 1.9f, 0.5f));
+                Loot(sm.MultiplyPoint3x4(new Vector3(0f, 0.72f, 0.24f)), "lt_store", 0.6f);
+                Loot(sm.MultiplyPoint3x4(new Vector3(0.4f, 1.27f, 0.24f)), "lt_camp", 0.5f);
             }
-            // the office: camp bed, crates of supplies, a table with the radio, the lantern
-            LBox(g, "Cloth", fm, new Vector3(-3.6f, 0.42f, -7.6f), new Vector3(0.8f, 0.12f, 1.95f));
+            // what the last people here carried in: a generator, gas and fuel by the partition, out of every doorway
+            Prop("portable_generator", props, fm.MultiplyPoint3x4(new Vector3(0.6f, 0.01f, partZ + 0.55f)), 8f, 1f, true, null, "Generator");
+            Prop("propane_tank", props, fm.MultiplyPoint3x4(new Vector3(4.3f, 0.01f, partZ + 0.35f)), 30f, 1f, true, null, "Gas_bottle");
+            Prop("metal_jerrycan_green", props, fm.MultiplyPoint3x4(new Vector3(4.85f, 0.01f, partZ + 0.3f)), 95f, 1f, true);
+            Prop("barrel_03", props, fm.MultiplyPoint3x4(new Vector3(-5.35f, 0.01f, 8.9f)), 0f, 1f, true, null, "Barrel");
+            // the office: camp bed (canvas, not a flat colour), crates of supplies, a table with the radio, the lantern
+            LBox(g, "Canvas", fm, new Vector3(-3.6f, 0.42f, -7.6f), new Vector3(0.8f, 0.12f, 1.95f));
             foreach (int s in new[] { -1, 1 }) LBox(g, "SteelDark", fm, new Vector3(-3.6f, 0.18f, -7.6f + s * 0.9f), new Vector3(0.8f, 0.36f, 0.05f));
             LCol(fm, "Bed", new Vector3(-3.6f, 0.25f, -7.6f), new Vector3(0.8f, 0.5f, 1.95f));
             LBox(g, "Planks", fm, new Vector3(2.8f, 0.76f, -8.2f), new Vector3(1.6f, 0.05f, 0.8f));
             foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) LBox(g, "PlanksWet", fm, new Vector3(2.8f + sx * 0.7f, 0.37f, -8.2f + sz * 0.32f), new Vector3(0.05f, 0.74f, 0.05f));
             LCol(fm, "Table", new Vector3(2.8f, 0.4f, -8.2f), new Vector3(1.6f, 0.8f, 0.8f));
-            LBox(g, "SteelDark", fm, new Vector3(2.6f, 0.92f, -8.2f), new Vector3(0.45f, 0.26f, 0.25f));
+            LBox(g, "SteelDark", fm, new Vector3(2.6f, 0.785f + 0.13f, -8.2f), new Vector3(0.45f, 0.26f, 0.25f));
             Prop("wooden_lantern_01", props, fm.MultiplyPoint3x4(new Vector3(3.2f, 0.79f, -8.1f)), 20f, 1f, false);
             var crate = Prop("old_military_crate", props, fm.MultiplyPoint3x4(new Vector3(-1f, 0.01f, -8.6f)), 5f, 1f, true, null, "Crate_supplies");
             if (crate) BuildKit.Container(ctx.build, crate, "lt_camp", "Supply Crate", 1, 3, null, 0.1f);
@@ -308,7 +379,8 @@ namespace ZS.EditorTools.World
             // warm practicals (2800 K): the hall light and the office lantern
             PointLight("ReserveCentre_Light", fm.MultiplyPoint3x4(new Vector3(0f, H - 0.3f, 2f)), new Color(1f, 0.72f, 0.45f), 2.2f, 11f, true);
             PointLight("ReserveCentre_Lantern", fm.MultiplyPoint3x4(new Vector3(3.2f, 1.2f, -8.1f)), new Color(1f, 0.62f, 0.32f), 1.4f, 6f);
-            LBox(g, "Lamp", fm, new Vector3(0f, H - 0.12f, 2f), new Vector3(1.2f, 0.06f, 0.25f));
+            // the fitting hung 10 cm under the ceiling boards (their underside is at H + 0.01): now fixed to them
+            LBox(g, "Lamp", fm, new Vector3(0f, H + 0.01f - 0.03f, 2f), new Vector3(1.2f, 0.06f, 0.25f));
 
             // the veranda over the fen, where the spine boardwalk starts
             var vm = Frame(L(Centre.x + hw + 3.5f, Centre.y, 0f), 0f);
@@ -330,6 +402,7 @@ namespace ZS.EditorTools.World
                 LCol(vm, "Rail_fence", new Vector3(3.4f, F + 0.5f, s * 6.8f), new Vector3(0.1f, 1.0f, 9.6f));
             }
             Shadows(g.Emit(root, Mat, true), true);
+            auditLabel = null;
             KeepOut(Centre, 14f);
             KeepOut(new Vector2(Centre.x + hw + 3.5f, Centre.y), 12f);
             Region("Reserve Centre safe room", Centre + new Vector2(0f, -7f), 4f, 6, "Chalk cross on the door. Somebody stocked it. Somebody didn't come back.");
@@ -506,26 +579,50 @@ namespace ZS.EditorTools.World
                     g.Box("PlanksWet", pc, m.rotation, new Vector3(0.16f, pw.y - gy + 0.7f, 0.16f));
                 }
             // front: the long viewing slot; back: the door
+            auditLabel = name.Replace(" ", "");
+            AuditBuilding("Hides", auditLabel, m, Vector3.zero, new Vector3(W + 0.12f, H, D + 0.12f));
             LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, D * 0.5f), H, 0.12f, new[] { new Vector4(W * 0.5f, W - 0.8f, 0.42f, 1.05f) }, "Wall_board", "PlanksWet", true);
             LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, -D * 0.5f), H - 0.4f, 0.12f, new[] { new Vector4(W * 0.5f, 0.9f, 1.9f, 0f) }, "Wall_board", "PlanksWet", true);
-            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null, true);
-            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, -D * 0.5f), H - 0.2f, 0.12f, null, "Wall_board", null, true);
+            // The roof pitches from the front wall (H) down to the back wall (H - 0.4). It was tilted the other way
+            // (+10 degrees about x drops +z): it floated 0.7 m over the back wall while the 2.1 m side walls stuck up
+            // through it (MAP010). The side walls now stop at the back wall's height and a raking triangle of boarding
+            // fills each side up to the roof line.
+            LWall(g, "Siding", m, new Vector3(-W * 0.5f, 0f, -D * 0.5f), new Vector3(-W * 0.5f, 0f, D * 0.5f), H - 0.4f, 0.12f, null, "Wall_board", null, true);
+            LWall(g, "Siding", m, new Vector3(W * 0.5f, 0f, D * 0.5f), new Vector3(W * 0.5f, 0f, -D * 0.5f), H - 0.4f, 0.12f, null, "Wall_board", null, true);
+            foreach (int s in new[] { -1, 1 })
+            {
+                // prism outline in (z, y) of the hide, extruded across the wall's thickness along x
+                var pm = m * Matrix4x4.TRS(new Vector3(s * W * 0.5f, 0f, 0f), Quaternion.LookRotation(Vector3.up, Vector3.right), Vector3.one);
+                var tri = new[] { new Vector2(-D * 0.5f, H - 0.4f), new Vector2(D * 0.5f, H - 0.4f), new Vector2(D * 0.5f, H) };
+                g.anchor = pm.MultiplyPoint3x4(Vector3.zero);
+                g.Prism("Siding", tri, -0.06f, 0.06f, pm, 1f, true, true);
+                g.Prism("Siding", new[] { tri[2], tri[1], tri[0] }, -0.06f, 0.06f, pm, 1f, true, true);
+                LCol(m, "Wall_board", new Vector3(s * W * 0.5f, H - 0.3f, D * 0.25f), new Vector3(0.12f, 0.2f, D * 0.5f));   // inside the triangle
+            }
+            auditLabel = null;
             // flaps propped up over the slot, bench and shelf inside
             LBox(g, "PlanksWet", m, new Vector3(0f, 1.62f, D * 0.5f + 0.16f), new Vector3(W - 0.8f, 0.03f, 0.34f), new Vector3(-55f, 0f, 0f));
             LBox(g, "Planks", m, new Vector3(0f, 0.45f, D * 0.5f - 0.45f), new Vector3(W - 0.4f, 0.05f, 0.4f));
+            // the bench seat stood on nothing (MAP010): two legs from the floor (top at 0.03) to under the seat
+            foreach (int s in new[] { -1, 1 }) LBox(g, "PlanksWet", m, new Vector3(s * (W * 0.5f - 0.45f), 0.23f, D * 0.5f - 0.45f), new Vector3(0.08f, 0.4f, 0.34f));
             LBox(g, "Planks", m, new Vector3(0f, 1.0f, D * 0.5f - 0.18f), new Vector3(W - 0.5f, 0.04f, 0.28f));
             LCol(m, "Bench", new Vector3(0f, 0.23f, D * 0.5f - 0.45f), new Vector3(W - 0.4f, 0.46f, 0.4f));
-            // roof sloping to the back
-            LBox(g, "CorrugatedDark", m, new Vector3(0f, H + 0.0f, 0.1f), new Vector3(W + 0.5f, 0.06f, D + 0.9f), new Vector3(10f, 0f, 0f), 1f, true);
-            LCol(m, "Roof", new Vector3(0f, H, 0.1f), new Vector3(W + 0.5f, 0.1f, D + 0.9f), new Vector3(10f, 0f, 0f), Layers.IgnoreRaycast);
+            // roof sloping to the back, on both wall heads: rise 0.4 m over the 3 m depth, centre 0.1 m forward
+            {
+                float pitch = Mathf.Atan2(0.4f, D) * Mathf.Rad2Deg;
+                var rc = new Vector3(0f, H - 0.2f + 0.1f * 0.4f / D + 0.03f, 0.1f);
+                LBox(g, "CorrugatedDark", m, rc, new Vector3(W + 0.5f, 0.06f, D + 0.9f), new Vector3(-pitch, 0f, 0f), 1f, true);
+                LCol(m, "Roof", rc, new Vector3(W + 0.5f, 0.1f, D + 0.9f), new Vector3(-pitch, 0f, 0f), Layers.IgnoreRaycast);
+            }
             // block letters read from the node's -z side, which here is outside the back wall (yaw + 180 mirrored it)
-            SignText(props, name, m.MultiplyPoint3x4(new Vector3(-1.2f, 1.6f, -D * 0.5f - 0.08f)), yaw, 0.16f, new Color(0.82f, 0.8f, 0.72f));
+            // painted on the boards: the letters (0.6 px deep) and the chalk cross stood 1.3-1.5 cm off the wall face (-D/2 - 0.06)
+            SignText(props, name, m.MultiplyPoint3x4(new Vector3(-1.2f, 1.6f, -D * 0.5f - 0.06f - 0.007f)), yaw, 0.16f, new Color(0.82f, 0.8f, 0.72f));
             Loot(m.MultiplyPoint3x4(new Vector3(-1.2f, 1.03f, D * 0.5f - 0.18f)), "lt_camp", 0.6f);
             Loot(m.MultiplyPoint3x4(new Vector3(1.0f, 0.5f, D * 0.5f - 0.45f)), "lt_house", 0.5f);
             if (safeRoom)
             {
-                LBox(g, "SignWhite", m, new Vector3(0.9f, 1.4f, -D * 0.5f - 0.08f), new Vector3(0.05f, 0.45f, 0.01f), new Vector3(0f, 0f, 45f));
-                LBox(g, "SignWhite", m, new Vector3(0.9f, 1.4f, -D * 0.5f - 0.08f), new Vector3(0.05f, 0.45f, 0.01f), new Vector3(0f, 0f, -45f));
+                LBox(g, "SignWhite", m, new Vector3(0.9f, 1.4f, -D * 0.5f - 0.064f), new Vector3(0.05f, 0.45f, 0.008f), new Vector3(0f, 0f, 45f));
+                LBox(g, "SignWhite", m, new Vector3(0.9f, 1.4f, -D * 0.5f - 0.064f), new Vector3(0.05f, 0.45f, 0.008f), new Vector3(0f, 0f, -45f));
                 Prop("wooden_lantern_01", props, m.MultiplyPoint3x4(new Vector3(1.5f, 1.02f, D * 0.5f - 0.18f)), yaw, 1f, false);
                 PointLight("Hide_ParaffinLamp", m.MultiplyPoint3x4(new Vector3(1.5f, 1.4f, D * 0.5f - 0.3f)), new Color(1f, 0.55f, 0.25f), 1.1f, 5f);
                 var crate = Prop("wooden_crate_01", props, m.MultiplyPoint3x4(new Vector3(-1.4f, 0.02f, -0.6f)), yaw + 10f, 0.8f, true, null, "Crate_supplies");

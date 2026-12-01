@@ -58,6 +58,15 @@ Shader "ZS/Toon"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        // LOD cross-fade (rework 3, item 17: the houses' windows and gutters popped at their LOD switches): every pass
+        // compiles a LOD_FADE_CROSSFADE variant and dithers its fragments out with URP's screen-space pattern while a
+        // LOD group fades (the kit's groups use LODFadeMode.CrossFade, animated)
+        #if defined(LOD_FADE_CROSSFADE)
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
+            #define ZS_LOD_CROSSFADE(positionCS) LODFadeCrossFade(positionCS)
+        #else
+            #define ZS_LOD_CROSSFADE(positionCS)
+        #endif
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -146,6 +155,7 @@ Shader "ZS/Toon"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -292,6 +302,7 @@ Shader "ZS/Toon"
             half4 frag (Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
+                ZS_LOD_CROSSFADE(i.positionCS);
                 half4 baseTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
                 // rework 2 material library (MaterialLibrary.Surface): the base colour is the palette that tints the
                 // photo layer, as the builders' vertex colours do; older materials keep multiplying by it
@@ -496,6 +507,7 @@ Shader "ZS/Toon"
             #pragma vertex vertShadow
             #pragma fragment fragShadow
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
@@ -535,7 +547,7 @@ Shader "ZS/Toon"
                 return o;
             }
 
-            half4 fragShadow (Varyings i) : SV_Target { ClipAlpha(i.uv); return 0; }
+            half4 fragShadow (Varyings i) : SV_Target { ZS_LOD_CROSSFADE(i.positionCS); ClipAlpha(i.uv); return 0; }
             ENDHLSL
         }
 
@@ -552,6 +564,7 @@ Shader "ZS/Toon"
             #pragma vertex vertDepth
             #pragma fragment fragDepth
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -566,7 +579,7 @@ Shader "ZS/Toon"
                 o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
                 return o;
             }
-            half fragDepth (Varyings i) : SV_Target { ClipAlpha(i.uv); return i.positionCS.z; }
+            half fragDepth (Varyings i) : SV_Target { ZS_LOD_CROSSFADE(i.positionCS); ClipAlpha(i.uv); return i.positionCS.z; }
             ENDHLSL
         }
 
@@ -582,6 +595,7 @@ Shader "ZS/Toon"
             #pragma vertex vertDN
             #pragma fragment fragDN
             #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 
@@ -601,6 +615,7 @@ Shader "ZS/Toon"
 
             half4 fragDN (Varyings i) : SV_Target
             {
+                ZS_LOD_CROSSFADE(i.positionCS);
                 ClipAlpha(i.uv);
                 float3 normalWS = normalize(i.normalWS);
                 #if defined(_GBUFFER_NORMALS_OCT)

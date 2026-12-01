@@ -299,7 +299,10 @@ namespace ZS.EditorTools
                 Slab(k, Near, "LeanToGable", pal.wallTag, new[] { new Vector3(s * hw, ExtEaves - 0.02f, MainBack), new Vector3(s * hw, ExtEaves + 1.02f, MainBack), new Vector3(s * hw, ExtEaves - 0.02f, -hd + 0.25f) }, new Vector3(-0.22f * s, 0f, 0f), pal.wall);
             if (k.Chance(0.72f))
             {
-                float cx = k.Chance(0.5f) ? hw : -hw;
+                // MAP010: the stack sat centred on the party wall (x = +-hw), so at the end of a row half of it (and its
+                // oversailing courses, 0.58 m) stood out past the gable. It now stands on this house's own side of the
+                // wall, its widest course flush with it; the random draws are unchanged.
+                float cx = (k.Chance(0.5f) ? 1f : -1f) * (hw - 0.6f);
                 float zr = (hd + MainBack) * 0.5f;
                 Chimney(k, cx, zr, ridge - 0.9f, ridge + k.R(0.9f, 1.25f), 1.0f, 0.58f, k.rng.Next(2, 5), k.Chance(0.35f));
             }

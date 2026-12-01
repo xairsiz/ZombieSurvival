@@ -72,7 +72,32 @@ namespace ZS.EditorTools
             lc.maxItems = max;
             lc.emptyChance = empty;
             lc.capacity = Mathf.Max(6, max * 3);
-            if (!go.GetComponentInChildren<Collider>()) go.AddComponent<BoxCollider>();
+            if (!go.GetComponentInChildren<Collider>())
+            {
+                // MAP010 (ninth playtest item 16): a BoxCollider added to an object whose meshes are its children is a
+                // 1 m cube at its pivot. The street kit's crate (0.82 x 0.35 x 0.41 m) has no collider of its own (clutter
+                // under 0.4 m is walked over), so every searchable crate stood in an invisible 1 m cube, half in the floor
+                // (the building audit found 22). The box is fitted to the drawn near-detail meshes in the object's space.
+                var bc = go.AddComponent<BoxCollider>();
+                bool any = false;
+                Vector3 mn = Vector3.zero, mx = Vector3.zero;
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (!mf.sharedMesh || mf.name.EndsWith("_LOD1") || mf.name.EndsWith("_LOD2")) continue;
+                    var b = mf.sharedMesh.bounds;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var corner = new Vector3((k & 1) == 0 ? b.min.x : b.max.x, (k & 2) == 0 ? b.min.y : b.max.y, (k & 4) == 0 ? b.min.z : b.max.z);
+                        var l = go.transform.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                        if (!any) { mn = mx = l; any = true; } else { mn = Vector3.Min(mn, l); mx = Vector3.Max(mx, l); }
+                    }
+                }
+                if (any)
+                {
+                    bc.center = (mn + mx) * 0.5f;
+                    bc.size = Vector3.Max(mx - mn, Vector3.one * 0.05f);
+                }
+            }
             ctx.containers.Add(lc);
             return lc;
         }

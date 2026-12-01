@@ -22,6 +22,12 @@ namespace ZS.EditorTools
             try
             {
                 Build();
+                // MAP010: the building audit over the sandbox street (the containers' colliders, the doorways)
+                var roots = new System.Collections.Generic.List<Transform>();
+                foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) roots.Add(go.transform);
+                var rep = BuildingAudit.Run(roots, 0, 60);
+                Debug.Log($"[KitSandbox] building audit: {rep.Summary()}");
+                foreach (var n in rep.notes) Debug.Log($"[KitSandbox] building audit: {n}");
                 Photos();
                 EditorApplication.Exit(0);
             }
