@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Carried weight (rework 2, master plan SUR6: real kilograms that drain stamina, DayZ's model). The first 8 kg
+    /// Carried weight (rework 2, master plan SUR6: real kilograms that drain stamina). The first 8 kg
     /// cost nothing; every kg over that takes 1.75% of usable stamina (never below 30%); over 30 kg no sprinting, over
     /// 40 kg a slower walk, and at 50 kg nothing more is picked up. Everything carried counts fully: no bag weight
     /// reduction (the backpack's field stays as a data switch at 0).

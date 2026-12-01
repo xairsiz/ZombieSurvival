@@ -25,7 +25,7 @@ namespace ZS
     /// <summary>
     /// Runtime registry of the player's active conditions (rework 2), filled four times a second by
     /// <see cref="PlayerStats"/>. The survival stream owns the rules; the UI stream's status strip reads this
-    /// (bridged at integration). One shape for every condition, Project Zomboid's: a value, four levels, one glyph.
+    /// (bridged at integration). One shape for every condition: a value, four levels, one glyph.
     /// Levels drop only once the value is a margin past the threshold, so plates don't flicker.
     ///
     /// Ids, icon ids and levels:

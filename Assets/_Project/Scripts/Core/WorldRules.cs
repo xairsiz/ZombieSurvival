@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ZS
@@ -55,6 +57,29 @@ namespace ZS
         [Tooltip("Items per search x 1.5 / 1.0 / 0.6")] public float lootMultiplier = 1f;
         [Tooltip("Mean fill of a found gun's magazine: 0.5 / 0.25 / 0.15 (5% are full)")] public float gunMagazineFill = 0.25f;
         public bool regionLootOn = true;
+        [Tooltip("Rarity dial per item category, sandbox style: None 0, Very rare 0.2, Rare 0.6, Normal 1, " +
+                 "Common 2, Abundant 3, or any value. A category not listed is Normal.")]
+        public List<LootDial> lootDials = new List<LootDial>();
+
+        [Serializable]
+        public class LootDial
+        {
+            public ItemCategory category;
+            [Min(0f)] public float multiplier = 1f;
+        }
+
+        /// <summary>The rarity dial for a category (1 when none is set).</summary>
+        public float LootDialFor(ItemCategory c)
+        {
+            foreach (var d in lootDials) if (d != null && d.category == c) return Mathf.Max(0f, d.multiplier);
+            return 1f;
+        }
+
+        public void SetLootDial(ItemCategory c, float multiplier)
+        {
+            foreach (var d in lootDials) if (d != null && d.category == c) { d.multiplier = Mathf.Max(0f, multiplier); return; }
+            lootDials.Add(new LootDial { category = c, multiplier = Mathf.Max(0f, multiplier) });
+        }
 
         [Header("RC12-RC13 wounds and infection")]
         [Tooltip("Wound healing x 1 / 1 / 0.5")] public float woundHealMultiplier = 1f;

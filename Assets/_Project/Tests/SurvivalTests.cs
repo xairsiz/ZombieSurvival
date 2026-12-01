@@ -219,7 +219,7 @@ namespace ZS.Tests
             s.GodMode = false;
             s.AddWound(WoundType.Bite, BodyRegion.RightArm, true);
             Assert.IsTrue(s.Infected, "a bite always carries the infection");
-            Assert.That(s.InfectionLifespanHours, Is.InRange(48f, 72f), "Project Zomboid's two to three days");
+            Assert.That(s.InfectionLifespanHours, Is.InRange(48f, 72f), "two to three in-game days");
             s.bleeding = false;
             Give("water_bottle");
 
@@ -772,6 +772,18 @@ namespace ZS.Tests
             // every switch off, one at a time, on Survivor
             WorldRules.UseForTests(SurvivalPreset.Survivor);
             w = WorldRules.Active;
+
+            // the rarity dials per category are world rules too (SUR7)
+            var table = Object.FindObjectsByType<LootContainer>(FindObjectsSortMode.None).Select(c => c.table)
+                .Where(t => t && t.ChanceOf(ItemCategory.Medical) > 0f && t.ChanceOf(ItemCategory.Medical) < 0.9f).OrderBy(t => t.name).First();
+            float med = table.ChanceOf(ItemCategory.Medical);
+            LootRules.SetMultiplier(ItemCategory.Medical, 0f);
+            Assert.AreEqual(0f, table.ChanceOf(ItemCategory.Medical), 1e-5f, "a dial at None takes the category out");
+            Assert.AreEqual(0f, w.LootDialFor(ItemCategory.Medical), 1e-5f);
+            LootRules.SetMultiplier(ItemCategory.Medical, 3f);
+            Assert.Greater(table.ChanceOf(ItemCategory.Medical), med, "Abundant makes it likelier");
+            LootRules.ResetMultipliers();
+            Assert.AreEqual(med, table.ChanceOf(ItemCategory.Medical), 1e-5f, "back to as authored");
             ClearInventory();
             s.ResetStats();
             var planks = gm.database.Get("wood_planks");

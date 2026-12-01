@@ -3,13 +3,12 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// Durability that matters (rework 2, master plan SUR14: Dead Island's workbench loop on Unturned's and Project
-    /// Zomboid's scarcity).
+    /// Durability that matters (rework 2, master plan SUR14: a workbench loop on a scarce world).
     /// <list type="bullet">
     /// <item>Field repair, anywhere: duct tape restores 20% to a melee weapon, weapon parts 35% to a gun; at most twice
     /// between bench repairs; never on a broken weapon.</item>
     /// <item>Bench repair, at a workbench: back to the weapon's best condition for ceil(missing / 20%) scrap (melee) or
-    /// weapon parts (guns), doubled below 25% condition and one more if it carries a mod (Dead Island 1's rules).</item>
+    /// weapon parts (guns), doubled below 25% condition and one more if it carries a mod (SUR14).</item>
     /// <item>Every repair takes 10 points off the best condition (never below 40), 2 fewer per Carpentry (melee) or
     /// Gunsmithing (guns) level, so a weapon has a life.</item>
     /// <item>Upgrades, three tiers: +10% damage and +15% life each, for 2 / 4 / 8 weapon parts (guns, at the gunsmith

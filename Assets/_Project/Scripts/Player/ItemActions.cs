@@ -132,7 +132,7 @@ namespace ZS
 
         public static void Upgrade(int slot) => WeaponCare.Upgrade(GM.Inventory.Get(slot));
 
-        /// <summary>Breaks a weapon down at a bench for half its upgrade parts plus one (rework 2, Dead Island's Scrap tab).</summary>
+        /// <summary>Breaks a weapon down at a bench for half its upgrade parts plus one (rework 2, the workbench's Scrap action, SUR14).</summary>
         public static bool CanScrap(ItemStack s, out string reason)
         {
             reason = WeaponCare.ScrapBlocker(s);

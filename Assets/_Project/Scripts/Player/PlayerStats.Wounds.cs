@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ZS
 {
-    /// <summary>One injury on one part of the body (rework 2, Project Zomboid's wounds cut to six regions).</summary>
+    /// <summary>One injury on one part of the body (rework 2, SUR5: six regions).</summary>
     [Serializable]
     public class Wound
     {
@@ -38,7 +38,7 @@ namespace ZS
         public float WoundProtectionHours { get; private set; }
         public float PainkillerHours { get; private set; }
 
-        // zombie infection: hidden from the HUD as such; it shows only as sickness (Project Zomboid's doubt)
+        // zombie infection: hidden from the HUD as such; it shows only as sickness, so the player is never sure
         public bool Infected { get; private set; }
         public float InfectionLifespanHours { get; private set; }
         public float InfectionAgeHours { get; private set; }

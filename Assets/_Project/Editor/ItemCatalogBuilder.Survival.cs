@@ -102,7 +102,7 @@ namespace ZS.EditorTools
             Blueprint("bp_suppressor", "Practical Gunsmith: The Quiet One", new Color(0.3f, 0.33f, 0.3f), "Baffle drawings in a soldier's handwriting. 'Not legal. Not that it matters now.' Needs a Gunsmith Workshop.");
             Blueprint("bp_reloading", "Reloading Manual", new Color(0.55f, 0.18f, 0.14f), "A dog-eared hand-loading manual: charges and seating depths for every calibre in the valley. Read it to load your own rounds at a Gunsmith Workshop.");
 
-            // ---------------------------------------------------------------- Heulwen collectibles (Dead Island's paper trails, made local)
+            // ---------------------------------------------------------------- Heulwen collectibles (paper trails of the outbreak, made local)
             void Note(string id, string name, string collection, ItemShape shape, Color a, Color b, string desc, string body)
             {
                 var n = Asset<NoteDefinition>($"{Root}/Items/Notes", id, true);
@@ -172,8 +172,8 @@ namespace ZS.EditorTools
                 // caffeine and sugar keep you awake
                 if (c.I<ConsumableDefinition>("energy_drink") is ConsumableDefinition ed) ed.fatigue = 20f;
                 if (c.I<ConsumableDefinition>("soda") is ConsumableDefinition pop) pop.fatigue = 5f;
-                // melee weapons wear by hits to broken, from the Dead Island research (fewer drops here, so about 3x
-                // Dead Island 2's): bat 100 (was 111), pipe wrench 140 (was 167), crowbar 160 (was 200), machete 100 (was 111)
+                // melee weapons wear by hits to broken, from the melee research (fewer drops here, so about 3x the
+                // reference): bat 100 (was 111), pipe wrench 140 (was 167), crowbar 160 (was 200), machete 100 (was 111)
                 melee[0].durabilityPerUse = 1f / 100f;
                 melee[1].durabilityPerUse = 1f / 140f;
                 melee[2].durabilityPerUse = 1f / 160f;

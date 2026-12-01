@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ZS
 {
     /// <summary>
-    /// A collectible (rework 2; Dead Island's ID cards, newspaper cuttings and tapes, made local): camp radio
+    /// A collectible (rework 2; the world's own paper trail): camp radio
     /// transcripts, notices and holiday-camp badges. Reading one adds it to the journal for good.
     /// </summary>
     [CreateAssetMenu(menuName = "Zombie Survival/Note", fileName = "Note")]
