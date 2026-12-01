@@ -498,11 +498,11 @@ namespace ZS.EditorTools
             public const float SunIntensity = 2.5f;          // was 1.6: the key light
             public const float SunShadowDay = 0.82f;         // was 0.6 (shadows 40% sun-lit read as no shadow at all); 0.88 crushed shade
             public const float AmbientDay = 0.36f, AmbientDusk = 0.16f, AmbientNight = 0.022f;   // SH up (was 0.42/0.2/0.025)
-            public const float SkyDay = 0.5f, SkyDusk = 0.22f, SkyNight = 0.025f;                  // the panoramas a little brighter than before
+            public const float SkyDay = 0.62f, SkyDusk = 0.22f, SkyNight = 0.025f;                 // the sky brighter than before: round 2 still had 0% of pixels above 0.85
             public static readonly Color FogDay = new Color32(0x7C, 0x86, 0x88, 0xFF);   // was #9AA3A8: ~15% darker than the sky's horizon
             public static readonly Color FogNight = new Color32(0x26, 0x2D, 0x36, 0xFF); // was #2E3640: still lighter than the night ambient
             public const float Fog95Day = 300f, Fog95Night = 130f;
-            public const float WetDay = 0.45f, WetNight = 0.6f, Puddles = 0.35f;        // a washed-down set: highlights, readable darks
+            public const float WetDay = 0.5f, WetNight = 0.6f, Puddles = 0.35f;         // a washed-down set: sky highlights on the road, readable darks
             public const float HorizonFog = 0.75f;           // the sky keeps some value above the fogged skyline
             public const float NightExposure = 0.1f;         // was +0.3 EV: the milky night
             public const float PostExposure = 0.05f;         // was +0.15 (the key is brighter now)
@@ -624,7 +624,7 @@ namespace ZS.EditorTools
             var lgg = Get<LiftGammaGain>(profile); lgg.active = true;
             lgg.lift.Override(new Vector4(1f, 1f, 1.005f, -0.005f));  // blacks under cars and in doorways; -0.03 crushed the night to 0
             lgg.gamma.Override(new Vector4(1f, 1f, 1f, 0f));
-            lgg.gain.Override(new Vector4(1f, 1f, 1f, 0.02f));
+            lgg.gain.Override(new Vector4(1f, 1f, 1f, 0.04f));        // round 3: lets sky breaks and wet speculars reach the top
             var bloom = Get<Bloom>(profile); bloom.active = true;
             bloom.threshold.Override(1.0f); bloom.intensity.Override(0.2f); bloom.scatter.Override(0.65f); bloom.maxIterations.Override(5);
             var grain = Get<FilmGrain>(profile); grain.active = true;
