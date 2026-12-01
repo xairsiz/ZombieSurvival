@@ -420,6 +420,29 @@ namespace ZS
             else leanVel += degrees * 12f;
         }
 
+        /// <summary>A giant's shove (the zombies stream's siege, ZOM4: every third punch moves the car about 1.5 m and
+        /// up to 20 degrees of yaw). The live body is given the speed its tyres scrub off in about that distance
+        /// (v^2 = 2 x 0.9 g x d); the old kinematic car is moved there.</summary>
+        public void Shove(Vector3 dir, float metres, float yawDegrees)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f || metres <= 0f) return;
+            dir.Normalize();
+            if (physicsActive)
+            {
+                body.AddForce(dir * Mathf.Sqrt(2f * 0.9f * 9.81f * metres), ForceMode.VelocityChange);
+                // the yaw rate that the tyres stop in about a quarter-second turns it about the angle asked
+                body.AddTorque(Vector3.up * yawDegrees * Mathf.Deg2Rad * 4f, ForceMode.VelocityChange);
+            }
+            else
+            {
+                transform.position += dir * metres;
+                transform.Rotate(0f, yawDegrees, 0f, Space.World);
+            }
+            AddTrauma(0.45f);
+            NoteImpact(transform.position - dir * halfExtents.x, 0.8f, ImpactKind.Zombie);
+        }
+
         /// <summary>Zombies beating on the bonnet or the boot while you sit in the car.</summary>
         public void TakeHit(float damage)
         {

@@ -211,6 +211,77 @@ namespace ZS.Tests
         }
 
         [UnityTest]
+        public IEnumerator CarZombies_SiegeInterface_ClaimStrikeShoveRelease()
+        {
+            // the zombies stream's siege (rw2-zombies ZOM4: Zombie.CarSiege, ICarSiege) is answered by this car's
+            // VehicleZombies: places outside the hull, the per-type glass numbers, a brute's door force, a giant's
+            // condition loss and shove, and a released place is free again. The zombies have no brain here: the test
+            // plays the zombie side (on this branch nothing else calls the interface until rw2-zombies is merged).
+            Assert.IsInstanceOf<VehicleCarSiege>(Zombie.CarSiege, "VehicleZombies should be the registered siege, not the fallback");
+            var siege = Zombie.CarSiege;
+            var car = SeatedCar(30f, out var lane, out var dir);
+            var vz = car.Zombies;
+            yield return new WaitForSeconds(0.5f);
+            Vector3 side = car.transform.right * (car.Cockpit.rightHandDrive ? 1f : -1f);
+            Zombie Put(Vector3 at)
+            {
+                Assert.IsTrue(NavMesh.SamplePosition(at, out var h, 2.5f, NavMesh.AllAreas), "no navmesh beside the car");
+                var z = Zombie.Spawn(ZombieVariant.Walker, h.position, Quaternion.LookRotation(car.transform.position - h.position), null);
+                z.enabled = false;
+                return z;
+            }
+            var a = Put(car.transform.position + side * 2.2f + car.transform.forward * 0.3f);
+            var b = Put(car.transform.position + car.transform.forward * (car.halfExtents.z + 1.5f));
+            yield return null;
+            Assert.AreEqual(car, siege.CarFor(a), "the driven car is the one to besiege");
+            Assert.IsTrue(siege.Claim(a, car, CarSlotWish.NearestToPlayer, out int sa, out var standA, out var faceA), "a place at the driver's side");
+            Assert.IsTrue(siege.Claim(b, car, CarSlotWish.Bonnet, out int sb, out var standB, out _), "a place at the bonnet");
+            Assert.AreNotEqual(sa, sb, "one zombie a place");
+            Assert.AreEqual(VehicleZombies.Panel.Bonnet, vz.Slots[sb].panel, "a zombie that wants the bonnet gets it");
+            var win = vz.Slots[sa].panel;
+            Assert.LessOrEqual((int)win, (int)VehicleZombies.Panel.WindowRR, "the driver's side place is a window");
+            foreach (var st in new[] { standA, standB })
+                for (float y = 0.3f; y < 1.6f; y += 0.3f)
+                    Assert.IsFalse(vz.InsideHull(st + Vector3.up * y, 0f), $"a place must be outside the body ({st})");
+            Assert.Less(Vector3.Distance(faceA, car.transform.position), car.halfExtents.magnitude + 0.3f, "it faces the car");
+            yield return new WaitForSeconds(0.6f);
+            Assert.AreEqual(sa, vz.SlotOf(a), "the 4 Hz assignment keeps a claimed place");
+            Assert.AreEqual(sb, vz.SlotOf(b));
+
+            // walker blows of 6: cracked after 7 (100 to 58), shattered by the 17th
+            var walker = new CarBlow { glass = 6f, damage = 10f, slot = sa, from = standA };
+            for (int i = 0; i < 7; i++) { siege.Strike(a, car, walker); yield return null; }
+            Assert.AreEqual(VehicleZombies.Glass.Cracked, vz.WindowState(win), "seven walker blows crack the glass");
+            for (int i = 0; i < 10; i++) { siege.Strike(a, car, walker); yield return null; }
+            Assert.AreEqual(VehicleZombies.Glass.Shattered, vz.WindowState(win), "seventeen break it");
+
+            // a brute's blow at the bonnet: door force counted; a giant's: 8% condition and, on its third punch, a shove
+            siege.Strike(b, car, new CarBlow { glass = 18f, doorForce = 18f, rockDegrees = 2.5f, damage = 25f, slot = sb });
+            Assert.AreEqual(18f, vz.DoorForce, 0.01f, "a brute's blows add up toward forcing a door");
+            yield return new WaitForSeconds(1f);
+            float cond = car.condition;
+            Vector3 p0 = car.transform.position; float yaw0 = car.transform.eulerAngles.y;
+            siege.Strike(a, car, new CarBlow { glass = 60f, condition = 0.08f, shove = true, rockDegrees = 4f, damage = 40f, slot = sa });
+            Assert.AreEqual(cond - 0.08f, car.condition, 0.02f, "a giant's blow takes 8% condition");
+            yield return new WaitForSeconds(2f);
+            float moved = Vector3.Distance(p0, car.transform.position), turned = Mathf.Abs(Mathf.DeltaAngle(yaw0, car.transform.eulerAngles.y));
+            Debug.Log($"[Test] siege {car.name}: places {vz.Slots[sa].panel} and {vz.Slots[sb].panel}, blows {vz.Strikes}, door force {vz.DoorForce:0}, giant shove moved the car {moved:0.00} m and turned it {turned:0.0} deg");
+            Assert.AreEqual(1, vz.CarShoves);
+            Assert.That(moved, Is.InRange(0.7f, 3f), "a giant's shove moves the car about 1.5 m");
+            Assert.Greater(turned, 4f, "and turns it");
+
+            // released: the place is free for the next one
+            siege.Release(a, car);
+            Assert.Less(vz.SlotOf(a), 0, "released");
+            var c = Put(car.transform.TransformPoint(vz.Slots[sa].local));
+            yield return null;
+            Assert.IsTrue(siege.Claim(c, car, CarSlotWish.NearestToPlayer, out int sc, out _, out _));
+            Assert.AreEqual(sa, sc, "the released place is taken by the next zombie there");
+            car.devManual = false;
+            car.Exit();
+        }
+
+        [UnityTest]
         public IEnumerator CarZombies_RunDown_SlowKnocksDown_FastKills_DamageGrowsWithSpeed()
         {
             // hitting them: about 20 km/h knocks a walker down (it gets up); about 50 km/h kills it and throws it; the

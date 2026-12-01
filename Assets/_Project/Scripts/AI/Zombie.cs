@@ -10,7 +10,7 @@ namespace ZS
     /// When killed the body stays and can be searched (50% chance of cloth).
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class Zombie : MonoBehaviour, IDamageable
+    public partial class Zombie : MonoBehaviour, IDamageable
     {
         public static readonly List<Zombie> All = new List<Zombie>();
 
