@@ -271,6 +271,11 @@ namespace ZS
         /// chance and delay. <paramref name="pitchVar"/> &lt; 0 uses the key's own variance.
         /// </summary>
         public AudioSource PlayKey(string key, Vector3 pos, bool twoD, float volume, float pitch, float pitchVar, float maxDistance, int depth = 0)
+            => PlayKey(key, pos, twoD, volume, pitch, pitchVar, maxDistance, depth, null);
+
+        /// <summary>As above; <paramref name="force"/> plays that clip of the key instead of a random one (rework 3: a
+        /// report's own low-end layer, take for take).</summary>
+        public AudioSource PlayKey(string key, Vector3 pos, bool twoD, float volume, float pitch, float pitchVar, float maxDistance, int depth, AudioClip force)
         {
             var e = EntryFor(key);
             if (e == null || (e.clips.Count == 0 && e.layers.Count == 0)) { NoteMissing(key); return null; }
@@ -283,7 +288,7 @@ namespace ZS
             AudioSource played = null;
             if (e.clips.Count > 0)
             {
-                var c = Pick(e);
+                var c = force && e.clips.Contains(force) ? force : Pick(e);
                 // the same clip twice within 30 ms (a shotgun's pellets, a crowd): lift the first voice instead
                 foreach (var v in voices)
                     if (v.src && v.src.isPlaying && v.src.clip == c && Time.time - v.startedAt < 0.03f)

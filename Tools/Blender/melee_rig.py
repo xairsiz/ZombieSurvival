@@ -96,6 +96,26 @@ class Track:
         return ks[-1][1]
 
 
+def seg_line_dist(a, b, p, u, n=8):
+    """The least distance from the segment a-b to the line through p along unit u (sampled along the segment)."""
+    best = 9.0
+    for k in range(n + 1):
+        q = a.lerp(b, k / n) - p
+        best = min(best, (q - u * q.dot(u)).length)
+    return best
+
+
+def seg_point_dist(a, b, q):
+    ab = b - a
+    t = max(0.0, min(1.0, (q - a).dot(ab) / max(1e-12, ab.dot(ab))))
+    return (a + ab * t - q).length
+
+
+def seg_seg_dist(a, b, c, d, n=6):
+    """The least distance between two segments (sampled along the first)."""
+    return min(seg_point_dist(c, d, a.lerp(b, k / n)) for k in range(n + 1))
+
+
 def frame_q(x, z):
     """A rotation whose columns are x, (z x x), z: x the main axis, z the second (made square to x)."""
     x = nrm(x)
@@ -106,7 +126,10 @@ def frame_q(x, z):
 
 # ------------------------------------------------------------------ the rig
 class Rig:
-    def __init__(self, rig_path):
+    def __init__(self, rig_path, handle_radius=None):
+        """handle_radius (metres): rework 3 power grip. The handle's axis is moved from the pistol grip's middle to
+        where a hand closes round a round handle of this radius (against the palm, the fingers wrapped round it)."""
+        self.handle_radius = handle_radius
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sc = bpy.context.scene
         sc.render.fps = FPS
@@ -126,11 +149,13 @@ class Rig:
         self.bones = rig.data.bones
         self.cam = self.rest("Head_Cam")
         self.B = Matrix((V((-1, 0, 0)), V((0, -1, 0)), V((0, 0, 1)))).transposed()   # columns: right, forward, up
+        self.fingers_cache = {}
         self._idle_and_grip()
+        if handle_radius:
+            self._regrip(handle_radius)
         self._remove_gun_and_add_markers()
         self._ik()
         self._rest_frames()
-        self.fingers_cache = {}
 
     # -- spaces
     def rest(self, n):
@@ -312,10 +337,16 @@ class Rig:
         return Matrix.Rotation(math.radians(deg), 4, a_local.normalized())
 
     def fingers(self, side, mode):
-        """'grip' (the pistol's grip, round a handle), 'fist:<k>' (k 90 = a tight fist, 0 = flat), 'relaxed'."""
+        """'grip' (the pistol's grip, round a handle), 'fist:<k>' (k 90 = a tight fist, 0 = flat), 'relaxed',
+        'wrap' (rework 3: closed round the handle the Grip markers carry, solved against the glove's own geometry),
+        'fist' (rework 3: an anatomical fist solved against the palm, the thumb across the index and middle fingers)."""
         key = (side, mode)
         if key in self.fingers_cache:
             return self.fingers_cache[key]
+        if mode in ("wrap", "fist") or mode.startswith("fist2:"):
+            out = self.solved_fingers(side, mode)
+            self.fingers_cache[key] = out
+            return out
         out = {}
         for n in [f for f in self.FINGERS if f.startswith(f"Bone_{side}.")]:
             num = int(n.split(".")[1])
@@ -335,6 +366,400 @@ class Rig:
                 out[n] = self._flex(side, n, {1: 85, 2: 95, 3: 60}[joint] * k * extra)
         self.fingers_cache[key] = out
         return out
+
+    # ------------------------------------------------------------------ the hand's own geometry (rework 3, WPN012)
+    # Ninth playtest: "the bat is not held in the hand, it sits in front of the fingers (every melee weapon)" and "the
+    # hands look as if they have no fingers, the fingers sit too far in". Both were finger poses set by angle alone
+    # (a closed fist of fixed degrees) with nothing to stop a finger: round a handle the fingers closed through it, and
+    # in a fist they sank into the palm. Here every finger closes as a real one does, until it meets something: the
+    # handle (a cylinder on the Grip markers' axis) or the palm (the glove's own vertices), each finger bone carrying
+    # the glove's measured radius round it.
+    FINGER_CHAINS = (("index", (4, 5, 6, 7)), ("middle", (8, 9, 10, 11)), ("ring", (12, 13, 14, 15)), ("little", (16, 17, 18, 19)))
+    THUMB = (20, 21, 22)
+    # how much of a finger's measured palmar glove a grip presses flat (the measure takes the glove's 92nd percentile,
+    # its seams and the webbing; at 0.9 the fingers stopped a centimetre short and the hand read as half open)
+    GLOVE_K = 0.7
+
+    def hand_geo(self, s):
+        """The glove's rest geometry of one hand: the palm's points (vertices that follow the hand or a metacarpal
+        bone most) and each finger bone's radius (the median distance of its own vertices from its line)."""
+        key = ("geo", s)
+        if key in self.fingers_cache:
+            return self.fingers_cache[key]
+        arms = self.arms
+        gi = {g.index: g.name for g in arms.vertex_groups}
+        Mw = arms.matrix_world
+        metas = {f"Bone_{s}.{m:03d}" for m in (4, 8, 12, 16)}
+        palm, per = [], {}
+        for v in arms.data.vertices:
+            best = None
+            for g in v.groups:
+                n = gi.get(g.group)
+                if n and (best is None or g.weight > best[1]):
+                    best = (n, g.weight)
+            if not best:
+                continue
+            p = Mw @ v.co
+            if best[0] == f"Hand_{s}" or best[0] in metas:
+                palm.append(p)
+            elif best[0].startswith(f"Bone_{s}."):
+                per.setdefault(best[0], []).append(p)
+        # the palm's normal (as _rest_frames: square to the hand's axis, on the thumb's side of the knuckle line)
+        hand = self.rest(f"Hand_{s}")
+        x = (self.rest(f"Bone_{s}.009") - hand).normalized()
+        y = self.rest(f"Bone_{s}.005") - self.rest(f"Bone_{s}.017")
+        y = (y - x * y.dot(x)).normalized()
+        z = x.cross(y)
+        knuck = (self.rest(f"Bone_{s}.005") + self.rest(f"Bone_{s}.017")) * 0.5
+        if z.dot(self.rest(f"Bone_{s}.021") - knuck) < 0:
+            z = -z
+        # each finger bone's glove: how far its palmar surface lies from the bone's line (the side that meets a handle
+        # or the palm), measured on its middle stretch. The median distance all round read 1.7-2.0 cm: the bones run
+        # near the back of the glove's fingers, so a round radius stopped every finger a centimetre short.
+        rad, thick = {}, {}
+        for n, pts in per.items():
+            a, b = self.rest(n), self.W @ self.bones[n].tail_local
+            d = (b - a).normalized()
+            L = (b - a).length
+            # the bone's own palmar side: where its bend (about its anatomical axis, signed towards the palm) moves
+            # it (the rest pose's fingers are curled, so the palm's normal is not the finger's palmar side)
+            num = int(n.split(".")[1])
+            if num >= 20:
+                ax = (x - d * x.dot(d)).normalized()
+                if ax.cross(d).dot(self.rest(f"Bone_{s}.017") - self.rest(f"Bone_{s}.005")) < 0:
+                    ax = -ax
+            else:
+                Lk = self.rest(f"Bone_{s}.005") - self.rest(f"Bone_{s}.017")
+                ax = (Lk - d * Lk.dot(d)).normalized()
+                pal0 = self.rest(f"Bone_{s}.021") - knuck
+                pal0 = pal0 - d * pal0.dot(d) - ax * pal0.dot(ax)
+                if ax.cross(d).dot(pal0) < 0:
+                    ax = -ax
+            zb = ax.cross(d).normalized()
+            pal, dor, lat = [], [], []
+            for p in pts:
+                t = (p - a).dot(d)
+                if not (0.15 * L <= t <= 0.85 * L):
+                    continue
+                o = (p - a) - d * t
+                pal.append(o.dot(zb))
+                dor.append(-o.dot(zb))
+                lat.append(abs(o.dot(ax)))
+            if len(pal) < 4:
+                ds = sorted(seg_point_dist(a, b, p) for p in pts)
+                rad[n] = ds[len(ds) // 2] if ds else 0.009
+                thick[n] = (rad[n], rad[n], rad[n])
+                continue
+            q = lambda arr: sorted(arr)[int(len(arr) * 0.92)]
+            thick[n] = (q(pal), q(dor), q(lat))
+            rad[n] = q(pal)
+        # the palm's own face (not the knuckles' tops): palm points on the palm's side of the line wrist - knuckles
+        palmar = [p for p in palm if ((p - hand) - x * (p - hand).dot(x)).dot(z) > 0.0]
+        geo = {"palm": palm, "palmar": palmar, "rad": rad, "thick": thick, "palmN": z}
+        self.fingers_cache[key] = geo
+        print(f"HAND {s}: {len(palm)} palm vertices; finger glove off the bone (palmar/dorsal/side cm) " +
+              ", ".join(f"{n[-3:]} {t[0] * 100:.2f}/{t[1] * 100:.2f}/{t[2] * 100:.2f}" for n, t in sorted(thick.items())))
+        return geo
+
+    def chain_points(self, s, names, bases):
+        """Rest-pose world points of a chain of bones (each the child of the one before; the first's parent at rest)
+        turned by the basis matrices: every bone's head, then the last one's tip."""
+        b = self.bones
+        Mp = b[names[0]].parent.matrix_local.copy()
+        pts = []
+        for n, B in zip(names, bases):
+            bone = b[n]
+            Mp = Mp @ (bone.parent.matrix_local.inverted() @ bone.matrix_local) @ B
+            pts.append(self.W @ Mp.translation)
+        pts.append(self.W @ (Mp @ V((0, b[names[-1]].length, 0))))
+        return pts
+
+    def _thumb2(self, s, name, flex, abd):
+        """The thumb turned across the palm (flex, as _thumb) and along it (abd, + towards the fingertips)."""
+        F = self._thumb(s, name, flex)
+        if not abd:
+            return F
+        b = self.bones[name]
+        head = self.rest(name)
+        child = b.children[0] if b.children else None
+        tip = (self.W @ child.head_local) if child else (self.W @ b.tail_local)
+        d = (tip - head).normalized()
+        x = (self.rest(f"Bone_{s}.009") - self.rest(f"Hand_{s}")).normalized()
+        a = (x - d * x.dot(d)).normalized()
+        e = d.cross(a).normalized()
+        if (Matrix.Rotation(0.1, 3, e) @ d).dot(x) < d.dot(x):
+            e = -e
+        e_local = (self.Wr @ b.matrix_local.to_3x3().normalized()).inverted() @ e
+        return F @ Matrix.Rotation(math.radians(abd), 4, e_local.normalized())
+
+    def _finger_names(self, s, nums):
+        return [f"Bone_{s}.{n:03d}" for n in nums]
+
+    def close_fingers(self, s, touches, meta=(0.0, 0.0, 3.0, 6.0), start=(0.0, 0.0, 0.0), vel=(1.0, 1.1, 0.8),
+                      amax=(95.0, 110.0, 85.0)):
+        """Closes each finger as a hand closes on something: the knuckle, middle and end joints turn together (vel
+        degrees a step) and once a segment touches (touches(link index, a, b, glove radius) is True) the joints
+        before it stop for good. Returns {finger: [mcp, pip, dip, started clear]}."""
+        geo = self.hand_geo(s)
+        out = {}
+        for k, (fname, nums) in enumerate(self.FINGER_CHAINS):
+            names = self._finger_names(s, nums)
+            mb = self._flex(s, names[0], meta[k])
+            rads = [geo["rad"].get(n, 0.008) for n in names[1:]]
+
+            def hit(a):
+                pts = self.chain_points(s, names, [mb] + [self._flex(s, names[j + 1], a[j]) for j in range(3)])
+                for j in range(3):
+                    if touches(j, pts[j + 1], pts[j + 2], rads[j]):
+                        return j
+                return None
+            ang = list(start)
+            clear = hit(ang) is None
+            frozen = [False, False, False]
+            for _ in range(500):
+                if all(frozen):
+                    break
+                trial = [min(amax[j], ang[j] + (0.0 if frozen[j] else vel[j])) for j in range(3)]
+                if trial == ang:
+                    break
+                h = hit(trial)
+                if h is None:
+                    ang = trial
+                    continue
+                for j in range(h + 1):
+                    frozen[j] = True
+            out[fname] = [round(ang[0], 1), round(ang[1], 1), round(ang[2], 1), clear]
+        return out
+
+    def finger_points(self, s, angles, meta=(0.0, 0.0, 3.0, 6.0)):
+        """{finger: [meta head, MCP, PIP, DIP, tip]} for the given angles (rest-pose world)."""
+        out = {}
+        for k, (fname, nums) in enumerate(self.FINGER_CHAINS):
+            names = self._finger_names(s, nums)
+            a = angles[fname]
+            out[fname] = self.chain_points(s, names, [self._flex(s, names[0], meta[k])] + [self._flex(s, names[j + 1], a[j]) for j in range(3)])
+        return out
+
+    def place_thumb(self, s, fpts, obstacle=None, handle=None):
+        """The thumb closed over the index and middle fingers' middle segments (a fist's and a power grip's thumb):
+        searched over its two base turns and two bends for its end segment to lie on the outside of those segments,
+        touching them, without passing into any finger, the palm or the handle (obstacle(a, b, radius) -> depth)."""
+        geo = self.hand_geo(s)
+        names = self._finger_names(s, self.THUMB)
+        tt = geo["thick"].get(names[2], (0.009, 0.009, 0.009))
+        rt = (tt[0] + tt[1]) * 0.5
+        segs = []
+        for fname, pts in fpts.items():
+            for j in range(1, 4):
+                ft = geo["thick"].get(self._finger_names(s, dict(self.FINGER_CHAINS)[fname])[j], (0.008, 0.008, 0.008))
+                # the thumb meets a finger's back (dorsal) or side; both measures carry seams and webbing, so a
+                # contact is taken at 80% of them (at 100% the thumb could never reach its spot over the fingers)
+                segs.append((pts[j], pts[j + 1], max(ft[1], ft[2] * 0.7) * 0.8, fname, j))
+        hand_c = (self.rest(f"Hand_{s}") + (self.rest(f"Bone_{s}.005") + self.rest(f"Bone_{s}.017")) * 0.5) * 0.5
+        mids = [(fpts[f][2] + fpts[f][3]) * 0.5 for f in ("index", "middle")]
+        C = (mids[0] * 0.6 + mids[1] * 0.4)
+        out_dir = (C - hand_c).normalized()
+        rf = geo["thick"].get(f"Bone_{s}.010", (0.008, 0.008, 0.008))[1]
+        T = C + out_dir * (rf + rt) * 0.85
+        if handle is not None:
+            # round a handle the fingers' middle segments lie on its far side, out of the thumb's reach (aimed at
+            # them the search left the thumb straight, 6.6 cm short; aimed at the index's middle joint, 8.3 cm short):
+            # the thumb closes over the handle the other way round from the fingers, its pad on the handle a quarter
+            # turn round from the palm, level with the index finger's knuckle (a hammer grip's thumb)
+            hp, hu, hr = handle
+            meta = (self.rest(f"Hand_{s}") + (self.rest(f"Bone_{s}.005") + self.rest(f"Bone_{s}.017")) * 0.5) * 0.5
+            d = meta - hp
+            e0 = (d - hu * d.dot(hu)).normalized()
+            k1 = fpts["index"][1] - hp
+            k2 = fpts["index"][2] - hp
+            # the fingers go round one way (from the knuckle to the middle joint); the thumb comes the other way
+            sgn = 1.0 if (k1 - hu * k1.dot(hu)).cross(k2 - hu * k2.dot(hu)).dot(hu) > 0 else -1.0
+            out_dir = Quaternion(hu, -sgn * math.radians(100)) @ e0
+            T = hp + hu * k1.dot(hu) + out_dir * (hr + rt * 0.85)
+        palm = geo["palm"][::4]
+
+        def cost(q):
+            pts = self.chain_points(s, names, [self._thumb2(s, names[0], q[0], q[1]), self._thumb2(s, names[1], q[2], q[3]), self._thumb(s, names[2], q[4])])
+            pad = (pts[2] + pts[3]) * 0.5
+            c = (pad - T).length * 100.0                                    # cm from the spot over the fingers
+            c += 0.01 * abs(q[3]) + 0.005 * abs(q[1])                       # the least sideways turn that does it
+            for j in (1, 2):
+                a, b = pts[j], pts[j + 1]
+                for (c0, c1, rr, _, _) in segs:
+                    d = seg_seg_dist(a, b, c0, c1, 4)
+                    if d < rr + rt * 0.75:
+                        c += (rr + rt * 0.75 - d) * 100.0 * 40.0           # into a finger: 40 a cm
+                if obstacle is not None:
+                    c += obstacle(a, b, rt) * 100.0 * 40.0
+            a, b = pts[2], pts[3]
+            for p in palm:
+                d = seg_point_dist(a, b, p)
+                if d < rt * 0.8:
+                    c += (rt * 0.8 - d) * 100.0 * 40.0
+            return c, pts
+        import random
+        rnd = random.Random(7)
+        lo, hi = (-20, -45, -10, -30, 0), (90, 45, 80, 30, 80)
+        best = None
+        for start in range(36):
+            q = [rnd.uniform(lo[i], hi[i]) for i in range(5)] if start else [20.0, 0.0, 30.0, 0.0, 30.0]
+            cur = (cost(q)[0], tuple(q))
+            for step in (10.0, 5.0, 2.5, 1.0):
+                improved = True
+                while improved:
+                    improved = False
+                    for i in range(5):
+                        for dlt in (-step, step):
+                            q2 = list(cur[1])
+                            q2[i] = max(lo[i], min(hi[i], q2[i] + dlt))
+                            c2 = cost(q2)[0]
+                            if c2 < cur[0] - 1e-6:
+                                cur = (c2, tuple(q2))
+                                improved = True
+            if best is None or cur[0] < best[0]:
+                best = cur
+        c, pts = cost(best[1])
+        pad = (pts[2] + pts[3]) * 0.5
+        q = best[1]
+        print(f"THUMB {s}: base {q[0]:.0f}/{q[1]:.0f}, middle {q[2]:.0f}/{q[3]:.0f}, end {q[4]:.0f} deg; its end segment {(pad - T).length * 100:.2f} cm from the spot over the index and middle fingers; cost {c:.2f}")
+        return q
+
+    def _regrip(self, r):
+        """Moves the handle's axis (kept parallel to the pistol grip's) to where a power grip holds a round handle of
+        radius r. The pistol grip's own axis ran through the middle of a 3 x 5 cm grip, 2.5 cm off the palm; a closed
+        hand put round it curled its fingers through a round handle (ninth playtest: "the handle sits in front of the
+        fingers"). Candidates touch the palm (no glove vertex inside the handle); each is scored by closing the fingers
+        round it: the farther every finger wraps round the handle, with its tip back on the handle, the better. Along
+        the handle, the grip point goes to the middle of the hand (between the index and little fingers' knuckles)."""
+        s = "R"
+        Mh = self.W @ self.bones["Hand_R"].matrix_local
+        g = self.grip_local["R"]
+        P0 = Mh @ g["Grip"]
+        U = (Mh @ g["GripUp"] - P0).normalized()
+        F = Mh @ g["GripFwd"] - P0
+        F = (F - U * F.dot(U)).normalized()
+        e2 = U.cross(F)
+        palm = self.hand_geo(s)["palm"]
+        rad = self.hand_geo(s)["rad"]
+
+        def palm_min(p):
+            best = 9.0
+            for q in palm:
+                d = q - p
+                best = min(best, (d - U * d.dot(U)).length)
+            return best
+        # the knuckle line's middle, along the handle: the grip point's height on it
+        k_mid = (self.rest("Bone_R.005") + self.rest("Bone_R.017")) * 0.5
+        along = (k_mid - P0).dot(U)
+        cands = []
+        for i in range(-20, 21):
+            for j in range(-20, 21):
+                p = P0 + F * (i * 0.0025) + e2 * (j * 0.0025)
+                d = palm_min(p)
+                if r + 0.0005 <= d <= r + 0.0035:
+                    cands.append(p)
+        print(f"REGRIP: {len(cands)} axis places touch the palm (handle radius {r * 100:.1f} cm)")
+        best = None
+        for p in cands:
+            def touches(j, a, b, rr, p=p):
+                return seg_line_dist(a, b, p, U) < r + rr * self.GLOVE_K
+            ang = self.close_fingers(s, touches)
+            if not all(v[3] for v in ang.values()):
+                continue
+            pts = self.finger_points(s, ang)
+            score, rep = 0.0, []
+            for fname, pp in pts.items():
+                # how far round the handle the finger goes, knuckle to tip, and how far its tip stays off the handle
+                sweep, prev = 0.0, None
+                for q in pp[1:]:
+                    d = q - p
+                    rv = (d - U * d.dot(U)).normalized()
+                    if prev is not None:
+                        sweep += math.degrees(math.atan2(prev.cross(rv).dot(U), prev.dot(rv)))
+                    prev = rv
+                d = pp[4] - p
+                gap = (d - U * d.dot(U)).length - r - rad.get(f"Bone_R.{dict(self.FINGER_CHAINS)[fname][3]:03d}", 0.008)
+                rep.append((fname, round(sweep), round(gap * 100, 2), ang[fname][:3]))
+                score += min(abs(sweep), 270.0) - 40.0 * max(0.0, gap * 100.0)
+            if best is None or score > best[0]:
+                best = (score, p, rep)
+        if best is None:
+            print("REGRIP: no place lets every finger start clear of the handle; the pistol's axis is kept")
+            return
+        p = best[1] + U * along
+        moved = (p - P0)
+        print(f"REGRIP: the handle's axis moved {moved.length * 100:.2f} cm (along the handle {along * 100:.1f} cm to the knuckles' middle); "
+              f"score {best[0]:.0f}; per finger (sweep deg, tip gap cm, angles): {best[2]}")
+        Mi = Mh.inverted()
+        for n in ("Grip", "GripUp", "GripFwd"):
+            g[n] = Mi @ ((Mh @ g[n]) + moved)
+        self.grip_axis_rest = (p, U, F, r)
+
+    def solved_fingers(self, side, mode):
+        """'wrap': the fingers closed round the handle on the Grip markers (radius from the rig's handle_radius),
+        the thumb over the index and middle fingers. 'fist' / 'fist2:<mcp>': a fist, the knuckles bent mcp degrees
+        (88 by default), the middle and end joints closed until the fingertips meet the palm, the thumb across the
+        index and middle fingers' middle segments. The angles are solved on the right hand and used on both (the arms
+        are mirror images, and every axis is signed the same way on both sides)."""
+        s0 = "R"
+        meta = (0.0, 0.0, 3.0, 6.0)
+        if mode == "wrap":
+            p, U, F, r = self.grip_axis_rest
+
+            def touches(j, a, b, rr):
+                return seg_line_dist(a, b, p, U) < r + rr * self.GLOVE_K
+
+            def obstacle(a, b, rr):
+                return max(0.0, r + rr * self.GLOVE_K - seg_line_dist(a, b, p, U, 6))
+            ang = self.close_fingers(s0, touches, meta=meta)
+        else:
+            # an anatomical fist by its joint angles (a closing solve against the palm stopped every finger at once:
+            # the glove's knuckle pads already touch the palm's points when the knuckles bend 90 degrees). Knuckles
+            # (MCP) a little more towards the little finger (a fist's knuckle line curves), the middle joints past
+            # square, the end joints curled so the pads rest on the palm, not inside it. Scaled by 'fist2:<k>'
+            # (k percent: the sprint's looser fist).
+            # turns about each joint's axis from the rest pose, whose fingers are already curled (17-26 degrees at the
+            # knuckle, 12-38 at the middle joint, 28-40 at the end joint, measured between the bone lines). These give
+            # bone-line bends of 88-95 / 102-107 / 62-66, a real fist's; the rework 2 fist (95, 99-109, 62-68 turned
+            # on top of the rest curl) read 105-122 / 109-140 / 89-105: 300-354 degrees of curl in all against a real
+            # fist's 255-265, the fingers folded into the palm (Tools/Blender/melee_grip_probe.py, unityAngles).
+            fs = getattr(self, "fist_spec", None) or {"mcp": (69, 73, 75, 69), "pip": (90, 80, 68, 77), "dip": (37, 35, 26, 33)}
+            k = float(mode.split(":")[1]) / 100.0 if ":" in mode else 1.0
+            ang = {fname: [fs["mcp"][i] * k, fs["pip"][i] * k, fs["dip"][i] * k, True] for i, (fname, _) in enumerate(self.FINGER_CHAINS)}
+            obstacle = None
+            if k != 1.0:
+                # a looser fist (the sprint, the inspect opening the hand): the full fist's thumb, scaled the same
+                full = self.fingers(side, "fist")
+                th = tuple(v * k for v in self.fist_thumb)
+                return self._pose_out(side, mode, ang, th, meta)
+        fpts = self.finger_points(s0, ang, meta)
+        th = self.place_thumb(s0, fpts, obstacle, handle=(self.grip_axis_rest[0], self.grip_axis_rest[1], self.grip_axis_rest[3]) if mode == "wrap" else None)
+        if mode == "fist":
+            self.fist_thumb = th
+        print(f"FINGERS {mode}: " + ", ".join(f"{f} {v[0]:.0f}/{v[1]:.0f}/{v[2]:.0f}" for f, v in ang.items()))
+        self.solves = getattr(self, "solves", {})
+        self.solves[mode] = {"fingers": {f: [round(x, 1) for x in v[:3]] for f, v in ang.items()}, "thumb": [round(x, 1) for x in th]}
+        return self._pose_out(side, mode, ang, th, meta)
+
+    def _pose_out(self, side, mode, ang, th, meta):
+        """Basis matrices of both hands' fingers for solved angles; returns the asked side's and caches the other's."""
+        per = {}
+        for sd in SIDES:
+            out = {}
+            for k, (fname, nums) in enumerate(self.FINGER_CHAINS):
+                names = self._finger_names(sd, nums)
+                out[names[0]] = self._flex(sd, names[0], meta[k])
+                for j in range(3):
+                    out[names[j + 1]] = self._flex(sd, names[j + 1], ang[fname][j])
+            tn = self._finger_names(sd, self.THUMB)
+            out[tn[0]] = self._thumb2(sd, tn[0], th[0], th[1])
+            out[tn[1]] = self._thumb2(sd, tn[1], th[2], th[3])
+            out[tn[2]] = self._thumb(sd, tn[2], th[4])
+            per[sd] = out
+        # fingers() returns the requested side's bones; the other side's go straight into its cache
+        other = "L" if side == "R" else "R"
+        self.fingers_cache[(other, mode)] = per[other]
+        return per[side]
 
     # ------------------------------------------------------------------ solving one frame
     def set_shoulder(self, s, delta_cam):
@@ -643,7 +1068,9 @@ class Rig:
         return rep
 
     # ------------------------------------------------------------------ review renders and export
-    def renders(self, folder, clips, props=None, every=None):
+    def renders(self, folder, clips, props=None, every=None, fov=68.0, aim=None):
+        """aim (camera-space point) with a narrow fov: the same eye, looking at one hand, magnified (rework 3: the
+        hands are judged at the size the owner sees them on a 1080p screen, not in a 960-pixel frame)."""
         """Grey workbench renders through the game's 68-degree camera at the listed frames of each clip."""
         os.makedirs(folder, exist_ok=True)
         sc = self.sc
@@ -670,7 +1097,7 @@ class Rig:
         cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
         cam.data.lens_unit = 'FOV'
         cam.data.sensor_fit = 'VERTICAL'
-        cam.data.angle = math.radians(68)
+        cam.data.angle = math.radians(fov)
         cam.data.clip_start = 0.01
         sc.collection.objects.link(cam)
         sc.camera = cam
@@ -686,7 +1113,8 @@ class Rig:
         sc.collection.objects.link(sun)
         sc.render.resolution_x, sc.render.resolution_y = 960, 540
         cam.location = self.cam
-        cam.rotation_euler = V((0, -1, 0)).to_track_quat('-Z', 'Y').to_euler()
+        look = self.c2w(aim).normalized() if aim else V((0, -1, 0))
+        cam.rotation_euler = look.to_track_quat('-Z', 'Y').to_euler()
         made = []
         for name, frames in clips:
             act = bpy.data.actions[name]

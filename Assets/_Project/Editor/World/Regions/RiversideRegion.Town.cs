@@ -42,6 +42,9 @@ namespace ZS.EditorTools.World
         {
             foreach (var r in roads)
                 if (r != skip && PolyDist(p, r.pts) < r.width * 0.5f + r.pave + (r.kerbs ? 0.15f : 0f) + margin) return true;
+            // and the open world's roads that cross this tile (the dual carriageway runs along its south edge): the
+            // forest and the valley trees stood on it (map audit, ninth playtest item 18)
+            if (WorldRoads.Roads.Count > 0 && WorldRoads.OnRoad(new Vector2(p.x + C.origin.x, p.y + C.origin.z), margin + 0.5f)) return true;
             return false;
         }
 
@@ -194,6 +197,9 @@ namespace ZS.EditorTools.World
         {
             var a = b.TransformPoint(new Vector3(doorX, 0, frontZ)); var e = b.TransformPoint(new Vector3(doorX, 0, frontZ + 3.5f));
             doorLanes.Add((new Vector2(a.x - C.origin.x, a.z - C.origin.z), new Vector2(e.x - C.origin.x, e.z - C.origin.z)));
+            // MAP010 (buildings stream): the building audit checks the doorways of the buildings you can go into
+            if (b.name.StartsWith("Terrace_Open") || b.name.StartsWith("Shop_") || b.name.Contains("Safehouse"))
+                ZS.BuildingAudit.MarkDoor(b, new Vector3(doorX, 0f, frontZ - 0.175f), Quaternion.identity, 1.1f, 2.1f, 0.35f, b.name);
         }
 
         bool InDoorLane(Vector2 p, float r = 1.1f)
@@ -296,11 +302,16 @@ namespace ZS.EditorTools.World
         {
             float front = 3.7f + 0.15f + 1.9f + 0.05f;
             // west side, south to north (shops in 'S:sign|loot|paint|welsh')
+            Log("high street: west row 1");
             Row(-front, HighStreetZ0, -125.5f, true, new[] { "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "S:Valley Stores|lt_store|0|Siop y Cwm - open 7 till late|NEWSAGENT" });
+            Log("high street: west row 2");
             Row(-front, -114.5f, 34.5f, true, new[] { "S:Pritchard & Son|lt_kitchen|1|Cigydd - Family Butchers|BUTCHER", "S:Post Office|lt_store|1|Swyddfa'r Post|NEWSAGENT", "T", "TO", "PUB", "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "T", "T", "T", "T", "T", "T", "T" });
             // east side: shops on the river side, the park gap, the corner by the bridge
+            Log("high street: east row 1");
             Row(front, HighStreetZ0, -45f, false, new[] { "T", "T", "TO", "T", "T", "S:Tawe Fish Bar|lt_kitchen|5|Pysgod a Sglodion|TAKEAWAY", "BANK", "S:Fferyllfa Chemist|lt_clinic|0|Pharmacy|CHEMIST", "T", "TO", "T", "T", "S:Siswrn Hair|lt_house|2|Ladies and Gents|BARBER", "T", "T", "T", "TO", "T", "T", "T", "T", "T", "T", "T", "T", "T" });
+            Log("high street: east row 2");
             Row(front, 28f, 54f, false, new[] { "T", "TO", "T", "T" });
+            Log("high street done");
         }
 
         // the bank: a stone-fronted classical box, closed and shuttered long before all this
@@ -559,6 +570,7 @@ namespace ZS.EditorTools.World
             foreach (var (pos, yaw) in new[] { (new Vector3(0, 0, thw), 0f), (new Vector3(0, 0, -thw), 0f), (new Vector3(thw, 0, 0), 90f), (new Vector3(-thw, 0, 0), 90f) })
                 for (int i = 0; i < 4; i++)
                     Part(tower, "Board", Box(new Vector3(1.05f, 0.05f, 0.32f)), mats["planks"], pos * 0.92f + new Vector3(0, 10.45f + i * 0.55f, 0), new Vector3(35f, yaw, 0), false);
+            Log("chapel: before its sign");
             var tablet = Sign("Seion", "CAPEL SEION", new Color(0.2f, 0.21f, 0.22f), new Color(0.88f, 0.84f, 0.66f), 2.4f / 0.9f, true, "1868");
             SignBoard(tower, new Vector3(0, 3.6f, thw + 0.04f), 2.4f, 0.9f, tablet, mats["trimStone"], 0.08f);
             ArchHead(tower, new Vector3(0, 2.65f, thw), 1.4f, mats["paint2"], mats["brickYellow"]);
@@ -762,7 +774,9 @@ namespace ZS.EditorTools.World
             var plate = Sign("Mans", "Y Mans", new Color(0.18f, 0.18f, 0.2f), new Color(0.88f, 0.84f, 0.7f), 2f, true);
             SignBoard(f, new Vector3(1.4f, 1.9f, 0.08f), 0.6f, 0.3f, plate, mats["trimBlack"], 0.02f);
             // the door stands half open; sandbags and boards inside; a lantern burns on the table
-            Part(f, "Door", Box(new Vector3(1.1f, 2.2f, 0.07f)), mats["paint0"], new Vector3(0.35f, 1.15f, -0.5f), new Vector3(0, -65, 0));
+            // MAP010: the leaf stood 65 degrees open across the doorway (hinged on the outer face line); it now hangs on the
+            // inner corner of the right jamb (x 0.6, z -0.3), swung 95 degrees along the hall wall, clear of the opening
+            Part(f, "Door", Box(new Vector3(1.1f, 2.2f, 0.07f)), mats["paint0"], new Vector3(0.635f + 0.55f * 0.087f, 1.15f, -0.3f - 0.55f * 0.996f), new Vector3(0, -85, 0));
             Block(f, "Step", new Vector3(0, -0.05f, 0.4f), new Vector3(2f, 0.3f, 0.8f), mats["trimStone"]);
             // the garden wall and gate piers onto the road
             var gw = new MB();
@@ -802,8 +816,11 @@ namespace ZS.EditorTools.World
             Container(B, cab, "lt_kitchen", "Larder", 1, 3, null, 0.1f);
             for (int i = 0; i < 3; i++)
                 ModelBuilder.Cyl(fur, "CleanWaterDrum", new Vector3(-hw + 0.6f + i * 0.5f, 0.42f, -hd + 0.5f), 0.22f, 0.7f, new Color(0.2f, 0.4f, 0.62f), default, 1f, 0.3f);
-            var map = BuildKit.Node(t, "MapBoard", new Vector3(-hw + 0.33f, 1.55f, 1.6f), 90).transform;
-            Deco(map, "Map", Vector3.zero, new Vector3(1.3f, 0.9f, 0.015f), new Color(0.82f, 0.78f, 0.62f), 0.005f, default, 0f);
+            // MAP010: on the side wall's inner face (-hw + 0.3); it stood 2.25 cm off it
+            var map = BuildKit.Node(t, "MapBoard", new Vector3(-hw + 0.3f + 0.0075f, 1.55f, 1.6f), 90).transform;
+            // MAP010: a printed, marked-up map instead of a flat cream box
+            Deco(map, "MapBacking", Vector3.zero, new Vector3(1.36f, 0.96f, 0.015f), new Color(0.24f, 0.17f, 0.11f), 0.005f, default, 0f);
+            SignPainter.Face(map, "MapFace", new Vector3(0f, 0f, 0.0085f), Quaternion.identity, 1.3f, 0.9f, SignPainter.Map("CWMTAWE", 11, 1.3f / 0.9f));
             for (int i = 0; i < 5; i++)
                 Deco(map, "Paper", new Vector3(C.R(-0.5f, 0.5f), C.R(-0.3f, 0.3f), 0.012f), new Vector3(0.09f, 0.09f, 0.004f), new Color(0.7f, 0.12f, 0.1f), 0.03f, default, 0f);
             BuildKit.Node(t, "Safehouse_riverside", new Vector3(0f, 0.12f, 0.8f), 0f).AddComponent<SpawnMarker>();

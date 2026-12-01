@@ -416,6 +416,9 @@ namespace ZS.EditorTools
                     Deco(g, "Arm", new Vector3(0, 0.75f, 0), new Vector3(0.5f, 0.12f, 0.12f), Stone, 0.03f, new Vector3(tilt, 0, 0));
                 }
                 else Deco(g, "Stone", new Vector3(0, 0.4f, 0), new Vector3(0.6f, 0.85f, 0.15f), Stone * ctx.R(0.75f, 1f), 0.08f, new Vector3(tilt, 0, ctx.R(-6f, 6f)));
+                // solid (world stream, MAP009 map audit: 450 gravestones could be walked through)
+                var gc = g.gameObject.AddComponent<BoxCollider>();
+                gc.center = new Vector3(0f, 0.45f, 0f); gc.size = new Vector3(0.5f, 0.9f, 0.18f);
             }
         }
 

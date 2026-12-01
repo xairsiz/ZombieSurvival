@@ -888,6 +888,8 @@ namespace ZS
         // death
         void DrawDeath()
         {
+            // the body falls and the picture drains first (player stream, rework 3: DeathSequence); the screen fades in after
+            if (gm.Death && gm.Death.Active && gm.Death.Elapsed < DeathSequence.ScreenDelay) { deathAt = Time.unscaledTime; return; }
             if (deathAt < 0f) deathAt = Time.unscaledTime;
             float t = Time.unscaledTime - deathAt;
             UIStyles.Rect(new Rect(0, 0, W, H), new Color(0.05f, 0.0f, 0.0f, 0.55f + 0.25f * Ease(t / 1.5f)));
@@ -899,7 +901,9 @@ namespace ZS
             UIStyles.Tracked(new Rect(0, y, W, 110), "YOU DIED", UIStyles.Display, Wt.Bold, A(UIStyles.Text, a), Mathf.Lerp(30f, 12f, a), TextAnchor.MiddleCenter);
             UIStyles.Rect(new Rect(W * 0.5f - 80 * a, y + 122, 160 * a, 3), A(UIStyles.Red, a));
             UIStyles.Tracked(new Rect(0, y + 140, W, 30), $"ALIVE FOR {FormatTime(gm.LastLifeTime)}   ·   {gm.LastLifeKills} KILLS", UIStyles.L, Wt.SemiBold, A(UIStyles.Text, a), 3f, TextAnchor.UpperCenter);
-            UIStyles.T(new Rect(0, y + 182, W, 30), $"Your gear lies where you fell. Weapon mastery lost {gm.Mastery.config.xpLossOnDeath * 100f:0}% XP.", UIStyles.M, Wt.Medium, A(UIStyles.Muted, a), TextAnchor.UpperCenter);
+            // (rework 2 made the mastery loss a world rule, off by default; the line said 10% was lost regardless)
+            string lost = WorldRules.Active.masteryLossOnDeath ? $" Weapon mastery lost {gm.Mastery.config.xpLossOnDeath * 100f:0}% XP." : "";
+            UIStyles.T(new Rect(0, y + 182, W, 30), "Your gear lies where you fell." + lost, UIStyles.M, Wt.Medium, A(UIStyles.Muted, a), TextAnchor.UpperCenter);
             if (t > 1.2f && UIStyles.Btn(new Rect((W - 300) * 0.5f, y + 250, 300, 58), "Get up", true, 3, UIStyles.L)) { deathAt = -1f; gm.Respawn(); }
         }
         float deathAt = -1f;
@@ -940,7 +944,7 @@ namespace ZS
             float th = st.CalcHeight(new GUIContent(text), w);
             UIStyles.Text2(new Rect(x, y, w, th), text, st, UIStyles.Muted, false);
             y += th + 14;
-            UIStyles.T(new Rect(x, Mathf.Min(y, r.yMax - 64), w, 50), "Debug  F2 mastery level · F3 zombies · F4 test kit · F5 god mode · F6 refill · F7 frame counter · F8 +2 hours · F9 reset mastery · F10 rush · Shift+F10 horde night · F12 next day · V noclip",
+            UIStyles.T(new Rect(x, Mathf.Min(y, r.yMax - 64), w, 50), "Debug  F2 mastery level · F3 zombies · F4 test kit · F5 god mode · Shift+F5 infinite ammo · F6 refill · F7 frame counter · F8 +2 hours · F9 reset mastery · F10 rush · Shift+F10 horde night · F12 next day · V noclip",
                 UIStyles.S, Wt.Medium, UIStyles.Faint);
         }
 

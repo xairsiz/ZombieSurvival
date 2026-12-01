@@ -581,10 +581,19 @@ namespace ZS.EditorTools
                 var pile = Root(parent, "TrashBags", pos, ctx.R(0, 360));
                 int count = ctx.Ri(3, 6);
                 string[] kinds = { "BinBag", "BinBag", "BinBag", "BinBagGreen", "BinBagPink" };
+                var laid = new System.Collections.Generic.List<Vector3>();
                 for (int i = 0; i < count; i++)
                 {
                     var bag = World.StreetKit.Place(pile, ctx.Pick(kinds), new Vector3(ctx.R(-0.55f, 0.55f), 0f, ctx.R(-0.4f, 0.4f)), ctx.R(0, 360), "BinBag");
-                    if (bag && i >= 3) bag.transform.localPosition += Vector3.up * 0.22f;
+                    if (!bag) continue;
+                    // the fourth and later go on top of the first three (they were lifted 0.22 m wherever they fell
+                    // and floated: map audit, ninth playtest item 13)
+                    if (i >= 3 && laid.Count > 0)
+                    {
+                        var under = laid[i % laid.Count];
+                        bag.transform.localPosition = new Vector3(under.x + bag.transform.localPosition.x * 0.2f, under.y + 0.34f, under.z + bag.transform.localPosition.z * 0.2f);
+                    }
+                    else laid.Add(bag.transform.localPosition);
                 }
                 return;
             }

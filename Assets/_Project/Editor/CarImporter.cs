@@ -336,7 +336,7 @@ namespace ZS.EditorTools
 #pragma warning disable 0649   // filled by JsonUtility
         [System.Serializable] class RealMat { public string name, role, alphaMode, baseMap, normalMap, msMap, lamp; public float[] baseColor; public float metallic, roughness, alpha = 1f; public bool transparent; }
         [System.Serializable] class RealDial { public string kind; public float[] centre, normal; public float radius; }
-        [System.Serializable] class RealCockpit { public float[] steerHub, steerAxis, eye, pedals, lever; public float steerRadius; public RealDial[] dials; public string drive; }
+        [System.Serializable] class RealCockpit { public float[] steerHub, steerAxis, eye, pedals, lever, rimCentre; public float steerRadius, rimRadius, rimTube; public RealDial[] dials; public string drive; }
         /// <summary>A lamp from the Blender step (remaster): head, tail, indicator or reverse, in car coordinates.</summary>
         [System.Serializable] class RealLight { public string kind; public float[] pos; public float size; }
         [System.Serializable] class RealData { public string name; public float length, wheelRadius; public bool interior, hasCockpit, @static; public RealCockpit cockpit; public RealMat[] materials; public RealLight[] lights; }
@@ -866,6 +866,15 @@ namespace ZS.EditorTools
                 c.steer = steerPivot;
                 c.steerAxis = steerPivot ? body.InverseTransformDirection(axis) : Vector3.back;
                 c.steerRadius = ck.steerRadius > 0.05f ? ck.steerRadius : 0.19f;
+                // rework 3 (VEH009): the rim's tube as the Blender step measured it, so the hands close round the tube
+                // rather than a circle at the outer edge (and, on the E39, 6 cm behind the rim)
+                if (steerPivot && ck.rimCentre != null && ck.rimCentre.Length == 3 && ck.rimRadius > 0.05f)
+                {
+                    c.rimCentre = steerPivot.InverseTransformPoint(car.TransformPoint(V3(ck.rimCentre)));
+                    c.rimRadius = ck.rimRadius;
+                    c.rimTube = ck.rimTube;
+                }
+                else Debug.LogError($"[Cars] {root.name}: the cockpit data has no rim measurement (rerun Tools/Blender/car_prep.py)");
                 c.lever = lever; c.knob = knob; c.key = key;
                 c.pedals = pedals;
                 c.needles = needles.ToArray();
@@ -1622,6 +1631,26 @@ namespace ZS.EditorTools
         public static void BatchProbeReal()
         {
             try { ProbeReal(); EditorApplication.Exit(0); }
+            catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>Rework 3: rebuilds only the car prefabs (batch: -executeMethod ZS.EditorTools.CarImporter.BatchRebuildCars),
+        /// after the Blender step re-exported cars, in an empty scene. The map keeps its cars: they are instances of these
+        /// prefabs and pick the new ones up. A full BatchBuild does the same as part of the world.</summary>
+        public static void BatchRebuildCars()
+        {
+            try
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                MaterialLibrary.ClearCache();
+                ClearCaches();
+                var ctx = new BuildCtx { cat = ItemCatalogBuilder.Build(false) };
+                int n = 0;
+                bool ok = BuildAll(ctx, PrefabBaker.GenDir, (name, prefab, list) => n++);
+                AssetDatabase.SaveAssets();
+                Debug.Log($"[Cars] rebuild: {n} car prefabs {(ok ? "rebuilt" : "FAILED")}");
+                EditorApplication.Exit(ok && n > 0 ? 0 : 1);
+            }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
         }
 

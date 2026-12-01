@@ -315,8 +315,9 @@ def make_steer(spec):
     r, t = spec["radius"], spec.get("thick", spec["radius"] * 0.09)
     bm = bmesh.new()
     rot = axis.to_track_quat('Z', 'Y').to_matrix().to_4x4()          # local Z = the column
-    # sweep a small circle round the rim: a torus made by hand (bmesh has no torus primitive)
-    seg, sides = 40, 8
+    # sweep a small circle round the rim: a torus made by hand (bmesh has no torus primitive); 12 sides so the tube
+    # stays smooth under the 35-degree sharp-edge rule below
+    seg, sides = 48, 12
     rows = []
     for i in range(seg):
         a = 2 * math.pi * i / seg
@@ -326,12 +327,29 @@ def make_steer(spec):
     for i in range(seg):
         for j in range(sides):
             bm.faces.new((rows[i][j], rows[(i + 1) % seg][j], rows[(i + 1) % seg][(j + 1) % sides], rows[i][(j + 1) % sides]))
-    for ang in (0.0, math.pi, -math.pi / 2):                          # spokes: 3, 9 and 6 o'clock (local +Y is up)
-        d = Vector((math.cos(ang), math.sin(ang), 0))
+    # spokes at six, three and nine o'clock as the driver sees them. Rework 3: the local frame's +Y is not "up" (for the
+    # van's column it pointed down), so the third spoke stood at twelve, across the dials; six o'clock is now found
+    # from the world's down, projected across the column
+    down_l = rot.to_3x3().inverted() @ Vector((0, 0, -1))
+    base = math.atan2(down_l.y, down_l.x) if math.hypot(down_l.x, down_l.y) > 1e-6 else -math.pi / 2
+    for ang in (base, base + math.pi / 2, base - math.pi / 2):
         res = bmesh.ops.create_cube(bm, size=1.0)
         L = r * 0.78
-        sc = Matrix.Diagonal((L if abs(d.x) > 0.5 else t * 2.2, L if abs(d.y) > 0.5 else t * 2.2, t * 1.2, 1))
-        bmesh.ops.transform(bm, matrix=Matrix.Translation(d * (r * 0.22 + L / 2)) @ sc, verts=res["verts"])
+        bmesh.ops.transform(bm, matrix=Matrix.Rotation(ang, 4, 'Z') @ Matrix.Translation((r * 0.22 + L / 2, 0, 0))
+                            @ Matrix.Diagonal((L, t * 2.2, t * 1.2, 1)), verts=res["verts"])
+    # rework 3: a boss where the spokes meet (the first wheel had none: three spokes ending round a hole, the column
+    # showing through it). A turned profile, chamfered both sides: 0.3 x the rim radius, 3.8 x the rim's tube deep.
+    prof = [(0.0, -1.9 * t), (0.22 * r, -1.9 * t), (0.3 * r, -1.1 * t), (0.3 * r, 1.1 * t), (0.22 * r, 1.9 * t), (0.0, 1.9 * t)]
+    segs = 32
+    ring = [[bm.verts.new((pr * math.cos(2 * math.pi * k / segs), pr * math.sin(2 * math.pi * k / segs), pz)) if pr > 0 else None
+             for k in range(segs)] for pr, pz in prof]
+    caps = [bm.verts.new((0.0, 0.0, prof[0][1])), bm.verts.new((0.0, 0.0, prof[-1][1]))]
+    for k in range(segs):
+        k2 = (k + 1) % segs
+        bm.faces.new((caps[0], ring[1][k2], ring[1][k]))
+        bm.faces.new((caps[1], ring[-2][k], ring[-2][k2]))
+        for i in range(1, len(prof) - 2):
+            bm.faces.new((ring[i][k], ring[i][k2], ring[i + 1][k2], ring[i + 1][k]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new("SteerRim")
     bm.to_mesh(me)
@@ -343,6 +361,7 @@ def make_steer(spec):
     if mat:
         me.materials.append(mat)
     me.shade_smooth()
+    me.set_sharp_from_angle(angle=math.radians(35))          # rework 3: the boss's chamfers and the spokes' edges stay crisp
     print(f"STEER made: rim r {r} at {tuple(round(v, 3) for v in hub)} column {tuple(round(v, 3) for v in axis)}, material {mat.name if mat else None}")
     return o
 
@@ -463,6 +482,84 @@ cockpit = cfg.get("cockpit")
 steer_parts = []
 for key in (cockpit["steer"] if cockpit else []):
     steer_parts += [o for o in scene.objects if o not in steer_parts and matches(o, [key])]
+
+
+def rim_measure(rim):
+    """The rim's hub (bounding-box centre), column (the direction it is thinnest along) and radius, as the cockpit
+    section below measures them."""
+    import numpy as np
+    rmn, rmx = bbox([rim])
+    hub = (rmn + rmx) / 2
+    pts = np.array([tuple(v.co) for v in rim.data.vertices], dtype=np.float64)
+    evals, evecs = np.linalg.eigh(np.cov((pts - pts.mean(axis=0)).T))
+    axis = Vector(evecs[:, 0]).normalized()
+    if axis.y < 0:
+        axis = -axis
+    rel = [Vector(p) - hub for p in pts]
+    return hub, axis, max((r - axis * r.dot(axis)).length for r in rel)
+
+
+def gather_pieces(o, hub, axis, radius, depth, new_name):
+    """Rework 3 (VEH009): the loose pieces of o lying wholly inside the steering wheel (within 1.02 x the rim's radius of
+    the column, and depth[0]..depth[1] rim radii along it, + towards the driver) moved into a new object new_name.
+    A model's wheel is often several parts spread over bigger objects (the E39's spokes, buttons and badge plate):
+    left in the body they stood still while the rim and the hub turned (ninth playtest)."""
+    lo, hi = depth[0] * radius, depth[1] * radius
+    def inside(v):
+        d = v.co - hub
+        a = d.dot(axis)
+        return lo <= a <= hi and (d - axis * a).length <= radius * 1.02
+    copy = o.copy()
+    copy.data = o.data.copy()
+    copy.name = copy.data.name = new_name
+    scene.collection.objects.link(copy)
+    n = 0
+    for ob, keep_inside in ((copy, True), (o, False)):
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        seen, doomed = set(), []
+        for f in bm.faces:
+            if f in seen:
+                continue
+            isl, stack = [], [f]
+            seen.add(f)
+            while stack:
+                g = stack.pop()
+                isl.append(g)
+                for v in g.verts:
+                    for h in v.link_faces:
+                        if h not in seen:
+                            seen.add(h)
+                            stack.append(h)
+            inside_all = all(inside(v) for g in isl for v in g.verts)
+            if inside_all != keep_inside:
+                doomed += isl
+            elif keep_inside:
+                n += len(isl)
+        if doomed:
+            bmesh.ops.delete(bm, geom=doomed, context='FACES')
+        bm.to_mesh(ob.data)
+        bm.free()
+    print(f"STEER GATHER {o.name} -> {new_name}: {n} faces inside the wheel")
+    if n == 0:
+        bpy.data.objects.remove(copy, do_unlink=True)
+        return None
+    return copy
+
+
+# "cockpit": {"gather": [keys], "gather_depth": [-0.45, 0.45]}: the wheel's other parts, taken piece by piece from the
+# objects named (never whole objects: the same object holds dashboard, door and stalk pieces)
+if cockpit and steer_parts and cockpit.get("gather"):
+    g_hub, g_axis, g_r = rim_measure(steer_parts[0])
+    g_depth = cockpit.get("gather_depth", [-0.45, 0.45])
+    for gi, key in enumerate(cockpit["gather"]):
+        for o in [o for o in scene.objects if o not in steer_parts and o.type == 'MESH' and matches(o, [key])]:
+            got = gather_pieces(o, g_hub, g_axis, g_r, g_depth, f"SteerGather_{gi}_{o.name}")
+            if got:
+                steer_parts.append(got)
+            if len(o.data.polygons) == 0:
+                bpy.data.objects.remove(o, do_unlink=True)
+
 for o in scene.objects:
     if o in steer_parts:
         continue
@@ -581,9 +678,69 @@ if cockpit:
         axis = -axis                            # pointing back at the driver (the nose is -Y)
     rel = [Vector(p) - hub for p in pts]
     radius = max((r - axis * r.dot(axis)).length for r in rel)
+    # rework 3 (VEH009): the wheel turns about its own centre, and the hands hold its tube. The hub above is the rim
+    # object's box centre: when the object carries the wheel's back cover (the E39's reaches 12 cm behind the rim) and
+    # the column is tilted, that box centre is off the ring's centre, so the wheel swung round the column instead of
+    # turning in place ("only the middle and the rim move"); and the radius is the rim's OUTER edge, so the fists were
+    # sent to a circle outside the tube and behind it. Measured here: the ring's centre from a circle fitted to the
+    # outer edge (the farthest vertex in each 10-degree sector, refitted four times), the rim's plane (the median
+    # along the column of the vertices within 12 mm of the outer edge), and the tube's width (per sector, in that
+    # plane, outer minus inner edge; the median skips the spokes).
+    pa = np.array([tuple(r) for r in rel])
+    ax_np = np.array(tuple(axis))
+    a_all = pa @ ax_np
+    ref_v = (Vector((0, 0, 1)) - axis * axis.z).normalized()
+    side_v = axis.cross(ref_v).normalized()
+    px, py = pa @ np.array(tuple(ref_v)), pa @ np.array(tuple(side_v))
+    cx = cy = 0.0
+    r_out = radius
+    for _ in range(4):
+        dx, dy = px - cx, py - cy
+        rr, ang = np.hypot(dx, dy), np.degrees(np.arctan2(dy, dx))
+        ex, ey = [], []
+        for s in range(36):
+            sel = (ang >= -180 + s * 10) & (ang < -170 + s * 10)
+            if sel.any():
+                i = int(np.argmax(np.where(sel, rr, -1.0)))
+                ex.append(px[i]); ey.append(py[i])
+        ex, ey = np.array(ex), np.array(ey)
+        D, E, F = np.linalg.lstsq(np.column_stack([ex, ey, np.ones_like(ex)]), -(ex ** 2 + ey ** 2), rcond=None)[0]
+        cx, cy = -D / 2, -E / 2
+        r_out = math.sqrt(max(1e-6, cx * cx + cy * cy - F))
+    fit_err = float(np.abs(np.hypot(ex - cx, ey - cy) - r_out).max())
+    dx, dy = px - cx, py - cy
+    rr, ang = np.hypot(dx, dy), np.degrees(np.arctan2(dy, dx))
+    band = rr > r_out - 0.012
+    a_c = float(np.median(a_all[band]))
+    widths = []
+    for s in range(36):
+        sel = (ang >= -180 + s * 10) & (ang < -170 + s * 10) & (np.abs(a_all - a_c) < 0.02) & (rr > r_out * 0.6)
+        if sel.sum() >= 3:
+            widths.append(float(rr[sel].max() - rr[sel].min()))
+    tube = float(np.clip(np.median(widths) * 0.5 if widths else 0.015, 0.008, 0.025))
+    if cockpit.get("rim_tube"):
+        # a rim whose back carries a dish or cover inside the ring reads too wide here (the supermini's 2.5 cm, the cap):
+        # the tube as seen from the seat, measured by rays in VehicleTests (1.5 cm), is given instead
+        print(f"RIM tube {tube * 100:.1f} cm measured, {cockpit['rim_tube'] * 100:.1f} cm from the config")
+        tube = float(cockpit["rim_tube"])
+    pivot = hub + ref_v * cx + side_v * cy                 # on the column through the ring's centre, at the old depth
+    rim_centre = pivot + axis * a_c
+    rim_radius = r_out - tube
+    print(f"RIM centre {math.hypot(cx, cy) * 1000:.1f} mm across the column from the box centre (circle fit to the outer edge, "
+          f"worst sector {fit_err * 1000:.1f} mm off it); outer radius {r_out:.3f} m (was {radius:.3f}), tube {tube * 100:.1f} cm, "
+          f"centre line {rim_radius:.3f} m, plane {a_c * 100:+.1f} cm along the column; {len(widths)} sectors measured")
+    radius = r_out
     steer = join(steer_parts, "Steer")
-    steer.data.transform(Matrix.Translation(-hub))
-    steer.location = hub
+    if cockpit.get("smooth_steer"):
+        # rework 3: a wheel modelled flat-shaded (the W212's: every facet of its rim and hub showed in the cockpit, the
+        # closest thing to the driver's eyes) gets smooth normals, edges sharper than 35 degrees kept hard
+        clear_custom_normals(steer)
+        steer.data.shade_smooth()
+        ang = float(cockpit.get("smooth_steer_angle", 35))
+        steer.data.set_sharp_from_angle(angle=math.radians(ang))
+        print(f"STEER smooth-shaded (edges over {ang:.0f} degrees kept hard)")
+    steer.data.transform(Matrix.Translation(-pivot))         # the origin (Unity's pivot) on the ring's own centre
+    steer.location = pivot
     steer.parent = root
     steer.matrix_parent_inverse = Matrix.Identity(4)
 
@@ -618,7 +775,10 @@ if cockpit:
         dials.append({"kind": d["kind"], "centre": to_unity(c), "radius": d["radius"] * k,
                       "normal": to_unity((eye - c).normalized())})
     side = "right" if hub.x < 0 else "left"     # Blender's right is -X
-    cockpit_out = {"steerHub": to_unity(hub), "steerAxis": to_unity(axis), "steerRadius": radius, "eye": to_unity(eye),
+    # steerHub is the steering wheel's pivot (rework 3: the ring's centre); the eye, pedals, lever and dials above keep
+    # the old box-centre reference, so the cockpit's framing does not move
+    cockpit_out = {"steerHub": to_unity(pivot), "steerAxis": to_unity(axis), "steerRadius": radius,
+                   "rimCentre": to_unity(rim_centre), "rimRadius": rim_radius, "rimTube": tube, "eye": to_unity(eye),
                    "pedals": to_unity(pedals), "lever": to_unity(lever), "dials": dials, "drive": side}
     print(f"COCKPIT {side}-hand drive: wheel radius {radius:.3f} m at {tuple(round(v, 2) for v in hub)}, column "
           f"{tuple(round(v, 2) for v in axis)}; eye {tuple(round(v, 2) for v in eye)} ({eye.z:.2f} m up); "

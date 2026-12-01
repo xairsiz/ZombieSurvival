@@ -14,12 +14,35 @@ namespace ZS
     {
         public struct Profile
         {
-            public string key;        // context: shot_, mech_, tail_out_, tail_in_ + key
+            public string key;        // context: shot_, punch_, mech_, tail_out_, tail_in_ + key
             public float gain;        // loudness rank (pump 1.0 ... machine pistol lowest), applied in the manifest
             public float mechDelay;   // seconds from the report to the mechanism (the slide or bolt cycling)
             public float mechGain;
             public bool automatic;
         }
+
+        // ---- rework 3 (AUD007, ninth playtest item 20: "it feels like I'm shooting far away, not in first person") ----
+        // Measured cause (Tools/Audio/gun_mix.js, Logs/rw3/gun_mix_before.txt):
+        //  - every shot layered a recorded *distant* perspective as its tail (a Glock heard 75 m behind the shooter, a
+        //    shotgun heard over a hill, warehouse tails indoors), up to as much energy as the shot itself indoors;
+        //  - the reports had no body: 0.5-16% of their first 150 ms below 150 Hz (a shotgun mic 1 m off-axis, 50 Hz HP);
+        //  - they were quiet: a pistol's loudest 400 ms played at -27 LUFS, under a nearby zombie's voice.
+        // The player's own shot is now, all 2D and dry:
+        //  - the close report, its first peaks held 6 dB down at processing (the "_fp" takes) and 1.9 dB louder here
+        //    (CoreGain): about 5-6 dB louder in all at the same peak;
+        //  - its own low end under it, take for take (punch_<gun>_N, Punch());
+        //  - the mechanism (slide, bolt) half again as loud, at its 15-30 ms;
+        //  - a short environment tail by where the player stands: near-field outdoor reflections (an AK heard 2 m behind
+        //    the gun, an MP5 10 m behind, from 80-100 ms after the shot, 1.2-1.4 s) or a room's slap indoors
+        //    (0.65-0.7 s); never a distant report;
+        //  - the world ducked deeper (to 0.4-0.5) for a third of a second.
+        // Zombies' and NPCs' shots (none yet) stay 3D through AudioFX.Play.
+        public const float CoreGain = 1.25f;
+        public const float MechScale = 1.5f;
+        // the tail is the gun's own energy coming back, so it scales with the gun's rank (a pistol's street echo is
+        // quieter than a shotgun's); chosen with gun_mix.js: outdoors the tail holds 16-20 dB less energy than the dry
+        // shot (rework 2: 6-15), indoors 7-11 dB less (rework 2: 5 dB less to 4 dB more)
+        public const float TailOut = 0.89f, TailIn = 0.78f;     // the tail files peak at -12 dBFS, 11 dB under the reports
 
         public static Profile For(WeaponDefinition w)
         {
@@ -51,24 +74,49 @@ namespace ZS
             lastShotAt = Time.time;
             float build = Mathf.Lerp(1f, 1.19f, Mathf.Min(streak, 10) / 10f);
             string ctx = p.key;
+            LastInside = inside;
             if (suppressed)
             {
                 Shot(fx, "shot_suppressed", ctx, 1f);
-                Mech(fx, p, ctx, 1.6f);                                   // the action is most of what you hear
+                Mech(fx, p, ctx, 1.6f * MechScale);                       // the action is most of what you hear
                 PlayTail((inside ? "tail_in_" : "tail_out_") + ctx, 0.12f, ctx);
                 AudioFX.Duck(0.9f, 0.2f);
                 return;
             }
-            Shot(fx, "shot_" + ctx, ctx, build);
-            Mech(fx, p, ctx, 1f);
-            PlayTail((inside ? "tail_in_" : "tail_out_") + ctx, (inside ? 0.8f : 0.6f) * build, ctx);
+            var report = fx.PlayKey("shot_" + ctx, Vector3.zero, true, build * CoreGain, 1f, -1f, 0f);
+            Punch(fx, ctx, report);
+            Mech(fx, p, ctx, MechScale);
+            PlayTail((inside ? "tail_in_" : "tail_out_") + ctx, (inside ? TailIn : TailOut) * p.gain * build, ctx);
             // the world steps back for a moment: zombies, ambience and distant sounds dip, the gun never does
-            AudioFX.Duck(Mathf.Lerp(0.63f, 0.5f, p.gain), 0.32f);
+            AudioFX.Duck(Mathf.Lerp(0.5f, 0.4f, p.gain), 0.35f);
         }
+
+        /// <summary>Whether the last shot was judged indoors (tests).</summary>
+        public static bool LastInside { get; private set; }
 
         static void Shot(AudioFX fx, string key, string ctx, float volume)
         {
             fx.PlayKey(key, Vector3.zero, true, volume, 1f, -1f, 0f);
+        }
+
+        /// <summary>
+        /// The report's own low end, take for take: punch_&lt;gun&gt;_N is take N's first 0.22 s below 150 Hz, levelled so
+        /// that take N with it is 35% low end in its first 150 ms (Tools/Audio/punch.js). It plays at the report's
+        /// volume and pitch, in phase with it, so every take gets the same chest thump.
+        /// </summary>
+        static void Punch(AudioFX fx, string ctx, AudioSource report)
+        {
+            if (!report || !report.clip) return;
+            var e = fx.EntryFor("punch_" + ctx);
+            if (e == null || e.clips.Count == 0) return;
+            string n = report.clip.name.Substring(report.clip.name.LastIndexOf('_') + 1);
+            AudioClip take = null;
+            foreach (var c in e.clips) if (c && c.name.EndsWith("_" + n)) { take = c; break; }
+            if (!take) return;
+            // the same loudness as the report's source: its volume over the punch key's own gain and the master
+            float vol = report.volume / Mathf.Max(0.001f, e.volume * fx.masterVolume);
+            var s = fx.PlayKey("punch_" + ctx, Vector3.zero, true, vol, report.pitch, 0f, 0f, 0, take);
+            if (s) { s.volume = report.volume; s.pitch = report.pitch; }
         }
 
         static void Mech(AudioFX fx, Profile p, string ctx, float scale)

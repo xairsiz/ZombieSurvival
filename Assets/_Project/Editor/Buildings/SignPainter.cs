@@ -98,6 +98,108 @@ namespace ZS.EditorTools
             return m;
         }
 
+        /// <summary>
+        /// A hand-marked street map for a safe room's wall (MAP010: the safehouse's map was a flat cream box with five
+        /// red squares, the first flat panel the player sees): a printed town plan on paper (a river, a park, main
+        /// roads in yellow, side streets, a title in Barlow), places ringed in red marker joined by a pencilled route,
+        /// the folds and grimy edges. aspect = width / height; seed picks the layout.
+        /// </summary>
+        public static Material Map(string title, int seed, float aspect)
+        {
+            string key = "MAP|" + title + "|" + seed + "|" + Mathf.RoundToInt(aspect * 100f);
+            if (cache.TryGetValue(key, out var m) && m && m.GetTexture("_BaseMap")) return m;
+            if (!font) font = Resources.Load<Font>("Fonts/BarlowCondensed-SemiBold") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font.RequestCharactersInTexture(title + "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'&.,-/ ", 110, FontStyle.Normal);
+            atlas = Readable(font.material.mainTexture);
+            int H = 512, W = Mathf.Clamp(Mathf.RoundToInt(H * aspect), 256, 1024);
+            var px = new Color[W * H];
+            var rng = new System.Random(seed);
+            var paper = new Color(0.86f, 0.83f, 0.72f);
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float n = Mathf.PerlinNoise(x * 0.02f + seed, y * 0.02f) * 0.08f + Mathf.PerlinNoise(x * 0.4f, y * 0.4f) * 0.03f;
+                px[y * W + x] = paper * (0.94f + n);
+            }
+            void Disc(float cx, float cy, float r, Color c, float a)
+            {
+                for (int y = Mathf.Max(0, (int)(cy - r)); y <= Mathf.Min(H - 1, (int)(cy + r)); y++)
+                for (int x = Mathf.Max(0, (int)(cx - r)); x <= Mathf.Min(W - 1, (int)(cx + r)); x++)
+                    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) px[y * W + x] = Color.Lerp(px[y * W + x], c, a);
+            }
+            void Line(Vector2 a, Vector2 b, float r, Color c, float alpha)
+            {
+                int n = Mathf.CeilToInt(Vector2.Distance(a, b) / Mathf.Max(0.5f, r * 0.5f)) + 1;
+                for (int i = 0; i <= n; i++) { var p = Vector2.Lerp(a, b, i / (float)n); Disc(p.x, p.y, r, c, alpha); }
+            }
+            // a park and the river first, then the streets over them
+            Disc(W * 0.72f, H * 0.68f, H * 0.11f, new Color(0.62f, 0.72f, 0.52f), 0.85f);
+            var river = new List<Vector2>();
+            for (int i = 0; i <= 24; i++) { float t = i / 24f; river.Add(new Vector2(W * (0.12f + 0.12f * Mathf.Sin(t * 5f + seed)) + t * W * 0.1f, t * H)); }
+            for (int i = 0; i + 1 < river.Count; i++) Line(river[i], river[i + 1], 9f, new Color(0.52f, 0.66f, 0.76f), 1f);
+            var road = new Color(0.98f, 0.96f, 0.9f); var edge = new Color(0.45f, 0.42f, 0.38f);
+            var mains = new List<(Vector2, Vector2)>();
+            for (int i = 0; i < 3; i++)
+            {
+                float y0 = H * (0.2f + 0.3f * i + (float)rng.NextDouble() * 0.08f);
+                mains.Add((new Vector2(0, y0), new Vector2(W, y0 + ((float)rng.NextDouble() - 0.5f) * H * 0.2f)));
+            }
+            mains.Add((new Vector2(W * 0.45f, 0), new Vector2(W * 0.55f, H)));
+            for (int i = 0; i < 16; i++)
+            {
+                var a = new Vector2((float)rng.NextDouble() * W, (float)rng.NextDouble() * H);
+                float ang = (float)rng.NextDouble() * Mathf.PI * 2f, len = H * (0.12f + 0.2f * (float)rng.NextDouble());
+                var b = a + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * len;
+                Line(a, b, 3.2f, edge, 1f);
+                Line(a, b, 2f, road, 1f);
+            }
+            foreach (var (a, b) in mains) Line(a, b, 7f, edge, 1f);
+            foreach (var (a, b) in mains) Line(a, b, 5f, new Color(0.93f, 0.78f, 0.45f), 1f);
+            Draw(px, W, H, title, new Color(0.15f, 0.14f, 0.13f), 0.92f, 0.07f, 0.5f);
+            // red marker rings round the places that matter, joined by a pencilled route
+            Vector2 last = default;
+            for (int i = 0; i < 4; i++)
+            {
+                var c = new Vector2(W * (0.2f + 0.6f * (float)rng.NextDouble()), H * (0.15f + 0.65f * (float)rng.NextDouble()));
+                float r = 16f + i * 2f;
+                for (int k = 0; k < 40; k++)
+                {
+                    float a0 = k / 40f * Mathf.PI * 2f, a1 = (k + 1) / 40f * Mathf.PI * 2f;
+                    Line(c + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r, c + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r, 1.8f, new Color(0.7f, 0.08f, 0.06f), 0.9f);
+                }
+                if (i > 0) Line(last, c, 1.2f, new Color(0.25f, 0.24f, 0.24f), 0.6f);
+                last = c;
+            }
+            // the folds and grimy edges
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float f = Mathf.Abs(x - W / 2) < 2 || Mathf.Abs(y - H / 2) < 2 ? 0.86f : 1f;
+                float e = Mathf.Min(Mathf.Min(x, W - 1 - x), Mathf.Min(y, H - 1 - y)) / 30f;
+                var c = px[y * W + x] * (f * Mathf.Lerp(0.8f, 1f, Mathf.Clamp01(e)));
+                c.a = 1f;
+                px[y * W + x] = c;
+            }
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, true);
+            tex.SetPixels(px);
+            tex.Apply();
+            string dir = PrototypeBuilder.GenDir + "/Kit/Signs";
+            PrototypeBuilder.EnsureFolder(PrototypeBuilder.GenDir + "/Kit");
+            PrototypeBuilder.EnsureFolder(dir);
+            string file = "Map_" + new string(System.Array.FindAll((title + seed).ToCharArray(), char.IsLetterOrDigit));
+            string path = $"{dir}/{file}.png";
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (ti) { ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.anisoLevel = 4; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.SaveAndReimport(); }
+            m = new Material(MaterialLibrary.Toon(Color.white, 1f, 0.1f)) { name = "Sign_" + file };
+            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+            m.SetColor("_BaseColor", Color.white);
+            cache[key] = m;
+            return m;
+        }
+
         /// <summary>A flat sign face (a quad with 0-1 UVs) w x h on the parent, facing +Z, centre c.</summary>
         public static GameObject Face(Transform parent, string name, Vector3 c, Quaternion rot, float w, float h, Material mat)
         {

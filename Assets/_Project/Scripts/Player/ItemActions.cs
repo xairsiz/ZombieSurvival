@@ -73,6 +73,10 @@ namespace ZS
                 case ToolDefinition tool when tool.kind == ToolKind.SleepingBag:
                     GM.Stats.Sleep();
                     break;
+                // rework 3 (PLR004): the torch's quick-slot key or Use does what F does
+                case ToolDefinition tool when tool.kind == ToolKind.Flashlight:
+                    if (Flashlight.I) Flashlight.I.Toggle();
+                    break;
                 default:
                     GameManager.Notify($"{s.def.displayName} can't be used directly.", UIStyles.Muted);
                     break;

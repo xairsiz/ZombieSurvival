@@ -204,10 +204,9 @@ namespace ZS
                 if (stepTimer <= 0f)
                 {
                     stepTimer = 2.1f;
-                    // footstep sound for what you're standing on (grass, paving, wooden floors...)
-                    string step = "step";
-                    if (Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out var ground, 1.2f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
-                        step = Surface.StepClip(Surface.Of(ground.collider, ground.point));
+                    // footstep sound for what you're standing on (asphalt, paving, grass, mud, boards, tiles...); rework 3
+                    // audio: Surface.StepKeyUnder is the one probe, and Surface.LastStep says what it found and why
+                    string step = Surface.StepKeyUnder(transform.position, out _, out _);
                     AudioFX.Play2D(step, IsCrouching ? 0.35f : IsSprinting ? 1f : 0.7f, 1f, 0.12f);
                 }
                 noiseTimer -= dt;

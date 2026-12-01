@@ -16,9 +16,12 @@ function fft(re, im) {
 }
 let fails = 0;
 for (const k of keys) {
-  const e = man.entries.find(x => x.key === k); if (!e) { console.log('no key ' + k); continue; }
+  // rework 3: a folder of processed clips can be checked before it is in the manifest
+  let e = man.entries.find(x => x.key === k);
+  if (!e && fs.existsSync(k) && fs.statSync(k).isDirectory()) e = { clips: fs.readdirSync(k).filter(f => f.endsWith('.wav')).map(f => ({ path: path.resolve(k, f) })) };
+  if (!e) { console.log('no key ' + k); continue; }
   for (const c of e.clips) {
-    const b = cp.execFileSync(ffmpeg, ['-v', 'error', '-i', path.join(wt, c.path), '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 2 ** 30 });
+    const b = cp.execFileSync(ffmpeg, ['-v', 'error', '-i', path.isAbsolute(c.path) ? c.path : path.join(wt, c.path), '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], { maxBuffer: 2 ** 30 });
     const x = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4), n = x.length;
     const frames = [];
     for (let s = 0; s < n; s += hop) {
