@@ -1305,7 +1305,9 @@ namespace ZS
             if (reloadDip > 0f)
             {
                 float k = Ease(reloadDip);
-                pos += new Vector3(0.01f, -0.09f, 0f) * k;
+                // (11 cm: at 9 the machine pistol's support hand on the charging handle reached 64-66% of the screen's
+                // height from run to run, against the test's 65%; rework 2 integration)
+                pos += new Vector3(0.01f, -0.11f, 0f) * k;
                 TurnAbout(ref pos, ref rot, Quaternion.Euler(12f * k, 0f, 0f), hand);
             }
 

@@ -516,6 +516,7 @@ namespace ZS.Tests
                     if (coreHeight > coreLimit) failures.Add($"{id} {(aimed ? "aimed" : "hip")}: the flash's core is {coreHeight * 100f:0.0}% of the screen's height (limit {coreLimit * 100f:0}%)");
                     // at the hip the flash must show (aimed the slide may hide a handgun's: Half-Life 2's rule)
                     if (!aimed && share < 0.0003f) failures.Add($"{id} hip: no flash on screen");
+                    Debug.Log($"[Test] muzzle flash {id} {(aimed ? "aimed" : "hip")} where: {Effects.I.LastFlashReport(main)}");
                     // (c) the whole picture, light included: pixels brightened by more than 0.5 against the same frame without
                     Effects.I.ShowLastFlash(false, false);
                     var sceneOff = RenderScene(main);

@@ -65,6 +65,7 @@ namespace ZS.EditorTools
             public float frontReach = 0.22f;               // the front sight is the top of this share of the gun from the muzzle
             public bool aimSights;                         // aim along the sight line, rear notch or aperture to the front post
             public float adsPush;                          // aimed: the gun this much further from the eye (metres)
+            public float aimHandsDown = -1f;               // aimed: both hands this far down the grip (metres; -1: the handguns' default)
             // (low, so the forearms rise steeply into view from below and leave it quickly; a little ahead of the eye, as the
             // rig's 50 cm arms are short for a body, so the aimed hands reach 40 cm out)
             public Vector3 shoulderR = new Vector3(0.16f, -0.34f, 0.04f), shoulderL = new Vector3(-0.16f, -0.34f, 0.04f);
@@ -134,6 +135,10 @@ namespace ZS.EditorTools
                 id = "ak47", folder = "ccransh_AK74m_fbx", fbx = "source/FpsAnims.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 // the firing hand sits 11 cm behind the eye at the hip and aimed: never on screen, so the package's hold stays
                 handInView = false,
+                // aimed along its sights, rear notch to front post, like the handguns (rework 2 integration): aimed along the
+                // bore with the post's tip on the view axis, the eye sat low and the rear leaf hid the post; it only looked
+                // right while the post was mistaken for its protective ears, 5 mm higher
+                aimSights = true,
                 clips = new Dictionary<string, string> { { "Idle", "AK_Idle" }, { "Walk", "AK_Walk" }, { "Run", "AK_Run" }, { "Fire", "AK_Shot" },
                                                          { "Reload", "AK_Reload" }, { "ReloadEmpty", "AK_Reload_full" }, { "Draw", "AK_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -202,6 +207,9 @@ namespace ZS.EditorTools
                 // rear sight a few centimetres from the eye). Its front post stands 19 cm behind the muzzle, behind the
                 // rail handguard; no stock, so it is held out like a pistol (research: 0.28-0.34 m to the rear sight)
                 aimSights = true, adsRear = 0.30f, frontReach = 0.45f, bodyArms = true,
+                // aimed by its real post (2.5 mm under its protective ears), the eye sits lower and the support hand on the
+                // handguard came up to 1.1% of the height under the rear sight's top: both hands 1.2 cm down when aimed
+                aimHandsDown = 0.012f,
                 clips = new Dictionary<string, string> { { "Idle", "KDW_DPose_Idle" }, { "Walk", "KDW_Walk" }, { "Run", "KDW_Run" }, { "Fire", "KDW_Shot" },
                                                          { "Reload", "KDW_Reload_fast" }, { "ReloadEmpty", "KDW_Reload_full" }, { "Draw", "KDW_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -1021,7 +1029,15 @@ namespace ZS.EditorTools
             Vector3 OnCentre(Vector3 q) => q - right * Vector3.Dot(q - muzzlePos, right);   // into the plane of symmetry
             // (the machine pistol's front post stands 19 cm behind its muzzle, behind the rail handguard: frontReach 0.45)
             var front = pts.Where(q => Vector3.Dot(q, bore) > maxA - len * p.frontReach).ToList();
-            Vector3 frontSight = OnCentre(front.OrderByDescending(q => Vector3.Dot(q, up)).First());
+            // the post: the highest point near the plane of symmetry. The highest point of all, put on that plane, was the
+            // AK's protective ears (one each side of the post, taller than it): a phantom tip 6 mm over the post, 7 px
+            // above it aimed, and the sight test found the post only when sway put it in the 3-6 px window under that
+            // point (rework 2 integration: "the front post is not drawn under its tip")
+            var onPlane = front.Where(q => Mathf.Abs(Vector3.Dot(q - muzzlePos, right)) < 0.0025f).ToList();
+            Vector3 frontHigh = OnCentre(front.OrderByDescending(q => Vector3.Dot(q, up)).First());
+            Vector3 frontSight = onPlane.Count > 0 ? OnCentre(onPlane.OrderByDescending(q => Vector3.Dot(q, up)).First()) : frontHigh;
+            float postUnder = Vector3.Dot(frontHigh - frontSight, up);
+            if (postUnder > 0.001f) Debug.Log($"[Viewmodel] {p.id}: the front post's tip stands {postUnder * 1000f:0.0} mm under the front sight's highest point (ears or a hood); aimed by the post");
             var mid = pts.Where(q => { float a = Vector3.Dot(q, bore); return a > minA + len * 0.35f && a < minA + len * 0.65f; }).ToList();
             Vector3 top = OnCentre(mid.Count > 0 ? mid.OrderByDescending(q => Vector3.Dot(q, up)).First() : frontSight);
 
@@ -1097,7 +1113,10 @@ namespace ZS.EditorTools
             // doesn't run steeply down the bore (the Desert Eagle, fitted 18 degrees nose-down in Blender, aimed with
             // the pistol's hidden slide while its own barrel pointed at the ground, 2026-11-29). A tall rear sight
             // tower gives a few degrees down on a sound gun (the SMG: 5), so the limit is 10.
-            Vector3 topToSight = frontSight - top;
+            // (measured to the front sight's highest point, ears included, as it was calibrated: on the machine pistol the
+            // top of the middle sits 2 cm behind the post, so the post's tip 3 mm under its ears read 14 degrees instead of 5
+            // although the sight picture is aligned; rework 2 integration)
+            Vector3 topToSight = frontHigh - top;
             float sightSlope = Mathf.Atan2(Vector3.Dot(topToSight, up), Mathf.Max(0.01f, Vector3.Dot(topToSight, bore))) * Mathf.Rad2Deg;
             if (sightSlope < -10f)
                 Debug.LogError($"[Viewmodel] {p.id}: the sights run {-sightSlope:0} deg down the bore; the gun is pitched in the hands against its slide");
@@ -1165,7 +1184,7 @@ namespace ZS.EditorTools
             vm.rounds = rig.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.name.StartsWith("rounds_low"));
             if (p.craneParts != null && !vm.rounds) Debug.LogError($"[Viewmodel] {p.id}: no cartridges in the cylinder (rounds_low); its chambers will show through (rebuild with Tools/Blender/vm_assemble.py rounds=wheel_low)");
             vm.bodyArms = p.bodyArms;
-            vm.aimHandsDown = p.adsWrist > 0f ? HandgunHandsDown : 0f;           // the handguns: the slide clear of the hands aimed
+            vm.aimHandsDown = p.aimHandsDown >= 0f ? p.aimHandsDown : p.adsWrist > 0f ? HandgunHandsDown : 0f;   // the handguns: the slide clear of the hands aimed
             vm.bodyShoulderR = p.shoulderR;
             vm.bodyShoulderL = p.shoulderL;
             // the gun turns about the hand (the body bone sits in the grip), not the eye: a recoil or reload turn of

@@ -506,10 +506,12 @@ namespace ZS
                 case FlashKind.Rifle:       // a long forward cone, the brake's jet up and to the right
                     return new FlashSpec { star = 0.032f, bore = 5, boreStep = 0.045f, boreSize = 0.09f, flameLen = 0.12f, flameWide = 0.024f, flameChance = 0.5f, flames = 2, jetLen = 0.09f, frames = 1f, light = 3f, range = 5f,
                                            secondChance = 0.3f, secondAt = 0.2f, smokeChance = 1f, smokeMin = 1, smokeMax = 2, smokeSize = new Vector2(0.04f, 0.06f), smokeLife = new Vector2(0.5f, 0.9f), smokeAlpha = new Vector2(0.12f, 0.22f), smokeGrow = 6f };
-                case FlashKind.Smg:         // small and quick: at 900 rpm it flickers, never held. Seen from behind the gun along
-                                            // its bore, the shroud and front sight hid a 3 cm star and the cards behind it whole
-                                            // (vt3: 0.00% on screen at the hip), so the star reaches past the muzzle's outline
-                    return new FlashSpec { star = 0.048f, bore = 3, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.075f, flameWide = 0.02f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.2f, range = 4f,
+                case FlashKind.Smg:         // quick: at 900 rpm it flickers, never held. Its size is the master plan's (GUN8: 0.8 x
+                                            // the pistol's 12 cm star, about 10 cm across). The star atlas draws its star in the
+                                            // middle half of the card, so star = 0.096 shows a 9.6 cm star. At 0.048 it showed
+                                            // 4.8 cm, centred 4-5 cm under the top of the front sight and rail, which hide the
+                                            // muzzle from the eye at the hip: 0.01% on screen (rework 2 integration)
+                    return new FlashSpec { star = 0.096f, bore = 3, boreStep = 0.04f, boreSize = 0.10f, flameLen = 0.075f, flameWide = 0.02f, flameChance = 0.5f, flames = 2, frames = 1f, light = 2.2f, range = 4f,
                                            smokeChance = 0.75f, smokeMin = 1, smokeMax = 1, smokeSize = new Vector2(0.03f, 0.05f), smokeLife = new Vector2(0.3f, 0.6f), smokeAlpha = new Vector2(0.10f, 0.20f), smokeGrow = 4f };
                 case FlashKind.Shotgun:     // a wide, short ball
                     return new FlashSpec { star = 0.048f, bore = 3, boreStep = 0.05f, boreSize = 0.12f, flameLen = 0.15f, flameWide = 0.04f, flameChance = 1f, flames = 3, frames = 1f, light = 3f, range = 6f,
@@ -547,6 +549,24 @@ namespace ZS
         public float LastFlashLife => lastFlash != null ? lastFlash.life : 0f;
         /// <summary>The last flash's light intensity now and its range (tests).</summary>
         public Light LastFlashLight => lastFlash?.light;
+
+        /// <summary>Where the last flash and its first cards are, as the camera sees them (tests' diagnostics).</summary>
+        public string LastFlashReport(Camera cam)
+        {
+            if (lastFlash == null || !lastFlash.go || !cam) return "no flash";
+            var root = lastFlash.go.transform;
+            var sb = new System.Text.StringBuilder();
+            Vector3 vp = cam.WorldToViewportPoint(root.position);
+            sb.Append($"root under {(root.parent ? root.parent.name : "-")} at viewport ({vp.x:0.000}, {vp.y:0.000}, {vp.z:0.000} m), +Z {cam.transform.InverseTransformDirection(root.forward):F2}, lossy scale {root.lossyScale:F3}, active {root.gameObject.activeInHierarchy}, parts used {lastFlash.used} of {lastFlash.parts.Count}");
+            for (int i = 0; i < Mathf.Min(lastFlash.used, 4); i++)
+            {
+                var r = lastFlash.parts[i].r;
+                if (!r) continue;
+                Vector3 c = cam.WorldToViewportPoint(r.bounds.center);
+                sb.Append($"; card {i}: on {r.enabled}, active {r.gameObject.activeInHierarchy}, layer {r.gameObject.layer}, at ({c.x:0.000}, {c.y:0.000}, {c.z:0.000} m), size {r.bounds.size.magnitude:0.000} m, material {(r.sharedMaterial ? r.sharedMaterial.name : "none")}");
+            }
+            return sb.ToString();
+        }
 
         void SetUpFlash()
         {
@@ -686,9 +706,15 @@ namespace ZS
                 // it, cover its middle); aimed it sits on the front sight: 55% of its size and 45% of its strength (master
                 // plan GUN7; on the handguns the slide then hides most of it, as Half-Life 2 draws its flash behind the gun)
                 float star = spec.star * size * Mathf.Lerp(1f, 0.55f, aim);
-                AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.012f), Random.Range(0f, 360f), new Vector3(star * 2f, star * 2f, 1f), 3f, Mathf.Lerp(1f, 0.45f, aim));
+                float roll = Random.Range(0f, 360f);
+                AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.012f), roll, new Vector3(star * 2f, star * 2f, 1f), 3f, Mathf.Lerp(1f, 0.45f, aim));
                 if (kind == FlashKind.Magnum)   // a round fireball: a second star turned across the first
                     AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.02f), Random.Range(0f, 360f), new Vector3(star * 1.7f, star * 1.7f, 1f), 2.2f, Mathf.Lerp(0.9f, 0.4f, aim));
+                else if (kind == FlashKind.Smg) // a rounder burst: a second star 45 degrees round from the first, so whatever the
+                                                // roll a petal's worth of flash clears the front sight and rail, which hide the
+                                                // muzzle from the eye at the hip (a lone 4-petal star rolled with its petals
+                                                // sideways showed 0.01% of the screen, upright 0.06%; rework 2 integration)
+                    AddCard(f, true, false, Random.Range(0, 4), new Vector3(0f, 0f, 0.016f), roll + 45f, new Vector3(star * 1.8f, star * 1.8f, 1f), 2.4f, Mathf.Lerp(0.85f, 0.4f, aim));
                 // camera-facing cards along the bore, tapering towards the tip: a cone from behind and from the side; aimed,
                 // smaller (they stack up behind the star, over the target)
                 for (int i = 1; i <= spec.bore; i++)
