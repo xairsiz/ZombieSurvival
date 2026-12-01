@@ -201,6 +201,9 @@ for (const s of ['tyre_skid_asphalt', 'tyre_skid_gravel', 'tyre_roll_asphalt', '
 add('suspension_bump', { sets: ['suspension_bump'], bus: V, pitch: 0.05, voices: 2, max: 30 });
 for (const s of ['car_impact_light', 'car_impact_medium', 'car_impact_heavy']) add(s, { sets: [s], bus: V, pitch: 0.04, voices: 2, max: 90 });
 add('car_body_thump', { sets: ['car_impact_light'], bus: V, pitch: 0.05, voices: 2, max: 40, db: -4, note: 'zombie fists on the bodywork: light body knocks' });
+// aliases other streams' code used before the merge (the lead mapped them by hand in the checkpoint merge)
+add('car_crash', { sets: ['car_impact_medium', 'car_impact_heavy'], bus: V, pitch: 0.04, voices: 2, max: 90 });
+add('glass_break', { sets: ['car_glass_break'], bus: V, pitch: 0.04, voices: 2, max: 60 });
 add('car_hit_body', { sets: ['car_hit_body'], bus: V, pitch: 0.05, voices: 2, max: 45 });
 add('car_scrape', { ...loop, sets: ['car_scrape'] });
 add('car_glass_break', { sets: ['car_glass_break'], bus: V, pitch: 0.04, voices: 1, max: 60 });
