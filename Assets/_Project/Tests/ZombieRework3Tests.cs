@@ -224,7 +224,8 @@ namespace ZS.Tests
                 if (Time.time >= nextHear) { z.Hear(p, 30f); nextHear = Time.time + 1f; Debug.Log($"[Test] climb: {z.DebugLine}"); }
                 yield return null;
             }
-            yield return Follow(z, tr, 2f, "rw3_climb", wall + side * 3.6f + Vector3.up * 1.6f + dir * 0.3f, wall + Vector3.up * 1.2f);
+            // from outside the pen, to the side (the pen's corner hid the climber from just beside the wall)
+            yield return Follow(z, tr, 2f, "rw3_climb", wall + side * 3.4f + Vector3.up * 2.2f + dir * 1.8f, wall + Vector3.up * 1.3f + dir * 0.2f);
             CheckCrossing(tr, "Traverse_Climb", true);
             Assert.AreEqual(TraverseKind.Climb, tr.kind);
             z.Despawn();
@@ -246,7 +247,7 @@ namespace ZS.Tests
             z.maxHealth = z.health = 2000f;
             AlwaysAnimate(z);
             yield return new WaitForSeconds(0.5f);
-            Vector3 from = c + Vector3.up * hgt + dir * 0.6f;
+            Vector3 from = c + Vector3.up * hgt - dir * 0.6f;          // 0.9 m from the edge: the photos catch the fall
             Vector3 edge = c + Vector3.up * hgt - dir * 1.5f;
             Vector3 to = Ground(c - dir * 2.6f);
             var tr = new Trace();
@@ -294,7 +295,8 @@ namespace ZS.Tests
             // what is drawn: a close look along the wound's own normal, the pose held still; the wound's pixels are the
             // ones that change when it is hidden
             an.enabled = false;
-            Vector3 eye = w.transform.position + w.transform.up * 0.45f;
+            // from where you stand (the wound faced the punch), zoomed in
+            Vector3 eye = Camera.main ? Camera.main.transform.position : w.transform.position + w.transform.up * 0.45f;
             var px = Sample(eye, w.transform.position, w, "rw3_wound_fresh", out int drawn, out float red);
             Debug.Log($"[Test] wound fresh on screen: {px} over {drawn} pixels, {red:P0} of them red");
             Assert.Greater(drawn, 100, "the wound should be seen in the close-up");
@@ -344,7 +346,7 @@ namespace ZS.Tests
             var go = new GameObject("TestCamera");
             var cam = go.AddComponent<Camera>();
             if (main) cam.CopyFrom(main);
-            cam.fieldOfView = 35f; cam.nearClipPlane = 0.03f;
+            cam.fieldOfView = 25f; cam.nearClipPlane = 0.03f;
             go.transform.position = eye;
             go.transform.LookAt(target, Mathf.Abs(Vector3.Dot((target - eye).normalized, Vector3.up)) > 0.95f ? Vector3.forward : Vector3.up);
             var with = Render(cam, name);
@@ -438,7 +440,9 @@ namespace ZS.Tests
             }
             CaptureFrom(stage - dir * 4.5f + side * 2.5f + Vector3.up * 2.4f, stage - dir * 1.2f + Vector3.up * 0.3f, "rw3_blood_pools", 55f);
             // a car's own blood: on its windscreen, a see-through smear (the opaque disc read as floating in the air)
-            var dmg = Object.FindObjectsByType<VehicleDamage>(FindObjectsSortMode.None).Where(d => d.windscreen.Length > 0 && d.front.Length > 0).OrderBy(d => d.name).FirstOrDefault();
+            // the owner's car in the playtest frames (v1 2:39) was the Mercedes (W212): that one first if it is in the scene
+            var dmg = Object.FindObjectsByType<VehicleDamage>(FindObjectsSortMode.None).Where(d => d.windscreen.Length > 0 && d.front.Length > 0)
+                .OrderBy(d => d.name.Contains("W212") ? 0 : 1).ThenBy(d => d.name).FirstOrDefault();
             if (dmg)
             {
                 for (int i = 0; i < 10; i++) dmg.AddBlood(dmg.front[0].position, 12f);

@@ -192,11 +192,18 @@ namespace ZS.EditorTools
                     }
                     return y;
                 }
+                // the lower ankle: the foot that carries the body
+                Transform LowAnkle()
+                {
+                    var l = B(HumanBodyBones.LeftFoot); var r = B(HumanBodyBones.RightFoot);
+                    return l.position.y <= r.position.y ? l : r;
+                }
                 handler.SetHumanPose(ref bp);
                 bp.bodyPosition = basePose.bodyPosition;
                 handler.SetHumanPose(ref bp);
                 float footRest = LowestFoot();          // the idle's lowest bone above the ground (the ankle, not the sole)
-                report.AppendLine($"idle lowest foot bone at {footRest:0.000} m");
+                float ankleZ = LowAnkle().position.z;   // and how far ahead of the root its ankle stands
+                report.AppendLine($"idle lowest foot bone at {footRest:0.000} m, ankle {ankleZ:0.000} m ahead of the root");
 
                 foreach (var (name, keys) in new[] { (Vault, VaultKeys()), (Climb, ClimbKeys()), (Drop, DropKeys()) })
                 {
@@ -228,6 +235,12 @@ namespace ZS.EditorTools
                         // the lowest foot on the root (as in the idle): the game's root path is the feet's path
                         float off = LowestFoot() - footRest;
                         p.bodyPosition -= Vector3.up * (off / perUnit);
+                        // and the carrying foot under the root as in the idle: a body that leans, leans over its feet
+                        // (with the hips over the root, a 40 degree lean put the feet 0.2-0.3 m behind it, off the wall
+                        // top while the root stood on it)
+                        handler.SetHumanPose(ref p);
+                        float dz = LowAnkle().position.z - ankleZ;
+                        p.bodyPosition -= Vector3.forward * (dz / perUnit);
                         handler.SetHumanPose(ref p);
                         float t = k.t * length;
                         for (int i = 0; i < HumanTrait.MuscleCount; i++)
@@ -238,7 +251,7 @@ namespace ZS.EditorTools
                         C("RootT.x").AddKey(t, p.bodyPosition.x); C("RootT.y").AddKey(t, p.bodyPosition.y); C("RootT.z").AddKey(t, p.bodyPosition.z);
                         C("RootQ.x").AddKey(t, p.bodyRotation.x); C("RootQ.y").AddKey(t, p.bodyRotation.y);
                         C("RootQ.z").AddKey(t, p.bodyRotation.z); C("RootQ.w").AddKey(t, p.bodyRotation.w);
-                        report.AppendLine($"  {k.t:0.00}: lean {k.lean,3:0}, body lowered {off:0.00} m, hips {B(HumanBodyBones.Hips).position.y:0.00} m, hands L {B(HumanBodyBones.LeftHand).position:0.00} R {B(HumanBodyBones.RightHand).position:0.00}");
+                        report.AppendLine($"  {k.t:0.00}: lean {k.lean,3:0}, body lowered {off:0.00} m, back {dz:0.00} m, hips {B(HumanBodyBones.Hips).position.y:0.00} m, hands L {B(HumanBodyBones.LeftHand).position:0.00} R {B(HumanBodyBones.RightHand).position:0.00}");
                     }
                     foreach (var kv in curves)
                     {
