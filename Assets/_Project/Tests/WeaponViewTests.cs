@@ -103,7 +103,7 @@ namespace ZS.Tests
                     frames++;
                     if (rig.bodyArms) { wristR = Mathf.Max(wristR, rig.WristNow[0]); wristL = Mathf.Max(wristL, rig.WristNow[1]); }
                     // an arm that can't reach its hand leaves the glove floating off the sleeve
-                    for (int s = 0; s < 2; s++) { float g = rig.ArmGap(s); if (g > gap) { gap = g; gapAt = $"{(s == 0 ? "right" : "left")} arm, {phase}"; } }
+                    for (int s = 0; s < 2; s++) { float g = rig.ArmGap(s); if (g > gap) { gap = g; gapAt = $"{(s == 0 ? "right" : "left")} arm, {phase}: {rig.ArmsReport(camT)}"; } }
                     rig.ArmJoints(camT, pts);
                     float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanH = tanV * cam.aspect;
                     foreach (var p in pts)
@@ -182,6 +182,69 @@ namespace ZS.Tests
         static void RestoreLayers(Dictionary<Transform, int> layers)
         {
             foreach (var kv in layers) if (kv.Key) kv.Key.gameObject.layer = kv.Value;
+        }
+
+        static Material maskGun, maskArm;
+
+        static Material MaskMat(Color c)
+        {
+            var m = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave };
+            m.SetColor("_Color", c);
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+            m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Back);
+            m.SetInt("_ZWrite", 1);
+            m.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.LessEqual);
+            return m;
+        }
+
+        /// <summary>A flat-colour mask of the given renderers as the main camera sees them (gun red, arms green), each
+        /// drawn by hand with depth: no lighting, shadows, fog or post, and no culling layers.</summary>
+        static Color32[] RenderMask(Camera main, List<Renderer> gunRs, List<Renderer> armRs)
+        {
+            if (!maskGun) maskGun = MaskMat(Color.red);
+            if (!maskArm) maskArm = MaskMat(Color.green);
+            var rt = RenderTexture.GetTemporary(ShotW, ShotH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            var cb = new UnityEngine.Rendering.CommandBuffer { name = "ViewmodelMask" };
+            cb.SetRenderTarget(rt);
+            cb.ClearRenderTarget(true, true, Color.black);
+            cb.SetViewProjectionMatrices(main.worldToCameraMatrix, Matrix4x4.Perspective(main.fieldOfView, (float)ShotW / ShotH, main.nearClipPlane, main.farClipPlane));
+            void Draw(List<Renderer> rs, Material m) { foreach (var r in rs) if (r) for (int s = 0; s < r.sharedMaterials.Length; s++) cb.DrawRenderer(r, m, s, 0); }
+            Draw(gunRs, maskGun);
+            Draw(armRs, maskArm);
+            Graphics.ExecuteCommandBuffer(cb);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(ShotW, ShotH, TextureFormat.RGBA32, false, true);
+            tex.ReadPixels(new Rect(0, 0, ShotW, ShotH), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            var px = tex.GetPixels32();
+            Object.Destroy(tex);
+            RenderTexture.ReleaseTemporary(rt);
+            cb.Release();
+            return px;
+        }
+
+        /// <summary>A render texture may come back upside down on some graphics APIs: the gun mask's centre is checked
+        /// against where the camera puts the gun, and the masks are flipped to the screen's rows (row 0 at the bottom).</summary>
+        static void OrientLikeScreen(Camera main, List<Renderer> gunRs, params Color32[][] imgs)
+        {
+            var a = imgs[0];
+            double sy = 0; int n = 0;
+            for (int i = 0; i < a.Length; i++) if (a[i].r > 127) { sy += i / ShotW; n++; }
+            if (n == 0 || gunRs.Count == 0) { Debug.LogWarning("[Test] the gun mask is empty"); return; }
+            var b = gunRs[0].bounds;
+            foreach (var r in gunRs) b.Encapsulate(r.bounds);
+            float want = main.WorldToViewportPoint(b.center).y * ShotH, got = (float)(sy / n);
+            if (Mathf.Abs(got - want) <= Mathf.Abs(ShotH - 1 - got - want)) return;
+            foreach (var img in imgs)
+                for (int y = 0; y < ShotH / 2; y++)
+                    for (int x = 0; x < ShotW; x++)
+                    {
+                        int i = y * ShotW + x, j = (ShotH - 1 - y) * ShotW + x;
+                        (img[i], img[j]) = (img[j], img[i]);
+                    }
         }
 
         /// <summary>Renders the probe layer alone (black background, no post) with the main camera's settings.</summary>
@@ -289,33 +352,25 @@ namespace ZS.Tests
                 var arms = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s => s.sharedMaterials.Any(m => m && (m.name.EndsWith("_arms") || m.name.EndsWith("_Mat")))).ToList();
                 Assert.IsNotEmpty(arms, $"{id}: no arms mesh found");
                 int w = ShotW, h = ShotH;
-                // time stands still while the three pictures are made a frame or two apart (the same pose in each)
-                float timeScale = Time.timeScale;
-                Time.timeScale = 0f;
-                // the background alone, before anything is on the probe layer: the renderer's full-screen passes (fog,
-                // atmosphere) paint even an empty layer, so the viewmodel's pixels are the ones that differ from this
-                var bg = RenderProbeLayer(main);
-                var layers = ToProbeLayer(rig.gameObject);
-                yield return null;
-                yield return null;
-                var all = RenderProbeLayer(main);
-                foreach (var a in arms) a.enabled = false;
-                yield return null;
-                var gunImg = RenderProbeLayer(main);
-                foreach (var a in arms) a.enabled = true;
-                RestoreLayers(layers);
-                Time.timeScale = timeScale;
-                SavePng(all, w, h, $"sight_{id}_alone");
-                var gun = new bool[all.Length];
+                // flat-colour masks, each renderer drawn by hand with depth (gun red, arms green): no lighting, no shadows,
+                // no fog passes, no layers. (Lit renders compared with and without the arms counted the arms' shadows on
+                // the gun as hands, vt4; a layer change missed the rigid gun parts in a same-frame render, vt3.)
+                var armSet = new HashSet<Renderer>(arms);
+                var gunRs = rig.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && (r is MeshRenderer || r is SkinnedMeshRenderer) && !armSet.Contains(r)).ToList();
+                var both = RenderMask(main, gunRs, arms.Cast<Renderer>().ToList());
+                var gunAlone = RenderMask(main, gunRs, new List<Renderer>());
+                OrientLikeScreen(main, gunRs, gunAlone, both);
+                SavePng(both, w, h, $"sight_{id}_mask");
+                var gun = new bool[both.Length];
                 // pixels: the gun's, and the ones of it the hands cover
                 int gunPx = 0, hidden = 0, anyPx = 0;
-                for (int i = 0; i < all.Length; i++)
+                for (int i = 0; i < both.Length; i++)
                 {
-                    if (Differ(bg[i], all[i])) anyPx++;
-                    gun[i] = Differ(bg[i], gunImg[i]);
+                    if (both[i].r > 127 || both[i].g > 127) anyPx++;
+                    gun[i] = gunAlone[i].r > 127;
                     if (!gun[i]) continue;
                     gunPx++;
-                    if (Differ(gunImg[i], all[i])) hidden++;
+                    if (both[i].g > 127) hidden++;
                 }
                 float hiddenShare = gunPx > 0 ? (float)hidden / gunPx : 1f;
                 // the sights on screen (WorldToScreenPoint at the probe's 1280 x 720)
@@ -339,7 +394,7 @@ namespace ZS.Tests
                 Vector2 mid = new Vector2(w * 0.5f, h * 0.5f);
                 // the hands (research VM6): their top under the rear sight's top by 1.5% of the screen's height at least, and
                 // no wider than 30% of the screen just under that top. Arm pixels: drawn, and either not the gun's or over it
-                bool Arm(int x, int y) { int i = y * w + x; return Differ(bg[i], all[i]) && (!gun[i] || Differ(gunImg[i], all[i])); }
+                bool Arm(int x, int y) => both[y * w + x].g > 127;
                 int armTop = -1;
                 for (int y = h - 1; y >= 0 && armTop < 0; y--)
                     for (int x = (int)(w * 0.3f); x < (int)(w * 0.7f); x++) if (Arm(x, y)) { armTop = y; break; }
@@ -353,9 +408,24 @@ namespace ZS.Tests
                 float rearTop = rs.y;                                           // the rear sight's aiming point: its blade tops
                 float handsBelow = armTop >= 0 ? (rearTop - armTop) / h : 1f;
                 float handsShare = (float)handsWide / w;
+                // the slide (the lead's round-2 target: "the slide fully visible"): the gun's pixels from the rear sight's top
+                // down by 3 cm at the rear sight's distance, and how many of them the hands cover
+                float pxPerM = h * 0.5f / (Mathf.Max(0.05f, rs.z) * Mathf.Tan(main.fieldOfView * 0.5f * Mathf.Deg2Rad));
+                int slideTop = Mathf.Clamp(Mathf.RoundToInt(rs.y), 0, h - 1), slideBottom = Mathf.Clamp(Mathf.RoundToInt(rs.y - 0.03f * pxPerM), 0, h - 1);
+                int slidePx = 0, slideHid = 0;
+                for (int y = slideBottom; y <= slideTop; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        if (!gun[i]) continue;
+                        slidePx++;
+                        if (both[i].g > 127) slideHid++;
+                    }
+                float slideHidden = slidePx > 0 ? (float)slideHid / slidePx : 0f;
                 Debug.Log($"[Test] sight picture {id} (fov {main.fieldOfView:0}, lens x{gm.Weapons.Lens.K:0.00}): front post at {(Vector2)fs - mid} px, {F(fs.z)} m; rear sight at {(Vector2)rs - mid} px, {F(rs.z)} m; " +
-                          $"post drawn {postDrawn}, opening above it {openAbove}; rear sight {rearShare * 100f:0.0}% of the screen's width; viewmodel {100f * anyPx / all.Length:0.0}% of the screen, gun {100f * gunPx / all.Length:0.0}%, the hands hide {hiddenShare * 100f:0}% of the gun; " +
-                          $"the hands' top {handsBelow * 100f:0.0}% of the height under the rear sight's, {handsShare * 100f:0}% of the width wide");
+                          $"post drawn {postDrawn}, opening above it {openAbove}; rear sight {rearShare * 100f:0.0}% of the screen's width; viewmodel {100f * anyPx / both.Length:0.0}% of the screen, gun {100f * gunPx / both.Length:0.0}%, the hands hide {hiddenShare * 100f:0}% of the gun and {slideHidden * 100f:0}% of its top 3 cm (the slide); " +
+                          $"the hands' top {handsBelow * 100f:0.0}% of the height under the rear sight's, {handsShare * 100f:0}% of the width wide; arms {100f * (anyPx - (gunPx - hidden)) / both.Length:0.0}% of the screen");
+                if (rig.sightToBore != 0f && slideHidden > 0.15f) failures.Add($"{id}: the hands cover {slideHidden * 100f:0}% of the slide (the top 3 cm of the gun; limit 15%)");
                 // (the rifle and the pump are aimed along their bores, the bead or post over the receiver: no rear notch)
                 bool alongSights = rig.sightToBore != 0f;
                 if (alongSights && (Mathf.Abs(fs.x - rs.x) > 4f || Mathf.Abs(fs.y - rs.y) > 4f)) failures.Add($"{id}: the front post is not in the rear sight ({F(fs.x - rs.x)}, {F(fs.y - rs.y)} px)");

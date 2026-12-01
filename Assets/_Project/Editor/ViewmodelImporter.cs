@@ -29,7 +29,7 @@ namespace ZS.EditorTools
         const string CtrlDir = "Assets/_Project/Generated/Animation";
         const string MatDir = "Assets/_Project/Generated/Materials/Viewmodels";
 
-        class Mat { public string baseMap, normal, mask, ao; public bool specular; }
+        class Mat { public string baseMap, normal, mask, ao; public bool specular, lift; }
 
         class Pack
         {
@@ -70,7 +70,45 @@ namespace ZS.EditorTools
             public Vector3 shoulderR = new Vector3(0.16f, -0.34f, 0.04f), shoulderL = new Vector3(-0.16f, -0.34f, 0.04f);
         }
 
-        static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao };
+        static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao, lift = true };
+
+        // The gloves and sleeves (one texture, shared by every gun, melee weapon and the fists) read as dark lumps: albedo
+        // median sRGB 49 with 10% of texels under the style contract's floor of 40, smoothness 0.37 (the melee stream's
+        // review, rework 2). Lifted at import: a gamma of 0.70 on the sRGB colour (median to about 80, the contract's dark
+        // leather; a texel of 40 goes to 69, 150 to 176) and a little leather sheen (smoothness x1.25, capped at 0.6).
+        const float LiftGamma = 0.70f, SheenGain = 1.25f, SheenCap = 0.6f;
+
+        static Texture2D Lifted(Texture2D src, bool colour)
+        {
+            if (!src) return null;
+            string from = AssetDatabase.GetAssetPath(src);
+            string to = $"Assets/_Project/Generated/Textures/Viewmodels/{Path.GetFileNameWithoutExtension(from)}_{Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(from)))}_lift.png";
+            PrototypeBuilder.EnsureFolder(Path.GetDirectoryName(to).Replace('\\', '/'));
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, !colour);
+            t.LoadImage(File.ReadAllBytes(from));                // the file's own bytes: sRGB values for colour, linear for the mask
+            var px = t.GetPixels32();
+            var lut = new byte[256];
+            for (int i = 0; i < 256; i++) lut[i] = (byte)Mathf.RoundToInt(255f * Mathf.Pow(i / 255f, LiftGamma));
+            for (int i = 0; i < px.Length; i++)
+            {
+                var c = px[i];
+                if (colour) { c.r = lut[c.r]; c.g = lut[c.g]; c.b = lut[c.b]; }
+                else c.a = (byte)Mathf.Max(c.a, Mathf.Min(c.a * SheenGain, SheenCap * 255f));
+                px[i] = c;
+            }
+            t.SetPixels32(px);
+            File.WriteAllBytes(to, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(to);
+            ti.textureType = TextureImporterType.Default;
+            ti.sRGBTexture = colour;
+            ti.maxTextureSize = 2048;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.mipmapEnabled = true;
+            ti.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(to);
+        }
 
         // The handguns' hold (rework 2, WPN006): the right wrist low on the right, 27 cm out, the gun turned 6 degrees in
         // (its left flank shows, the muzzle on the crosshair) and 3 up, never canted; aimed, the wrist 30 cm out on the
@@ -82,7 +120,12 @@ namespace ZS.EditorTools
         // inside the lens keep-out sphere of GUN2. The rear sights end up 0.41-0.50 m out.)
         static readonly Vector3 HandgunGrip = new Vector3(0.10f, -0.13f, 0.27f);
         static readonly Vector2 HandgunTurn = new Vector2(-6f, 3f);
-        const float HandgunWrist = 0.30f;
+        // (0.30 until round 2: the two-handed grip seen from 30 cm filled the lower middle under the sights, 28% of the
+        // width, "when I aim, my hand covers half the gun"; at 36 cm it is a sixth smaller and the forearms drop away)
+        const float HandgunWrist = 0.36f;
+        // aimed, both hands 2.5 cm down the grip (RiggedViewModel.HandsDown): from behind the gun a high grip put the backs
+        // of the hands right under the slide and hid the frame (round 2, the lead's target: the slide fully visible)
+        const float HandgunHandsDown = 0.025f;
 
         static readonly Pack[] Packs =
         {
@@ -238,11 +281,13 @@ namespace ZS.EditorTools
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             var mat = new Material(shader) { name = $"VM_{p.id}_{name}" };
             var baseMap = Tex(p.folder, m.baseMap, true, false);
+            if (m.lift) baseMap = Lifted(baseMap, true);
             if (baseMap) mat.SetTexture("_BaseMap", baseMap);
             mat.SetColor("_BaseColor", Color.white);
             var nrm = Tex(p.folder, m.normal, false, true);
             if (nrm) { mat.SetTexture("_BumpMap", nrm); mat.SetFloat("_BumpScale", 1f); mat.EnableKeyword("_NORMALMAP"); }
             var mask = Tex(p.folder, m.mask, false, false);
+            if (m.lift) mask = Lifted(mask, false);
             if (m.specular)
             {
                 mat.SetFloat("_WorkflowMode", 0f);
@@ -1120,6 +1165,7 @@ namespace ZS.EditorTools
             vm.rounds = rig.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.name.StartsWith("rounds_low"));
             if (p.craneParts != null && !vm.rounds) Debug.LogError($"[Viewmodel] {p.id}: no cartridges in the cylinder (rounds_low); its chambers will show through (rebuild with Tools/Blender/vm_assemble.py rounds=wheel_low)");
             vm.bodyArms = p.bodyArms;
+            vm.aimHandsDown = p.adsWrist > 0f ? HandgunHandsDown : 0f;           // the handguns: the slide clear of the hands aimed
             vm.bodyShoulderR = p.shoulderR;
             vm.bodyShoulderL = p.shoulderL;
             // the gun turns about the hand (the body bone sits in the grip), not the eye: a recoil or reload turn of

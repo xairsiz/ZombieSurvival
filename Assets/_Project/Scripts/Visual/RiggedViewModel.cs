@@ -71,6 +71,10 @@ namespace ZS
         public Vector3 bodyShoulderR = new Vector3(0.16f, -0.34f, 0.04f), bodyShoulderL = new Vector3(-0.16f, -0.34f, 0.04f);
         [Tooltip("How far out to its own side each elbow is wanted, metres in the view's space")]
         public float elbowOut = 0.05f;
+        [Tooltip("Aimed, both hands slide this far down the grip (metres; handguns), so the slide and the top of the frame show over them")]
+        public float aimHandsDown;
+        readonly Vector3[] handBase = new Vector3[2], handSet = new Vector3[2];
+        readonly bool[] handWritten = new bool[2];
         public bool HasShellReload => shellLength > 0f;
         Quaternion craneRest = Quaternion.identity, cylinderRest = Quaternion.identity;
 
@@ -177,8 +181,13 @@ namespace ZS
                 armEnd[s] = Find(root, $"BoneTwist_01.{side}_end");
                 if (!armEnd[s]) armEnd[s] = Find(root, $"BoneTwist_01.{side}");
                 if (!collar[s] || !upperArm[s] || !foreArm[s] || !handBone[s] || !armEnd[s]) { armsFound = false; return; }
-                lenUpper[s] = Vector3.Distance(upperArm[s].position, foreArm[s].position);
-                lenFore[s] = Vector3.Distance(foreArm[s].position, armEnd[s].position);
+                // measured without the viewmodel lens's stretch across the view: found while it was on (a new viewmodel
+                // starts under last frame's scale), the arms read up to 23% long, the solve thought a hand in reach that
+                // wasn't, and the sleeve ended 7-10 cm short of the glove in the reloads (vt3, vt4)
+                var lensT = GetComponentInParent<ViewmodelLens>();
+                Vector3 P(Transform t) => lensT ? lensT.transform.InverseTransformPoint(t.position) : t.position;
+                lenUpper[s] = Vector3.Distance(P(upperArm[s]), P(foreArm[s]));
+                lenFore[s] = Vector3.Distance(P(foreArm[s]), P(armEnd[s]));
                 if (lenUpper[s] < 1e-4f || lenFore[s] < 1e-4f) armsFound = false;
             }
             // the straight-wrist direction of each forearm in its hand's frame, from the arms mesh's bind pose (the
@@ -250,6 +259,16 @@ namespace ZS
                 Vector3 place = basePlace + bestOff;
                 float reach = (lenUpper[s] + lenFore[s]) * 0.97f, far = Vector3.Distance(place, W);
                 if (far > reach) place += (W - place).normalized * (far - reach);
+                // and a hand closer than the folded arm reaches (the support hand at the belt, 6 cm from the body's
+                // shoulder in the pistol's tactical reload: the sleeve ended 7-10 cm short of the glove, vt6): the
+                // shoulder backs off from it to the folded length
+                float fold = Mathf.Abs(lenUpper[s] - lenFore[s]) + 0.04f;
+                if (far < fold)
+                {
+                    Vector3 away = place - W;
+                    if (away.sqrMagnitude < 1e-6f) away = Vector3.up;
+                    place = W + away.normalized * fold;
+                }
                 Vector3 want = view.TransformPoint(place);
                 collar[s].position += want - upperArm[s].position;
                 collarSet[s] = collar[s].localPosition;
@@ -394,6 +413,28 @@ namespace ZS
             aimArms = Mathf.MoveTowards(aimArms, aimWeight, Time.deltaTime * 6f);
             if (aimArms < 0.01f) { CaptureHip(view); collarWritten[0] = collarWritten[1] = false; CloseGaps(view); return; }
             ReachAt(view, aimArms);
+        }
+
+        /// <summary>
+        /// Aimed, the hands slide down the grip (down and a little back, along its rake). Seen from behind the gun at
+        /// this eye relief, a high grip put the back of the hands right under the slide and hid the frame ("when I aim,
+        /// my hand covers half the gun"; round 2). The arms then re-reach the hands.
+        /// </summary>
+        public void HandsDown(Transform view)
+        {
+            if (!armsFound) return;
+            for (int s = 0; s < 2; s++)
+            {
+                // the Animator keys the hands every frame; if it didn't this frame, take our slide back off first
+                if (handWritten[s] && handBone[s].localPosition == handSet[s]) handBone[s].localPosition = handBase[s];
+                handWritten[s] = false;
+                float k = aimHandsDown * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(aimWeight));
+                if (k <= 1e-4f || !view) continue;
+                handBase[s] = handBone[s].localPosition;
+                handBone[s].position += view.TransformDirection(new Vector3(0f, -0.94f, -0.34f)) * k;
+                handSet[s] = handBone[s].localPosition;
+                handWritten[s] = true;
+            }
         }
 
         /// <summary>A clip whose hand goes past the arm's reach (the rifle's support hand at the magazine pouch, vt3: 9 cm)
@@ -584,6 +625,7 @@ namespace ZS
             if (!lens) lens = GetComponentInParent<ViewmodelLens>();
             if (lens) lens.Neutral();
             AimLock();
+            HandsDown(ViewOf());
             // after the rig is placed for the frame
             if (bodyArms && foldAway.Length == 0) SolveBody(ViewOf());
             else ReachAimed();
