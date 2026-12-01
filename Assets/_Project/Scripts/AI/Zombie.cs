@@ -657,7 +657,7 @@ namespace ZS
             // each special's own recorded call (rework 2 audio: ZombieAudio), not one screech pitched up and down
             if (variant == ZombieVariant.Runner && !(IsChasing || Rushing)) return;
             if (variant != ZombieVariant.Brute && variant != ZombieVariant.Giant && variant != ZombieVariant.Hound && variant != ZombieVariant.Blind && variant != ZombieVariant.Runner) return;
-            string cue = ZombieAudio.CueKey(variant, out float cuePitch);
+            string cue = ZombieAudio.CueKey(this, out float cuePitch);     // rework 3 audio: the body's own bank
             AudioFX.Play(cue, at, 1f, cuePitch, 0.03f, variant == ZombieVariant.Giant ? 110f : 85f);
             if (variant == ZombieVariant.Brute || variant == ZombieVariant.Giant) AudioFX.Play("zombie_step_heavy", transform.position, 0.8f, 1f, 0.03f, 60f);
         }
@@ -665,12 +665,15 @@ namespace ZS
         /// <summary>Plays a zombie sound; brutes are deeper, runners higher.</summary>
         float nextPain;
         float voice = -1f;
+        /// <summary>The voice key this zombie last spoke with (tests: the bank matches the body).</summary>
+        public string LastVoiceKey { get; private set; }
 
         void ZombieVoice(string clip, float volume)
         {
             // every zombie has its own voice: its type's recorded bank (ZombieAudio), within a semitone per individual
             if (voice < 0f) voice = Random.Range(0.94f, 1.06f);
-            string key = ZombieAudio.VoiceKey(clip, variant, out float pitch);
+            string key = ZombieAudio.VoiceKey(clip, this, out float pitch);  // rework 3 audio: by type and the body's sex
+            LastVoiceKey = key;
             AudioFX.PlayVariant(key, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.03f, 40f);
         }
 
