@@ -24,10 +24,9 @@ namespace ZS
         // 24 m (it lit the street to 30 m before), and the soft 1024 shadow tile (the only shadowed light the player
         // carries; measured affordable in the perf probe's "night, flashlight on").
         public float range = 24f;
-        public float spotAngle = 60f;
-        public float innerSpotAngle = 30f;
-        // 10: the graphics remaster tuned 12 for a 30 m beam on dark wet tarmac (GraphicsShots.TorchTest); a little less
-        // for a torch that should light the next few houses, not the street's far end
+        [Tooltip("The beam's cone, full angle (drawn by the cookie)")] public float spotAngle = 60f;
+        [Tooltip("Where the cone's soft edge starts, full angle")] public float innerSpotAngle = 30f;
+        // the cone's strength: the graphics remaster's 12 for a 30 m beam, a little less for a handheld torch
         public float intensity = 10f;
         // warm white, about 3800 K in sRGB (Unity's CorrelatedColorTemperatureToRGB returns linear values: 3600 K came out
         // as (1, 0.57, 0.27), an orange sodium lamp, when set as a light colour; the first test run logged it)
@@ -44,13 +43,13 @@ namespace ZS
         /// <summary>What gives the light right now.</summary>
         public enum Source { None, Torch, WeaponLight, Dev }
 
-        Light beam;
+        Light beam, spot;
         Source mounted = (Source)(-1);
         bool hadTorch;
         int hintedNight = -1;
 
         public bool On => beam && beam.enabled;
-        /// <summary>The spot light itself (tests and photo tools read it).</summary>
+        /// <summary>The light itself (tests and photo tools read it): a point light with a cone-shaped cube cookie.</summary>
         public Light Beam => beam;
 
         /// <summary>True when the player carries a torch, holds a gun with a Weapon Light, or dev mode says so.</summary>
@@ -87,31 +86,69 @@ namespace ZS
             I = this;
             var go = new GameObject("Flashlight Beam");
             go.transform.SetParent(transform, false);
+            // Two lights (rework 3, measured in PlayerRework3Tests rw3t2 to rw3player-t9):
+            //  - the cone: a spot from the chest with the reflector cookie, the torch as it should be;
+            //  - the throw: a point light carried along the line of sight, up to 3.5 m ahead and short of whatever the
+            //    eye meets first, which lights the street ahead.
+            // Why both: under this project's Forward+ renderer, a spot light whose axis points into the view lights only
+            // what is within a hand's length. The old torch did the same, at x10 intensity too, without its cookie or
+            // shadows, and so did a plain spot 5 m ahead pointing along the view. A spot pointing straight down lit the
+            // road, and so did point lights. A point light's cube cookie came out black in every direction. Once the
+            // renderer lights a spot pointing into the view, the cone alone can carry the torch (open issue for the
+            // graphics owner).
             beam = go.AddComponent<Light>();
-            beam.type = LightType.Spot;
-            beam.range = range;
-            beam.spotAngle = spotAngle;
-            beam.innerSpotAngle = innerSpotAngle;
-            beam.intensity = intensity;
+            beam.type = LightType.Point;
+            beam.range = throwRange;
+            beam.intensity = throwIntensity;
             beam.color = color;
-            beam.cookie = Cookie();
-            beam.shadows = LightShadows.Soft;
-            beam.shadowStrength = 0.92f;
+            beam.shadows = LightShadows.Soft;     // so it doesn't light the next room through the wall it faces
+            beam.shadowStrength = 0.9f;
             beam.shadowBias = 0.04f;
             beam.shadowNormalBias = 0.4f;
-            beam.shadowNearPlane = 0.2f;
-            // the 1024 shadow tile (URP's "High" tier); the setter refuses outside play mode, which only matters to tools
-            try { UnityEngine.Rendering.Universal.LightExtensions.GetUniversalAdditionalLightData(beam).additionalLightsShadowResolutionTier = 2; }
+            beam.shadowNearPlane = 0.1f;
+            // a point light's shadow is six tiles: the 256 tier (URP's "Low"); the setter refuses outside play mode,
+            // which only matters to tools
+            try { UnityEngine.Rendering.Universal.LightExtensions.GetUniversalAdditionalLightData(beam).additionalLightsShadowResolutionTier = 0; }
             catch (System.Exception) { }
-            Mount(Source.Torch);
             beam.enabled = false;
+
+            var sgo = new GameObject("Flashlight Cone");
+            sgo.transform.SetParent(transform, false);
+            spot = sgo.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.range = range;
+            spot.spotAngle = spotAngle;
+            spot.innerSpotAngle = innerSpotAngle;
+            spot.intensity = intensity;
+            spot.color = color;
+            spot.cookie = Cookie();
+            spot.shadows = LightShadows.None;    // it lights only what is near the hands under Forward+ (above)
+            spot.enabled = false;
+            Mount(Source.Torch);
+        }
+
+        /// <summary>The throw light's reach and strength, and how far ahead it is carried.</summary>
+        public float throwRange = 8f, throwIntensity = 6f;
+        public const float ThrowMetres = 3.5f;
+        float throwDist = ThrowMetres;
+
+        void LateUpdate()
+        {
+            if (!beam || !beam.enabled) return;
+            // along the line of sight, short of the first wall, car or body it meets (so it stays on your side of it)
+            var t = transform;
+            float want = ThrowMetres;
+            if (Physics.Raycast(t.position, t.forward, out var hit, ThrowMetres + 0.4f, Layers.WorldMask | (1 << Layers.Zombie), QueryTriggerInteraction.Ignore))
+                want = Mathf.Max(0.4f, hit.distance - 0.4f);
+            throwDist = want < throwDist ? want : Mathf.MoveTowards(throwDist, want, 8f * Time.deltaTime);
+            beam.transform.position = t.position + t.forward * throwDist - Vector3.up * 0.25f;
         }
 
         /// <summary>Puts the beam where its source is: the chest for the torch, under the gun for a Weapon Light.</summary>
         void Mount(Source src)
         {
             mounted = src;
-            var t = beam.transform;
+            var t = spot.transform;
             if (src == Source.WeaponLight)
             {
                 t.localPosition = GunMount;
@@ -126,8 +163,20 @@ namespace ZS
 
         static Texture2D cookie;
 
-        /// <summary>A torch reflector pattern: bright core, soft falloff, a faint ring at the reflector's edge and a
-        /// little unevenness, so the beam reads as a real torch rather than a perfect disc.</summary>
+        /// <summary>A torch reflector pattern at radius r (0 on the axis, 1 at the cone's edge) and angle a round the
+        /// axis: bright core, soft falloff, a faint ring at the reflector's edge and a little unevenness, so the beam
+        /// reads as a real torch rather than a perfect disc. <paramref name="soft"/> is where the falloff starts.</summary>
+        public static float Profile(float r, float a, float soft = 0.35f)
+        {
+            if (r >= 1f) return 0f;
+            float core = Mathf.Exp(-r * r * 9f);                                   // hot spot
+            float body = 1f - Mathf.SmoothStep(soft, 0.97f, r);                   // main beam
+            float ring = Mathf.Exp(-Mathf.Pow((r - 0.62f) / 0.045f, 2f)) * 0.22f;  // reflector edge
+            float uneven = 1f + 0.05f * Mathf.Sin(a * 7f + r * 11f) + 0.04f * Mathf.Sin(a * 3f - r * 23f);
+            return Mathf.Clamp01((0.38f * body + 0.62f * core + ring) * uneven);
+        }
+
+        /// <summary>The cone's reflector cookie (the graphics remaster's pattern).</summary>
         static Texture2D Cookie()
         {
             if (cookie) return cookie;
@@ -138,14 +187,7 @@ namespace ZS
                 for (int x = 0; x < n; x++)
                 {
                     float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
-                    float r = Mathf.Sqrt(u * u + v * v);
-                    float a = Mathf.Atan2(v, u);
-                    float core = Mathf.Exp(-r * r * 9f);                                   // hot spot
-                    float body = 1f - Mathf.SmoothStep(0.35f, 0.97f, r);                  // main beam
-                    float ring = Mathf.Exp(-Mathf.Pow((r - 0.62f) / 0.045f, 2f)) * 0.22f;  // reflector edge
-                    float uneven = 1f + 0.05f * Mathf.Sin(a * 7f + r * 11f) + 0.04f * Mathf.Sin(a * 3f - r * 23f);
-                    float val = Mathf.Clamp01((0.38f * body + 0.62f * core + ring) * uneven) * (r < 1f ? 1f : 0f);
-                    byte b = (byte)Mathf.RoundToInt(val * 255f);
+                    byte b = (byte)Mathf.RoundToInt(Profile(Mathf.Sqrt(u * u + v * v), Mathf.Atan2(v, u)) * 255f);
                     px[y * n + x] = new Color32(b, b, b, b);
                 }
             cookie.SetPixels32(px);
@@ -153,13 +195,18 @@ namespace ZS
             return cookie;
         }
 
+        /// <summary>The cone, full angle in degrees.</summary>
+        public float ConeAngle => spotAngle;
+        /// <summary>The cone light from the chest (see Awake for why the throw light carries the street).</summary>
+        public Light Spot => spot;
+
         void OnDestroy() { if (I == this) I = null; }
 
         void Update()
         {
             var src = CurrentSource;
             // putting the light away (dropping the torch, holstering the gun with the light) switches it off
-            if (beam.enabled && src == Source.None) { beam.enabled = false; return; }
+            if (beam.enabled && src == Source.None) { SetLit(false); return; }
             if (src != Source.None && src != mounted) Mount(src);
             var gm = GameManager.I;
             if (!gm) return;
@@ -190,14 +237,18 @@ namespace ZS
                 GameManager.NotifyThrottled("No torch. Find one, or tape a Weapon Light under your gun.", UIStyles.Muted);
                 return;
             }
-            beam.enabled = !beam.enabled;
+            SetLit(!beam.enabled);
             AudioFX.Play2D("flashlight", 0.6f);
         }
 
         /// <summary>Off without a click (dying, tools).</summary>
-        public void SwitchOff()
+        public void SwitchOff() => SetLit(false);
+
+        void SetLit(bool on)
         {
-            if (beam) beam.enabled = false;
+            if (beam) beam.enabled = on;
+            if (spot) spot.enabled = on;
+            if (on) { throwDist = 0.4f; LateUpdate(); }   // starts at the hands and reaches out, never through a wall
         }
 
         /// <summary>How much further zombies can see you right now (used by zombie perception).</summary>

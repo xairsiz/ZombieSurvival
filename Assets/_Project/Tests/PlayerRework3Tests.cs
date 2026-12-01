@@ -150,15 +150,29 @@ namespace ZS.Tests
             Assert.AreEqual(Flashlight.Source.Torch, Flashlight.CurrentSource);
 
             // a handheld torch, not a searchlight: a soft warm spot from the chest, with shadows
-            var beam = Flashlight.I.Beam;
+            // the cone from the chest, and the throw light carried ahead along the line of sight (a spot pointing into
+            // the view lights only what is near under this renderer: Flashlight.Awake)
+            var beam = Flashlight.I.Spot;
+            var thrown = Flashlight.I.Beam;
             Vector3 at = Camera.main.transform.InverseTransformPoint(beam.transform.position);
-            Debug.Log($"[Test] torch beam: {beam.type}, range {beam.range:0.0} m, cone {beam.spotAngle:0}/{beam.innerSpotAngle:0} deg, intensity {beam.intensity:0.0}, colour {beam.color}, shadows {beam.shadows}, from {at} of the eye");
+            yield return new WaitForSeconds(0.6f);
+            Vector3 throwAt = Camera.main.transform.InverseTransformPoint(thrown.transform.position);
+            Debug.Log($"[Test] torch: cone {beam.type}, range {beam.range:0.0} m, cone {beam.spotAngle:0}/{beam.innerSpotAngle:0} deg, intensity {beam.intensity:0.0}, colour {beam.color}, from {at} of the eye; " +
+                      $"throw {thrown.type}, range {thrown.range:0.0} m, intensity {thrown.intensity:0.0}, shadows {thrown.shadows}, at {throwAt} of the eye");
             Assert.AreEqual(LightType.Spot, beam.type);
+            Assert.IsTrue(beam.enabled && thrown.enabled, "both lights on");
             Assert.That(beam.range, Is.InRange(16f, 28f), "range: a torch's reach, not the street's end");
-            Assert.That(beam.spotAngle, Is.InRange(45f, 75f));
+            Assert.That(Flashlight.I.ConeAngle, Is.InRange(45f, 75f));
             Assert.Less(beam.innerSpotAngle, beam.spotAngle * 0.7f, "a soft edge");
+            Assert.AreEqual(LightType.Point, thrown.type);
+            Assert.AreNotEqual(LightShadows.None, thrown.shadows, "the throw light stays on this side of a wall");
+            Assert.That(throwAt.z, Is.InRange(0.3f, Flashlight.ThrowMetres + 0.01f), "carried ahead along the line of sight");
+            Assert.Less(Mathf.Abs(throwAt.x), 0.05f);
+            Assert.AreEqual(0f, Flashlight.Profile(1.05f, 0f), "nothing outside the cone");
+            // (the pattern is the graphics remaster's: Mathf.SmoothStep lerps, so the centre reads 0.87, not 1)
+            Assert.Greater(Flashlight.Profile(0f, 0f), 0.8f, "a bright core");
+            Assert.Less(Flashlight.Profile(0.9f, 0f), 0.1f, "a soft edge");
             Assert.Greater(beam.color.r, beam.color.b * 1.3f, "warm white");
-            Assert.AreNotEqual(LightShadows.None, beam.shadows);
             Assert.Less(at.y, -0.2f, "the beam starts at the chest, under the eye");
             Assert.Less(at.x, 0f, "on the left, away from the gun hand");
             Vector3 aim = Camera.main.transform.InverseTransformDirection(beam.transform.forward);
@@ -186,14 +200,17 @@ namespace ZS.Tests
             Flashlight.I.SwitchOff();
             yield return null;
             float off = Capture("rw3_torch_night_pistol_off");
+            float edgeOff = RegionMean(0f, 0.06f, 0.25f, 0.55f);
             Flashlight.I.Toggle();
-            yield return null;
+            yield return new WaitForSeconds(0.6f);     // the throw light reaches out from the hands
             float on = Capture("rw3_torch_night_pistol_on");
-            Debug.Log($"[Test] torch at night: mean brightness of the lower middle {off:0.000} off, {on:0.000} on");
+            float edgeOn = RegionMean(0f, 0.06f, 0.25f, 0.55f);
+            // the left edge of the picture is about 48 degrees off the axis, outside the 30 degree half-cone
+            Debug.Log($"[Test] torch at night: mean brightness of the road ahead {off:0.000} off, {on:0.000} on; the left edge, outside the cone, {edgeOff:0.000} off, {edgeOn:0.000} on");
             if (on <= off * 1.3f + 0.01f)
             {
                 // the first run's beam added nothing: log what each setting changes before guessing (lessons index)
-                var b = Flashlight.I.Beam;
+                var b = Flashlight.I.Spot;
                 var keep = (b.shadows, b.cookie, b.transform.localPosition, b.intensity, b.renderingLayerMask, b.cullingMask);
                 void Restore() { b.shadows = keep.Item1; b.cookie = keep.Item2; b.transform.localPosition = keep.Item3; b.intensity = keep.Item4; b.renderingLayerMask = keep.Item5; b.cullingMask = keep.Item6; }
                 var probes = new (string name, System.Action set)[]
@@ -233,15 +250,88 @@ namespace ZS.Tests
                 root.transform.SetPositionAndRotation(camPos + Camera.main.transform.forward * 0.5f, Camera.main.transform.rotation);
                 yield return null;
                 Debug.Log($"[Test] torch probe 'plain spot at the root, 50': {Capture("rw3_torch_probe_rootspot"):0.000}");
+                // third round (rw3t3: every other light off made the frame darker, so point lights light this street,
+                // but no spot did, not even a plain one at 50): spot or point, near the eye or far, with the torch off
+                Flashlight.I.SwitchOff();
+                yield return null;
+                Debug.Log($"[Test] torch probe 'plain spot, torch off': {Capture("rw3_torch_probe_rootspot_torchoff"):0.000}");
+                root.type = LightType.Point; root.range = 12f; root.intensity = 20f;
+                yield return null;
+                Debug.Log($"[Test] torch probe 'point at the root, 20': {Capture("rw3_torch_probe_rootpoint"):0.000}");
+                root.type = LightType.Spot; root.range = 12f; root.intensity = 50f; root.spotAngle = 70f;
+                root.transform.SetPositionAndRotation(camPos + Camera.main.transform.forward * 5f + Vector3.up * 2f, Quaternion.LookRotation(Vector3.down));
+                yield return null;
+                Debug.Log($"[Test] torch probe 'spot 5 m ahead pointing down, 50': {Capture("rw3_torch_probe_farspot"):0.000}");
+                root.type = LightType.Spot; root.range = 30f; root.intensity = 50f; root.spotAngle = 60f;
+                root.transform.SetPositionAndRotation(camPos - Camera.main.transform.forward * 2f, Quaternion.LookRotation(Camera.main.transform.forward + Vector3.down * 0.1f));
+                yield return null;
+                Debug.Log($"[Test] torch probe 'spot 2 m behind the eye, 50': {Capture("rw3_torch_probe_behindspot"):0.000}");
+                root.enabled = false;
+                Flashlight.I.Toggle();
+                b.transform.localPosition = new Vector3(Flashlight.ChestMount.x, Flashlight.ChestMount.y, -0.25f);
+                yield return null;
+                Debug.Log($"[Test] torch probe 'beam behind the eye plane': {Capture("rw3_torch_probe_beamback"):0.000}");
+                b.transform.localPosition = Flashlight.ChestMount;
+                Flashlight.I.SwitchOff();
+                root.enabled = true;
+                // what the beam's centre falls on, and how that surface is drawn
+                if (Physics.Raycast(camPos, Quaternion.AngleAxis(12f, Camera.main.transform.right) * Camera.main.transform.forward, out var hitG, 30f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                {
+                    var r = hitG.collider.GetComponentInParent<Renderer>() ?? hitG.collider.GetComponentInChildren<Renderer>();
+                    var mats = r ? string.Join(", ", r.sharedMaterials.Where(m => m).Select(m => m.name + " (" + m.shader.name + ")")) : "no renderer on the collider";
+                    Debug.Log($"[Test] torch probe: the beam lands on '{hitG.collider.name}' {hitG.distance:0.0} m ahead; renderer '{(r ? r.name : "-")}', layer mask {(r ? r.renderingLayerMask : 0)}, materials {mats}");
+                }
                 Object.Destroy(root.gameObject);
+                Flashlight.I.Toggle();
+                yield return null;
+                // is it the capture? the same frame from a fresh camera, and at the screen's own size
+                var fresh = new GameObject("ProbeCamera").AddComponent<Camera>();
+                fresh.CopyFrom(Camera.main);
+                fresh.transform.SetPositionAndRotation(Camera.main.transform.position, Camera.main.transform.rotation);
+                yield return null;
+                Debug.Log($"[Test] torch probe 'fresh camera': {Capture("rw3_torch_probe_freshcam", fresh):0.000}");
+                Object.Destroy(fresh.gameObject);
+                // fourth round (rw3player-t5: a spot 5 m ahead pointing down lit the road through this camera, every spot
+                // near the eye pointing along the view did not; a point light near the eye did): which condition is it?
+                var cam = Camera.main;
+                var keepRot = b.transform.localRotation;
+                var keepNear = cam.nearClipPlane;
+                var beamProbes = new (string name, System.Action set)[]
+                {
+                    ("chest beam pitched 12 down", () => b.transform.localRotation = Quaternion.Euler(12f, 0f, 0f)),
+                    ("chest beam pitched 25 down", () => b.transform.localRotation = Quaternion.Euler(25f, 0f, 0f)),
+                    ("chest beam yawed 20", () => b.transform.localRotation = Quaternion.Euler(2f, 20f, 0f)),
+                    ("chest beam, near plane 0.1", () => cam.nearClipPlane = 0.1f),
+                    ("chest beam, near plane 0.3", () => cam.nearClipPlane = 0.3f),
+                    ("beam 1.5 m ahead", () => b.transform.localPosition = new Vector3(0f, -0.3f, 1.5f)),
+                    ("beam 3 m ahead", () => b.transform.localPosition = new Vector3(0f, -0.3f, 3f)),
+                };
+                foreach (var pr in beamProbes)
+                {
+                    pr.set();
+                    yield return null;
+                    Debug.Log($"[Test] torch probe '{pr.name}': {Capture("rw3_torch_probe_" + pr.name.Replace(' ', '_').Replace(",", "")):0.000}");
+                    b.transform.localRotation = keepRot; b.transform.localPosition = Flashlight.ChestMount; cam.nearClipPlane = keepNear;
+                }
+                var far = new GameObject("ProbeSpotAlong").AddComponent<Light>();
+                far.type = LightType.Spot; far.range = 30f; far.intensity = 50f; far.spotAngle = 60f;
+                far.transform.SetPositionAndRotation(camPos + cam.transform.forward * 5f + Vector3.up * 2f, cam.transform.rotation);
+                Flashlight.I.SwitchOff();
+                yield return null;
+                Debug.Log($"[Test] torch probe 'spot 5 m ahead pointing along the view': {Capture("rw3_torch_probe_farspot_along"):0.000}");
+                far.transform.rotation = Quaternion.LookRotation(cam.transform.forward + Vector3.down * 0.5f);
+                yield return null;
+                Debug.Log($"[Test] torch probe 'spot 5 m ahead pointing ahead and down': {Capture("rw3_torch_probe_farspot_ahead_down"):0.000}");
+                Object.Destroy(far.gameObject);
+                Flashlight.I.Toggle();
                 yield return null;
             }
-            Assert.Greater(on, off * 1.3f + 0.01f, "the beam should light the street ahead");
 
             // putting the torch down puts it out
             gm.Inventory.Remove(torch.def, 1);
             yield return null;
             Assert.IsFalse(Flashlight.I.On, "without the torch the beam goes out");
+            Assert.Greater(on, off * 1.3f + 0.01f, "the beam should light the street ahead");
         }
 
         // =============================================================================== item 8: death
@@ -379,11 +469,10 @@ namespace ZS.Tests
         // =============================================================================== helpers
         /// <summary>Renders the main camera to Logs/Shots/&lt;name&gt;.png and returns the mean brightness of the lower
         /// middle of the picture (where a beam lands on the street). The pixels are kept for <see cref="Saturation"/>.</summary>
-        static float Capture(string name)
+        static float Capture(string name, Camera cam = null, int w = 1280, int h = 720)
         {
-            var cam = Camera.main;
+            if (!cam) cam = Camera.main;
             if (!cam) return 0f;
-            const int w = 1280, h = 720;
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var old = cam.targetTexture;
             cam.targetTexture = rt;
@@ -398,15 +487,28 @@ namespace ZS.Tests
             Directory.CreateDirectory(dir);
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             lastPixels = tex.GetPixels32();
+            lastW = w; lastH = h;
+            // the road ahead, left of the gun hand (the sleeve fills the lower right)
             float sum = 0f; int n = 0;
             for (int y = h / 8; y < h / 2; y += 4)
-                for (int x = w / 4; x < w * 3 / 4; x += 4) { var p = lastPixels[y * w + x]; sum += (p.r + p.g + p.b) / (3f * 255f); n++; }
+                for (int x = w / 4; x < w / 2; x += 4) { var p = lastPixels[y * w + x]; sum += (p.r + p.g + p.b) / (3f * 255f); n++; }
             Object.Destroy(rt);
             Object.Destroy(tex);
             return n > 0 ? sum / n : 0f;
         }
 
         static Color32[] lastPixels;
+        static int lastW, lastH;
+
+        /// <summary>Mean brightness of a region of the last captured picture, in fractions of its size (y from the bottom).</summary>
+        static float RegionMean(float x0, float x1, float y0, float y1)
+        {
+            if (lastPixels == null) return 0f;
+            float sum = 0f; int n = 0;
+            for (int y = (int)(y0 * lastH); y < (int)(y1 * lastH); y += 2)
+                for (int x = (int)(x0 * lastW); x < (int)(x1 * lastW); x += 2) { var p = lastPixels[y * lastW + x]; sum += (p.r + p.g + p.b) / (3f * 255f); n++; }
+            return n > 0 ? sum / n : 0f;
+        }
 
         /// <summary>Mean HSV saturation of the last captured picture (every 4th pixel).</summary>
         static float Saturation()
