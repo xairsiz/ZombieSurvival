@@ -259,6 +259,16 @@ namespace ZS
                 Vector3 place = basePlace + bestOff;
                 float reach = (lenUpper[s] + lenFore[s]) * 0.97f, far = Vector3.Distance(place, W);
                 if (far > reach) place += (W - place).normalized * (far - reach);
+                // and a hand closer than the folded arm reaches (the support hand at the belt, 6 cm from the body's
+                // shoulder in the pistol's tactical reload: the sleeve ended 7-10 cm short of the glove, vt6): the
+                // shoulder backs off from it to the folded length
+                float fold = Mathf.Abs(lenUpper[s] - lenFore[s]) + 0.04f;
+                if (far < fold)
+                {
+                    Vector3 away = place - W;
+                    if (away.sqrMagnitude < 1e-6f) away = Vector3.up;
+                    place = W + away.normalized * fold;
+                }
                 Vector3 want = view.TransformPoint(place);
                 collar[s].position += want - upperArm[s].position;
                 collarSet[s] = collar[s].localPosition;
