@@ -78,6 +78,10 @@ namespace ZS.Tests
             };
             foreach (var f in Directory.GetFiles(ScriptsDir, "*.cs", SearchOption.AllDirectories))
             {
+                // the world and building audits match object and material NAMES ("car_park", "car_paint"), which the
+                // car_ pattern below would read as sound keys (rework 3 integration, 2026-12-01)
+                string file = Path.GetFileName(f);
+                if (file == "MapAudit.cs" || file == "BuildingAudit.cs") continue;
                 string text = File.ReadAllText(f);
                 foreach (var p in patterns)
                     foreach (Match m in p.Matches(text)) keys.Add(m.Groups[1].Value);
