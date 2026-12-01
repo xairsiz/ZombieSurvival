@@ -59,6 +59,11 @@ namespace ZS
     {
         /// <summary>The vehicles stream's siege (VehicleZombies). Null: the built-in fallback.</summary>
         public static ICarSiege CarSiege;
+        /// <summary>
+        /// Without a CarSiege, use the built-in eight places round the car (true), or leave cars to the chase and strike
+        /// hooks the vehicles stream put in the Chase and Attack states (false).
+        /// </summary>
+        public static bool BuiltInCarSiege = true;
         static SimpleCarSiege fallbackSiege;
         static ICarSiege Siege => CarSiege ?? (fallbackSiege ??= new SimpleCarSiege());
 
@@ -92,6 +97,7 @@ namespace ZS
         /// <summary>From Think: the player is in a car; does this zombie go and besiege it?</summary>
         bool ConsiderSiege(bool sees)
         {
+            if (CarSiege == null && !BuiltInCarSiege) return false;
             var car = Siege.CarFor(this);
             if (!car || Legless && variant != ZombieVariant.Crawler) { carStillSince = -1f; return false; }
             Vector3 c = car.transform.position;

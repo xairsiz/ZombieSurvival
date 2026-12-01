@@ -19,17 +19,6 @@ namespace ZS
 
         public enum State { Idle, Wander, Investigate, Chase, Attack, Stagger, Dead, Grab, Thump, Vault, ThumpVehicle }
 
-        // ------------------------------------------------------------------ hooks for other systems (rework 2)
-        /// <summary>Where a zombie that wants the player should go instead (true + a point), e.g. an anchor outside the car the player sits in.</summary>
-        public delegate bool GoalProvider(Zombie z, out Vector3 point);
-        /// <summary>
-        /// For the vehicles stream (VehicleZombies): asked before every chase step. Return true with a point and the zombie
-        /// goes there instead of to the player, and swings when it is in reach of that point. Null: the player.
-        /// </summary>
-        public static GoalProvider GoalOverride;
-        /// <summary>For the vehicles stream: called at the moment a swing lands; return true if it was handled (the car took it).</summary>
-        public static System.Func<Zombie, bool> StrikeOverride;
-
         [Header("Stats")]
         public ZombieVariant variant;
         public float maxHealth = 100f;
@@ -420,27 +409,27 @@ namespace ZS
                     }
                     break;
                 case State.Chase:
+                    // rework 2: never restart a path request still being worked out (that starved paths to unreachable
+                    // places for ever), nor while it walks the straight line after one (GuardPath)
+                    if (agent.pathPending || Time.time < straightUntil) repathTimer = Mathf.Max(repathTimer, dt + 0.05f);
+
                     repathTimer -= dt;
                     if (repathTimer <= 0f && player)
                     {
                         float pd = FlatDistance(player.position);
                         // near ones re-plan often, far ones (a rush 60 m out) a few times a second at most (AI research #1)
                         repathTimer = pd < 10f ? 0.25f : pd < 35f ? 0.5f : 1f;
-                        // the blind only know where they last heard or touched you; the rest go for you while they
-                        // see you (and a moment after: rounding a corner), then for where you were going (Think)
+                        // the blind only know where they last heard or touched you
                         Vector3 target = blind ? lastKnown : ChaseTarget(pd);
-                        // never restart a request still being worked out (that starved paths to unreachable places
-                        // forever), nor while it walks the straight line after one (GuardPath)
-                        if (!agent.pathPending && Time.time >= straightUntil
-                            && (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f))
+                        if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
                         {
-                            lastDestOk = agent.SetDestination(target);
+                            agent.SetDestination(target);
                             lastPathTarget = target;
                         }
                         // the lunge: a burst of speed over the last few metres
                         agent.speed = ChaseSpeedNow * limp * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && InReach() && HordeCrowd.MaySwing(this)) StartAttack();
+                    if (player && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
@@ -473,7 +462,6 @@ namespace ZS
             }
         }
 
-        bool lastDestOk;
         float pendingSince = -1f, straightUntil = -1f;
         float baseStopping = -1f;
         /// <summary>It is walking straight at its goal because the real path could not be found in time (likely unreachable).</summary>
@@ -519,17 +507,10 @@ namespace ZS
         {
             get
             {
-                string a = agent && agent.enabled ? $"speed {agent.speed:0.00} vel {agent.velocity.magnitude:0.00} stopped {agent.isStopped} path {agent.pathStatus} has {agent.hasPath} pending {agent.pathPending} left {agent.remainingDistance:0.0} dest {(agent.destination - transform.position).magnitude:0.0} m (set ok {lastDestOk}, target {(lastPathTarget - transform.position).magnitude:0.0} m) onMesh {agent.isOnNavMesh} upd {agent.updatePosition} link {agent.isOnOffMeshLink}" : "no agent";
+                string a = agent && agent.enabled ? $"speed {agent.speed:0.00} vel {agent.velocity.magnitude:0.00} stopped {agent.isStopped} path {agent.pathStatus} has {agent.hasPath} pending {agent.pathPending} left {agent.remainingDistance:0.0} dest {(agent.destination - transform.position).magnitude:0.0} m (target {(lastPathTarget - transform.position).magnitude:0.0} m) onMesh {agent.isOnNavMesh} upd {agent.updatePosition} link {agent.isOnOffMeshLink}" : "no agent";
                 float d = player ? FlatDistance(player.position) : -1f;
                 return $"{variant} {CurrentState} d={d:0.00} aware {Awareness:0.00} seen {Time.time - LastSeenTime:0.0}s ago, slot {Slot} waiting {WaitingForSlot}, attack {AttackAnim:0.00} next {nextAttackTime - Time.time:0.0}s, grabs {GrabsMade}, {a}";
             }
-        }
-
-        /// <summary>In reach to swing: at the player (or the vehicles stream's anchor), with a clear line.</summary>
-        bool InReach()
-        {
-            if (GoalOverride != null && GoalOverride(this, out var goal)) return FlatDistance(goal) <= attackRange;
-            return FlatDistance(player.position) <= attackRange + CarReach && HasLineOfSight(1.0f);
         }
 
         // ------------------------------------------------------------------ idle life: wandering (rework 2)
@@ -554,8 +535,6 @@ namespace ZS
         /// </summary>
         Vector3 ChaseTarget(float dist)
         {
-            // the vehicles stream's anchor round the car the player sits in
-            if (GoalOverride != null && GoalOverride(this, out var goal)) return goal;
             Vector3 p = player.position;
             var rules = ZombieDirector.I ? ZombieDirector.I.pacing : null;
             // close in: its place in the ring round the player, or the waiting ring outside it (HordeCrowd); the last
@@ -929,7 +908,6 @@ namespace ZS
         {
             attackTimer += dt;
             AttackAnim = attackTimer / AttackDuration;
-            bool overridden = GoalOverride != null && GoalOverride(this, out _);
             if (player)
             {
                 Vector3 to = player.position - transform.position;
@@ -938,7 +916,7 @@ namespace ZS
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-10f * dt));
                 // the lunge: it throws itself the last half metre at you
                 float d = to.magnitude;
-                if (!overridden && !Vehicle.Driven && AttackAnim > 0.15f && AttackAnim < 0.5f && d > 0.9f && agent.isOnNavMesh)
+                if (!Vehicle.Driven && AttackAnim > 0.15f && AttackAnim < 0.5f && d > 0.9f && agent.isOnNavMesh)
                     agent.Move(to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt));
             }
             if (!attackHitDone && AttackAnim >= 0.5f)

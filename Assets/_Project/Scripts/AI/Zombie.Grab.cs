@@ -160,17 +160,13 @@ namespace ZS
             return PlayerGrab.Holders.Count < 4;
         }
 
-        /// <summary>
-        /// The moment a swing lands: the vehicles stream's override or a grab takes it. False: the ordinary strike
-        /// (UpdateAttack) follows.
-        /// </summary>
+        /// <summary>The moment a swing lands: an ordinary zombie on foot grabs. False: the strike (UpdateAttack) follows.</summary>
         bool LandsAsGrab()
         {
-            if (!player || !playerStats || playerStats.IsDead) return false;
-            if (StrikeOverride != null && GoalOverride != null && GoalOverride(this, out _) && StrikeOverride(this)) return true;
+            if (!player || !playerStats || playerStats.IsDead || Vehicle.Driven) return false;
             float d = FlatDistance(player.position);
             Vector3 to = player.position - transform.position; to.y = 0f;
-            if (d <= attackRange + 0.6f + CarReach && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f) && WillGrab())
+            if (d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f) && WillGrab())
             {
                 BeginGrab();
                 return true;
