@@ -36,6 +36,8 @@ namespace ZS
             public readonly Dictionary<string, int> flatBy = new Dictionary<string, int>();
             public readonly Dictionary<string, int> floatingBy = new Dictionary<string, int>();
             public readonly Dictionary<string, int> blockedBy = new Dictionary<string, int>();
+            public readonly Dictionary<string, int> invisibleBy = new Dictionary<string, int>();
+            public int collidersFaceChecked, collidersInvisible;
             public readonly List<string> notes = new List<string>();
             public int noteLimit = 60;
             readonly Dictionary<string, int> perKind = new Dictionary<string, int>();
@@ -67,6 +69,13 @@ namespace ZS
                 sb.Append($"doors {doors}, blocked by a collider {doorsBlockedSolid}, by a drawn mesh {doorsBlockedDrawn}, below the ground outside {doorsBelowGround}; ");
                 sb.Append($"boards {boards}, floating {boardsFloating}; colliders {colliders}, sticking out > 5 cm {collidersProtruding}");
                 if (unreadable > 0) sb.Append($"; unreadable meshes skipped {unreadable}");
+                sb.Append($"; colliders face-checked {collidersFaceChecked}, with nothing drawn on any face {collidersInvisible}");
+                if (invisibleBy.Count > 0)
+                {
+                    sb.Append(" (by building type:");
+                    foreach (var kv in invisibleBy) sb.Append($" {kv.Key} {kv.Value}");
+                    sb.Append(")");
+                }
                 if (blockedBy.Count > 0)
                 {
                     sb.Append("; blocked doors by building type:");
@@ -219,7 +228,23 @@ namespace ZS
                 foreach (var r in boardRenderers) probes.Add(r);
                 Physics.SyncTransforms();
                 Boards(boardRenderers, probes, rep);
-                Colliders(kitBuildings, footprints, roots, rep);
+                // what is drawn near each building, for its colliders' faces (a petrol pump's mesh can sit under a
+                // sibling of the building that holds its collider)
+                var grid = new Dictionary<Vector2Int, List<Renderer>>();
+                foreach (var r in renderers)
+                {
+                    if (!r || !ProbeWorthy(r) || !NearLevel(r)) continue;
+                    var bb = r.bounds;
+                    if (bb.size.magnitude > 200f) continue;
+                    for (int x = Mathf.FloorToInt(bb.min.x / GridCell); x <= Mathf.FloorToInt(bb.max.x / GridCell); x++)
+                    for (int z = Mathf.FloorToInt(bb.min.z / GridCell); z <= Mathf.FloorToInt(bb.max.z / GridCell); z++)
+                    {
+                        var k = new Vector2Int(x, z);
+                        if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<Renderer>();
+                        l.Add(r);
+                    }
+                }
+                Colliders(kitBuildings, footprints, roots, grid, rep);
             }
             finally
             {
@@ -326,7 +351,7 @@ namespace ZS
                 foreach (var col in Physics.OverlapBox(c + up * h * 0.5f, new Vector3(w * 0.5f + 0.3f, h * 0.5f + 0.3f, depth * 0.5f + 1f), t.rotation, ~0, QueryTriggerInteraction.Ignore))
                 {
                     var r = col.GetComponentInParent<Renderer>();
-                    if (r) probes.Add(r);
+                    if (r && NearLevel(r)) probes.Add(r);
                 }
                 foreach (var r in NearbyRenderers(c, 4f, building)) probes.Add(r);
                 Physics.SyncTransforms();
@@ -380,8 +405,17 @@ namespace ZS
             }
             // the sections' merged meshes: any renderer whose bounds come within reach
             var probe = new Bounds(c, Vector3.one * radius * 2f);
+            // (only what is drawn up close: a kit building's far levels are boxes with no door in them, and the first
+            // after-audit flagged 71 riverside doorways on their LOD2 meshes)
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
-                if (r && r.gameObject.layer != ProbeLayer && r.bounds.Intersects(probe) && r.bounds.size.magnitude < 400f) yield return r;
+                if (r && r.gameObject.layer != ProbeLayer && r.bounds.Intersects(probe) && r.bounds.size.magnitude < 400f && NearLevel(r)) yield return r;
+        }
+
+        /// <summary>False for a renderer that only a LOD group's farther levels draw.</summary>
+        static bool NearLevel(Renderer r)
+        {
+            var lg = r.GetComponentInParent<LODGroup>();
+            return !lg || IsLod0(r, lg.transform);
         }
 
         // ------------------------------------------------------------------ boards
@@ -497,6 +531,28 @@ namespace ZS
                     bool a0 = EndSupported(1f), a1 = EndSupported(-1f);
                     if (!a0 || !a1)
                     {
+                        // Its own merged mesh is switched off, so a support drawn in the same material (a door leaf on its
+                        // jamb trim, both "PlanksWet") was missed: look again against the mesh without this board's own
+                        // triangles (only for the few boards that failed, so the town's check stays quick).
+                        int root = Find(id[g[0]]);
+                        var rest = new List<int>(tri.Length);
+                        for (int i = 0; i + 2 < tri.Length; i += 3)
+                            if (Find(id[tri[i]]) != root) { rest.Add(tri[i]); rest.Add(tri[i + 1]); rest.Add(tri[i + 2]); }
+                        var restMesh = new Mesh { indexFormat = v.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16, hideFlags = HideFlags.DontSave };
+                        restMesh.vertices = v;
+                        restMesh.SetTriangles(rest, 0);
+                        var restGo = new GameObject("AuditProbeRest") { layer = ProbeLayer, hideFlags = HideFlags.DontSave };
+                        restGo.transform.SetParent(r.transform, false);
+                        restGo.AddComponent<MeshCollider>().sharedMesh = restMesh;
+                        Physics.SyncTransforms();
+                        a0 = a0 || EndSupported(1f);
+                        a1 = a1 || EndSupported(-1f);
+                        Object.DestroyImmediate(restGo);
+                        Object.DestroyImmediate(restMesh);
+                        Physics.SyncTransforms();
+                    }
+                    if (!a0 || !a1)
+                    {
                         rep.boardsFloating++;
                         string key = $"{Path(r.transform.parent ? r.transform.parent : r.transform)} [{(r.sharedMaterial ? r.sharedMaterial.name : "")}]";
                         rep.floatingBy.TryGetValue(key, out int fb);
@@ -508,7 +564,9 @@ namespace ZS
         }
 
         // ------------------------------------------------------------------ colliders outside the wall planes
-        static void Colliders(List<Transform> kitBuildings, List<Transform> footprints, IList<Transform> roots, Report rep)
+        const float GridCell = 16f;
+
+        static void Colliders(List<Transform> kitBuildings, List<Transform> footprints, IList<Transform> roots, Dictionary<Vector2Int, List<Renderer>> grid, Report rep)
         {
             foreach (var b in kitBuildings)
             {
@@ -527,7 +585,29 @@ namespace ZS
                     }
                 }
                 if (!any) continue;
-                foreach (var col in b.GetComponentsInChildren<BoxCollider>())
+                // this building's drawn meshes as probes, for the colliders' faces (made and dropped per building: all
+                // of the town's at once would hold gigabytes of cooked meshes)
+                var own = new Probes();
+                foreach (var r in b.GetComponentsInChildren<MeshRenderer>()) if (IsLod0(r, b)) own.Add(r);
+                var cols = new List<BoxCollider>(b.GetComponentsInChildren<BoxCollider>());
+                Physics.SyncTransforms();
+                var failed = new List<BoxCollider>();
+                InvisibleColliders(cols, Path(b), rep, failed);
+                if (failed.Count > 0)
+                {
+                    // look again with what is drawn round the failures (a sibling of the building may draw them)
+                    var cb = failed[0].bounds;
+                    foreach (var c in failed) cb.Encapsulate(c.bounds);
+                    cb.Expand(0.2f);
+                    for (int x = Mathf.FloorToInt(cb.min.x / GridCell); x <= Mathf.FloorToInt(cb.max.x / GridCell); x++)
+                    for (int z = Mathf.FloorToInt(cb.min.z / GridCell); z <= Mathf.FloorToInt(cb.max.z / GridCell); z++)
+                        if (grid.TryGetValue(new Vector2Int(x, z), out var l))
+                            foreach (var r in l) if (r && r.bounds.Intersects(cb)) own.Add(r);
+                    Physics.SyncTransforms();
+                    InvisibleColliders(failed, Path(b), rep);
+                }
+                own.Clear();
+                foreach (var col in cols)
                 {
                     if (col.isTrigger || col.gameObject.layer == ProbeLayer) continue;
                     rep.colliders++;
@@ -556,6 +636,7 @@ namespace ZS
                         string n = col.name;
                         if (n.StartsWith("Foundation") || n.StartsWith("Step") || n.StartsWith("Boardwalk") || n.StartsWith("Rail") || n.StartsWith("Roof")) continue;
                         if (!Inside(f, col.bounds.center, -0.05f)) continue;
+                        InvisibleColliders(new List<BoxCollider> { col }, f.name.Replace("AuditBuilding ", ""), rep);
                         rep.colliders++;
                         float worst = 0f;
                         foreach (var p in Corners(new Bounds(col.center, col.size)))
@@ -570,6 +651,58 @@ namespace ZS
                         }
                     }
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------ colliders with nothing drawn on them
+        /// <summary>
+        /// A collider you can hit where nothing is drawn: every face of a box collider is sampled (its centre and four
+        /// points half way to its corners) and a drawn surface must lie within 4 cm of the face's plane at one of them.
+        /// A collider none of whose faces meets a drawn surface is invisible. (The world stream's map audit counts
+        /// colliders with no triangle inside their bounds shrunk to 80%; a solid wall's mesh lies on its collider's
+        /// faces, not inside it, so that count holds every wall piece that carries its own collider, depending on how
+        /// the building is turned: the lessons index's "never build a rotated object's box from its world bounds".)
+        /// </summary>
+        /// <param name="failed">when given, colliders with nothing drawn on them are only collected there (a first pass
+        /// against the building's own meshes); otherwise they are counted</param>
+        static void InvisibleColliders(List<BoxCollider> cols, string owner, Report rep, List<BoxCollider> failed = null)
+        {
+            const int mask = 1 << ProbeLayer;
+            const float near = 0.04f;
+            foreach (var c in cols)
+            {
+                if (!c || c.isTrigger || !c.enabled || !c.gameObject.activeInHierarchy || c.gameObject.layer == ProbeLayer) continue;
+                if ((Layers.WorldMask & (1 << c.gameObject.layer)) == 0) continue;
+                var t = c.transform;
+                Vector3 w = t.TransformPoint(c.center);
+                var ext = new[] { t.TransformVector(new Vector3(c.size.x * 0.5f, 0, 0)), t.TransformVector(new Vector3(0, c.size.y * 0.5f, 0)), t.TransformVector(new Vector3(0, 0, c.size.z * 0.5f)) };
+                int faces = 0, covered = 0;
+                for (int a = 0; a < 3; a++)
+                {
+                    Vector3 u = ext[(a + 1) % 3], v = ext[(a + 2) % 3];
+                    if (u.magnitude * v.magnitude * 4f < 0.01f || ext[a].sqrMagnitude < 1e-8f) continue;
+                    foreach (int s in new[] { 1, -1 })
+                    {
+                        Vector3 n = ext[a].normalized * s, fc = w + ext[a] * s;
+                        faces++;
+                        foreach (var (pu, pv) in new[] { (0f, 0f), (0.5f, 0.5f), (-0.5f, 0.5f), (0.5f, -0.5f), (-0.5f, -0.5f) })
+                        {
+                            Vector3 p = fc + u * pu + v * pv;
+                            if (Physics.Raycast(p + n * near, -n, near * 2f, mask, QueryTriggerInteraction.Ignore) ||
+                                Physics.Raycast(p - n * near, n, near * 2f, mask, QueryTriggerInteraction.Ignore)) { covered++; break; }
+                        }
+                    }
+                }
+                if (faces == 0) continue;
+                if (failed != null) { if (covered == 0) failed.Add(c); else rep.collidersFaceChecked++; continue; }
+                rep.collidersFaceChecked++;
+                if (covered > 0) continue;
+                rep.collidersInvisible++;
+                string kind = owner.Split('_', ' ', '(', '/')[0];
+                if (owner.Contains("/")) kind = owner.Substring(owner.LastIndexOf('/') + 1).Split('_', ' ', '(')[0];
+                rep.invisibleBy.TryGetValue(kind, out int k0);
+                rep.invisibleBy[kind] = k0 + 1;
+                rep.Note($"collider {c.name} of {owner} ({c.size.x:0.00} x {c.size.y:0.00} x {c.size.z:0.00} m at {w}) has nothing drawn within {near * 100f:0} cm of any face");
             }
         }
 

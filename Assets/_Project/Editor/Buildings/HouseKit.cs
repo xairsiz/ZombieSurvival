@@ -209,7 +209,10 @@ namespace ZS.EditorTools
                 if (lods.Count == 0) return;
                 var lg = root.GetComponent<LODGroup>();
                 if (!lg) lg = root.gameObject.AddComponent<LODGroup>();
-                lg.fadeMode = LODFadeMode.None;
+                // rework 3 (item 17): the switches popped (fadeMode None) and read as textures glitching while walking;
+                // the levels now cross-fade (ZS/Toon has the LOD_FADE_CROSSFADE variant, URP's cross-fade is on)
+                lg.fadeMode = LODFadeMode.CrossFade;
+                lg.animateCrossFading = true;
                 lg.SetLODs(lods.ToArray());
                 lg.RecalculateBounds();
             }

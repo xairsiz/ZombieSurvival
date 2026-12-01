@@ -33,7 +33,7 @@ namespace ZS.Tests
             return roots;
         }
 
-        [UnityTest]
+        [UnityTest, Timeout(900000)]   // the whole town is probed: about two minutes in batch mode
         public IEnumerator Buildings_HaveNoFlatPanels_BlockedDoors_FloatingBoards_OrStrayColliders()
         {
             yield return null;

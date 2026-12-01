@@ -136,11 +136,14 @@ namespace ZS.EditorTools
         {
             var fur = Furniture(root);
             float hw = w * 0.5f, hd = d * 0.5f;
-            // window boarded from the inside, sandbags by the door
+            // window boarded from the inside, sandbags banked under it. MAP010: the bags were a row 0.2 m behind the front
+            // door, across its whole width (x -2.3..-0.6, the door -2.3..-1.0) and with no collider, so the game began
+            // with the way out barred by bags you walked through; they now sit against the front wall between the door
+            // (its trim ends at x -0.9) and the bed (from x 1.2): x -0.83..0.83. The random draws are unchanged.
             for (int i = 0; i < 4; i++)
                 Deco(root, "Board", new Vector3(0.95f, 1.0f + i * 0.36f, hd - InnerFront), new Vector3(1.95f, 0.17f, 0.03f), Boards * ctx.R(0.85f, 1.1f), 0.01f, new Vector3(0, 0, ctx.R(-5f, 5f)));
             for (int i = 0; i < 5; i++)
-                Deco(fur, "Sandbag", new Vector3(-hw + 0.7f + (i % 3) * 0.55f - (i / 3) * 0.27f, 0.2f + (i / 3) * 0.24f, hd - 0.75f), new Vector3(0.55f, 0.24f, 0.32f), new Color(0.62f, 0.56f, 0.42f), 0.1f, new Vector3(0, ctx.R(-8f, 8f), 0));
+                Deco(fur, "Sandbag", new Vector3(-0.55f + (i % 3) * 0.55f + (i / 3) * 0.27f, 0.2f + (i / 3) * 0.24f, hd - InnerFront - 0.17f), new Vector3(0.55f, 0.24f, 0.32f), new Color(0.62f, 0.56f, 0.42f), 0.1f, new Vector3(0, ctx.R(-8f, 8f), 0));
             // somewhere to sleep
             Deco(fur, "Mattress", new Vector3(hw - 1.0f, 0.2f, 3.0f), new Vector3(1.0f, 0.2f, 1.95f), new Color(0.74f, 0.72f, 0.64f), 0.08f);
             Deco(fur, "SleepingBag", new Vector3(hw - 1.0f, 0.34f, 2.75f), new Vector3(0.8f, 0.12f, 1.5f), new Color(0.2f, 0.36f, 0.3f), 0.06f, new Vector3(0, 4, 0));
@@ -158,7 +161,10 @@ namespace ZS.EditorTools
             Chair(fur, new Vector3(-hw + 1.7f, 0.07f, 1.7f), -90, Wood * 0.9f);
             // the map on the wall, with the places that matter circled
             var map = Node(root, "MapBoard", new Vector3(-hw + 0.255f, 1.55f, 3.0f), 90).transform;
-            Deco(map, "Map", Vector3.zero, new Vector3(1.3f, 0.9f, 0.015f), new Color(0.82f, 0.78f, 0.62f), 0.005f, default, 0f);
+            // MAP010: the map was a flat cream box (1.3 x 0.9 m) with red squares, the first flat panel the player saw;
+            // it is a printed town plan now (SignPainter.Map) on a dark board, ringed in red marker
+            Deco(map, "MapBacking", Vector3.zero, new Vector3(1.36f, 0.96f, 0.015f), DarkWood, 0.005f, default, 0f);
+            SignPainter.Face(map, "MapFace", new Vector3(0f, 0f, 0.0085f), Quaternion.identity, 1.3f, 0.9f, SignPainter.Map("MORRISTON", 7, 1.3f / 0.9f));
             for (int i = 0; i < 5; i++)
                 Deco(map, "Paper", new Vector3(ctx.R(-0.5f, 0.5f), ctx.R(-0.3f, 0.3f), 0.012f), new Vector3(0.09f, 0.09f, 0.004f), new Color(0.7f, 0.12f, 0.1f), 0.03f, default, 0f);
             // the crate: always the same basics, so every run starts with a light and a first meal

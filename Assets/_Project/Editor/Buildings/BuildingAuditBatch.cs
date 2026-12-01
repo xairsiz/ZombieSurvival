@@ -59,12 +59,23 @@ namespace ZS.EditorTools
             try
             {
                 Directory.CreateDirectory(ShotDir);
-                EditorSceneManager.OpenScene("Assets/_Project/Scenes/Prototype.unity", OpenSceneMode.Single);
-                LegacyMarkers();
-                Audit("world before", WorldRoots(), 0);
+                // (job full2 crashed in GraffitiKit's font import when the saved world had been opened first: the build
+                // deletes Generated, then re-imports a font the open scene still held. The build now runs first; the
+                // owner's world was audited by full2 before the crash.)
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "-before") >= 0)
+                {
+                    EditorSceneManager.OpenScene("Assets/_Project/Scenes/Prototype.unity", OpenSceneMode.Single);
+                    LegacyMarkers();
+                    Audit("world before", WorldRoots(), 0);
+                }
                 PrototypeBuilder.Build(true);
+                int fade = 0, pop = 0;
+                foreach (var lg in UnityEngine.Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
+                    if (lg.transform.Find("LOD0")) { if (lg.fadeMode == LODFadeMode.CrossFade && lg.animateCrossFading) fade++; else pop++; }
+                Debug.Log($"[Audit] kit LOD groups: {fade} cross-fade (animated), {pop} hard switches");
                 Audit("world after", WorldRoots(), 0);
                 Photos("world");
+                LodPhotos();
                 Screenshots.CaptureAll();
                 EditorApplication.Exit(0);
             }
@@ -73,6 +84,39 @@ namespace ZS.EditorTools
                 Debug.LogException(e);
                 EditorApplication.Exit(1);
             }
+        }
+
+        /// <summary>
+        /// Item 17 (the lead's request): a terraced street photographed from where its first house switches from its
+        /// near to its middle detail level and from the middle to the far one, just inside and just outside each switch
+        /// (the cross-fade animates over half a second in the game; a still shows the two levels it blends).
+        /// </summary>
+        static void LodPhotos()
+        {
+            var groups = new List<LODGroup>();
+            foreach (var lg in UnityEngine.Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
+                if (lg.transform.Find("LOD0") && lg.name.StartsWith("Terrace_0") && !lg.name.Contains("Open")) groups.Add(lg);
+            if (groups.Count == 0) { Debug.LogError("[Audit] no kit terrace for the LOD photos"); return; }
+            groups.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            var g = groups[0];
+            var lods = g.GetLODs();
+            float size = g.size * Mathf.Max(g.transform.lossyScale.x, g.transform.lossyScale.y, g.transform.lossyScale.z);
+            const float fov = 60f;
+            float k = 2f * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            var centre = g.transform.TransformPoint(g.localReferencePoint);
+            Vector3 fwd = g.transform.forward, side = g.transform.right;
+            for (int i = 0; i < lods.Length - 1; i++)
+            {
+                float d = size * QualitySettings.lodBias / (k * lods[i].screenRelativeTransitionHeight);
+                foreach (var (tag, f) in new[] { ("inside", 0.92f), ("outside", 1.08f) })
+                {
+                    // standing on the street, looking along the row at the house
+                    var cam = centre + fwd * 6f + side * (d * f) + Vector3.up * 1.7f;
+                    cam.y = Mathf.Max(cam.y, centre.y + 1.0f);
+                    Screenshots.Shot($"Audit_lod_switch{i}{i + 1}_{tag}_{(d * f):0}m", cam, centre + Vector3.up * 1.5f, fov);
+                }
+            }
+            Debug.Log($"[Audit] LOD photos of {g.name}: size {size:0.0} m, fade {g.fadeMode}, animated {g.animateCrossFading}");
         }
 
         /// <summary>
@@ -165,6 +209,18 @@ namespace ZS.EditorTools
                 spots.Add(($"door{doorShots}_{n}_out", c + t.forward * 3.2f + t.right * 0.4f + Vector3.up * 0.5f, c));
                 spots.Add(($"door{doorShots}_{n}_in", c - t.forward * 2.6f - t.right * 0.3f + Vector3.up * 0.5f, c));
                 doorShots++;
+            }
+            // one front door of each enterable kit building type, from the street and from the hall
+            var kitKinds = new HashSet<string>();
+            foreach (var t in all)
+            {
+                if (t.name != "DoorMarker" || !t.parent) continue;
+                string hn = t.parent.name;
+                string kind = hn.StartsWith("Safehouse") ? "Safehouse" : hn.StartsWith("Terrace_Open") ? "TerraceOpen" : hn.StartsWith("Shop_") ? "Shop" : hn.StartsWith("Bungalow") ? "Bungalow" : null;
+                if (kind == null || !kitKinds.Add(kind)) continue;
+                Vector3 f = t.parent.forward, r = t.parent.right, c = t.position + Vector3.up * 1.1f;
+                spots.Add(($"kit_{kind}_door_out", c + f * 4f + r * 0.6f + Vector3.up * 0.5f, c));
+                spots.Add(($"kit_{kind}_door_in", c - f * 2.8f - r * 0.4f + Vector3.up * 0.4f, c - f * 0.2f));
             }
             if (spots.Count == 0) { Debug.LogError($"[Audit] {id}: no AuditBuilding or AuditDoor markers to photograph"); return; }
             // the first render after the build has stale lighting and fog: throw one away

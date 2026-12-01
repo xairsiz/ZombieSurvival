@@ -809,7 +809,9 @@ namespace ZS.EditorTools.World
                 ModelBuilder.Cyl(fur, "CleanWaterDrum", new Vector3(-hw + 0.6f + i * 0.5f, 0.42f, -hd + 0.5f), 0.22f, 0.7f, new Color(0.2f, 0.4f, 0.62f), default, 1f, 0.3f);
             // MAP010: on the side wall's inner face (-hw + 0.3); it stood 2.25 cm off it
             var map = BuildKit.Node(t, "MapBoard", new Vector3(-hw + 0.3f + 0.0075f, 1.55f, 1.6f), 90).transform;
-            Deco(map, "Map", Vector3.zero, new Vector3(1.3f, 0.9f, 0.015f), new Color(0.82f, 0.78f, 0.62f), 0.005f, default, 0f);
+            // MAP010: a printed, marked-up map instead of a flat cream box
+            Deco(map, "MapBacking", Vector3.zero, new Vector3(1.36f, 0.96f, 0.015f), new Color(0.24f, 0.17f, 0.11f), 0.005f, default, 0f);
+            SignPainter.Face(map, "MapFace", new Vector3(0f, 0f, 0.0085f), Quaternion.identity, 1.3f, 0.9f, SignPainter.Map("CWMTAWE", 11, 1.3f / 0.9f));
             for (int i = 0; i < 5; i++)
                 Deco(map, "Paper", new Vector3(C.R(-0.5f, 0.5f), C.R(-0.3f, 0.3f), 0.012f), new Vector3(0.09f, 0.09f, 0.004f), new Color(0.7f, 0.12f, 0.1f), 0.03f, default, 0f);
             BuildKit.Node(t, "Safehouse_riverside", new Vector3(0f, 0.12f, 0.8f), 0f).AddComponent<SpawnMarker>();
