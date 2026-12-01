@@ -77,8 +77,9 @@ namespace ZS.EditorTools
             // a worn British tarmac grey (0.23 became pure black under the overhaul's grade)
             var roadMat = MaterialLibrary.Toon(new Color(0.36f, 0.355f, 0.35f), 0f);
             var kerbMat = MaterialLibrary.Toon(new Color(0.55f, 0.55f, 0.52f), 0f);
-            var whiteMat = MaterialLibrary.Toon(new Color(0.85f, 0.85f, 0.82f), 0f);
-            var yellowMat = MaterialLibrary.Toon(new Color(0.85f, 0.72f, 0.2f), 0f);
+            // worn paint, not flat colour (rework 2: the style audit counted the old Toon lines as FLAT surfaces)
+            var whiteMat = World.GroundKit.RoadPaint("White", new Color(0.9f, 0.9f, 0.87f), PrefabBaker.GenDir);
+            var yellowMat = World.GroundKit.RoadPaint("Yellow", new Color(0.92f, 0.74f, 0.18f), PrefabBaker.GenDir);
             rb.BuildMeshes(ctx.roads, roadMat, kerbMat, whiteMat, yellowMat);
             // asphalt and kerbs become one textured mesh per street
             MeshCombiner.Context = "Roads";
@@ -943,9 +944,9 @@ namespace ZS.EditorTools
             // wheelie bins in front of houses
             // (a few tries along the frontage, never on the doorstep)
             // rework 2: Swansea's kerbside is bags, not wheelie bins (research W6: 0-1 bins per 100 m); about one house
-            // in nine keeps one out front
+            // in seventeen keeps one out front (build 10's density audit: 0.12 gave 1.9 a 100 m of terrace)
             foreach (var h in houses)
-                if (ctx.Chance(0.12f))
+                if (ctx.Chance(0.06f))
                 {
                     Vector2 toRoad = (h.front - h.fp.c).normalized;
                     for (int tryBin = 0; tryBin < 5; tryBin++)
@@ -1506,8 +1507,9 @@ namespace ZS.EditorTools
                     blocks++;
                 }
             }
-            if (!InWorld) BuildSkirt(border.transform);
-            Debug.Log($"[Morriston] map edge: {(InWorld ? "open to the world around it" : "walls solid to cars")}, {blocks} roadblocks where roads meet the edge{(InWorld ? "" : ", a skirt of land outside")}");
+            // (the vertex-colour "MapSkirt" of land outside the standalone town map is retired, plan rule R12: the open
+            // world's terrain tiles surround the town, and the standalone map ends at its border walls)
+            Debug.Log($"[Morriston] map edge: {(InWorld ? "open to the world around it" : "walls solid to cars")}, {blocks} roadblocks where roads meet the edge");
         }
 
         // ------------------------------------------------------------------ the remaster's open world (WorldBuilder) reads these
@@ -1517,64 +1519,5 @@ namespace ZS.EditorTools
         public static GameObject Prefab(string name) => P != null && P.TryGetValue(name, out var p) ? p : null;
         public static List<GameObject> PrefabList(string list) => PL.TryGetValue(list, out var l) ? l : null;
         public static float CrownOf(GameObject prefab) => prefab ? CrownRadius(prefab) : 4.5f;
-
-        /// <summary>
-        /// Land beyond the terrain, out to 1.5 km: it starts at the terrain's own edge height (no seam), then rises
-        /// into rolling hills, like the Swansea valley sides. No collider: the border walls keep everyone in.
-        /// </summary>
-        static void BuildSkirt(Transform parent)
-        {
-            const float cell = 32f, half = TerrainBuilder.Size * 0.5f, outer = 1536f;
-            int n = Mathf.RoundToInt(outer * 2f / cell);
-            var verts = new List<Vector3>(); var cols = new List<Color>(); var tris = new List<int>();
-            var index = new Dictionary<(int, int), int>();
-            int V(int ix, int iz)
-            {
-                if (index.TryGetValue((ix, iz), out int v)) return v;
-                float x = -outer + ix * cell, z = -outer + iz * cell;
-                float cx = Mathf.Clamp(x, -half, half), cz = Mathf.Clamp(z, -half, half);
-                float d = Mathf.Max(Mathf.Abs(x) - half, Mathf.Abs(z) - half);       // metres beyond the terrain
-                float h = tb.Height(Mathf.Clamp(cx, -half + 1f, half - 1f), Mathf.Clamp(cz, -half + 1f, half - 1f));
-                if (d > 0f)
-                {
-                    float hills = Mathf.SmoothStep(0f, 1f, d / 700f) * 38f;
-                    float roll = (Mathf.PerlinNoise(x * 0.004f + 3f, z * 0.004f + 9f) - 0.4f) * 22f * Mathf.SmoothStep(0f, 1f, d / 250f);
-                    h += hills + roll;
-                }
-                verts.Add(new Vector3(x, h - (d > 0f ? 0.05f : 0f), z));
-                float shade = Mathf.Lerp(1f, 0.82f, Mathf.Clamp01(d / 900f)) * (0.92f + 0.16f * Mathf.PerlinNoise(x * 0.02f, z * 0.02f));
-                cols.Add(new Color(0.33f * shade, 0.42f * shade, 0.22f * shade, 1f));
-                index[(ix, iz)] = verts.Count - 1;
-                return verts.Count - 1;
-            }
-            for (int iz = 0; iz < n; iz++)
-            for (int ix = 0; ix < n; ix++)
-            {
-                float x0 = -outer + ix * cell, z0 = -outer + iz * cell;
-                // only cells wholly outside the terrain square (the 32 m grid lines up with its 512 m edges)
-                bool inside = x0 >= -half && x0 + cell <= half && z0 >= -half && z0 + cell <= half;
-                if (inside) continue;
-                int a = V(ix, iz), b = V(ix + 1, iz), c = V(ix, iz + 1), dd = V(ix + 1, iz + 1);
-                tris.Add(a); tris.Add(c); tris.Add(b);
-                tris.Add(b); tris.Add(c); tris.Add(dd);
-            }
-            var mesh = new Mesh { name = "MapSkirt", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.SetVertices(verts); mesh.SetColors(cols); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            var go = new GameObject("MapSkirt");
-            go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            go.layer = Layers.IgnoreRaycast;
-            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
-            // mesh and material as assets, so the saved scene keeps them
-            PrototypeBuilder.EnsureFolder($"{PrefabBaker.GenDir}/Meshes");
-            PrototypeBuilder.EnsureFolder($"{PrefabBaker.GenDir}/Materials");
-            AssetDatabase.CreateAsset(mesh, $"{PrefabBaker.GenDir}/Meshes/MapSkirt.asset");
-            var mat = new Material(MaterialLibrary.VertexColorToon(0f)) { name = "MapSkirt" };
-            AssetDatabase.CreateAsset(mat, $"{PrefabBaker.GenDir}/Materials/MapSkirt.mat");
-            mr.sharedMaterial = mat;
-        }
     }
 }

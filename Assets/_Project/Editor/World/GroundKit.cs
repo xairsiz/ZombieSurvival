@@ -17,7 +17,7 @@ namespace ZS.EditorTools.World
         const string ArtDir = "Assets/_Project/Art/Rework2/world/Ground";
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
-        public static void Reset() => mats.Clear();
+        public static void Reset() { mats.Clear(); roadPaint = null; }
 
         static Texture2D Tex(string set, string file, bool normal, bool srgb)
         {
@@ -69,6 +69,62 @@ namespace ZS.EditorTools.World
             var sc = new Vector2(1f / tileMetres, 1f / tileMetres);
             m.SetTextureScale("_BaseMap", sc);
             m.mainTextureScale = sc;
+            mats[key] = m;
+            return m;
+        }
+
+        static Texture2D roadPaint;
+
+        /// <summary>
+        /// Worn road paint (white or yellow lines): bright paint with a little grain, scuffed off in small pits where the
+        /// tarmac shows through (alpha-clipped). The style audit counted the old flat-colour lines as FLAT surfaces.
+        /// Line meshes carry planar UVs in metres; one texture covers 2 m. Not named "Ground_": the map test tells the
+        /// carriageway from the pavement by that prefix.
+        /// </summary>
+        public static Material RoadPaint(string name, Color colour, string genDir)
+        {
+            string key = "RoadPaint_" + name;
+            if (mats.TryGetValue(key, out var m) && m) return m;
+            if (!roadPaint)
+            {
+                string path = $"{genDir}/Materials/RoadPaint.png";
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+                const int N = 512;
+                var rnd = new System.Random(1008);
+                var waves = new List<(float fx, float fy, float ph)>();
+                for (int k = 0; k < 8; k++) waves.Add((rnd.Next(3, 24), rnd.Next(3, 24) * (rnd.Next(2) == 0 ? 1 : -1), (float)rnd.NextDouble() * 6.283f));
+                var px = new Color32[N * N];
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = x / (float)N, v = y / (float)N, wear = 0f;
+                    foreach (var w in waves) wear += Mathf.Sin(6.283f * (w.fx * u + w.fy * v) + w.ph);
+                    wear = wear / waves.Count + ((float)rnd.NextDouble() - 0.5f) * 0.35f;
+                    bool pit = wear > 0.36f;                                   // about one part in eight scuffed off
+                    float l = 0.88f + ((float)rnd.NextDouble() - 0.5f) * 0.08f - Mathf.Max(0f, wear) * 0.12f;
+                    byte b = (byte)Mathf.RoundToInt(Mathf.Pow(Mathf.Clamp01(l), 1f / 2.2f) * 255f);
+                    px[y * N + x] = new Color32(b, b, b, pit ? (byte)0 : (byte)255);
+                }
+                var tex = new Texture2D(N, N, TextureFormat.RGBA32, true);
+                tex.SetPixels32(px);
+                File.WriteAllBytes(Path.GetFullPath(path), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (ti) { ti.sRGBTexture = true; ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 8; ti.SaveAndReimport(); }
+                roadPaint = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = key, enableInstancing = true };
+            m.SetTexture("_BaseMap", roadPaint);
+            m.SetColor("_BaseColor", colour);
+            m.SetFloat("_Smoothness", 0.3f);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_AlphaClip", 1f);
+            m.SetFloat("_Cutoff", 0.5f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "TransparentCutout");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            m.SetTextureScale("_BaseMap", new Vector2(0.5f, 0.5f));
             mats[key] = m;
             return m;
         }

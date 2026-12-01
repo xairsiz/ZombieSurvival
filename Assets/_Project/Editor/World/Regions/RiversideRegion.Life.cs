@@ -363,7 +363,8 @@ namespace ZS.EditorTools.World
             // shadows go cool, not black (art bible A2): lift the darks so a shaded facade under a bright sky keeps its
             // stone, and nudge them towards the riverside's blue shadow colour
             var smh = profile.Add<ShadowsMidtonesHighlights>(true);
-            smh.shadows.Override(new Vector4(0.97f, 1f, 1.06f, 0.3f));
+            // (art stream, rework 2: +0.3 read milky, the whole section washed out; +0.05 keeps the cool tint)
+            smh.shadows.Override(new Vector4(0.97f, 1f, 1.06f, 0.05f));
             smh.midtones.Override(new Vector4(1f, 1f, 1f, 0.06f));
             smh.shadowsStart.Override(0f); smh.shadowsEnd.Override(0.32f);
             var lgg = profile.Add<LiftGammaGain>(true); lgg.lift.Override(new Vector4(1f, 1f, 1.02f, 0.035f)); lgg.gamma.Override(new Vector4(1f, 1f, 1f, 0.05f));

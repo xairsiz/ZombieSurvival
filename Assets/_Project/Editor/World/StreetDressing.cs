@@ -76,11 +76,21 @@ namespace ZS.EditorTools.World
             return g == float.MinValue || Physics.CheckSphere(new Vector3(p.x, g + 0.75f, p.y), r, ~0, QueryTriggerInteraction.Ignore);
         }
 
+        // where the floor decals went (build 10: the city's 8,649 decals could hardly be seen in its street photos)
+        static int floorTries, floorNoGround, floorDropped;
+        static float floorHeightSum;
+        static readonly List<string> floorSamples = new List<string>();
+
         static bool Floor(string cell, Vector2 p, float w, float h, float angle, float lift)
         {
+            floorTries++;
             float g = Ground(p.x, p.y);
-            if (g == float.MinValue) return false;
-            return DecalKit.Add(cell, new Vector3(p.x, g, p.y), Vector3.up, w, h, angle, (x, z) => { float y = Ground(x, z); return y == float.MinValue ? g : y; }, lift);
+            if (g == float.MinValue) { floorNoGround++; return false; }
+            if (baseY.HasValue) floorHeightSum += g - baseY.Value;
+            if (floorSamples.Count < 4 && floorTries % 500 == 1) floorSamples.Add($"({p.x:0.0}, {g:0.00}, {p.y:0.0})");
+            bool ok = DecalKit.Add(cell, new Vector3(p.x, g, p.y), Vector3.up, w, h, angle, (x, z) => { float y = Ground(x, z); return y == float.MinValue ? g : y; }, lift);
+            if (!ok) floorDropped++;
+            return ok;
         }
 
         static bool Wall(string cell, Vector2 from, Vector2 dir, float height, float w, float h)
@@ -116,6 +126,7 @@ namespace ZS.EditorTools.World
         {
             rng = new System.Random(seed);
             baseY = groundLevel;
+            floorTries = floorNoGround = floorDropped = 0; floorHeightSum = 0f; floorSamples.Clear();
             all = new List<Street>(streets);
             streets = all;
             Physics.SyncTransforms();
@@ -225,7 +236,10 @@ namespace ZS.EditorTools.World
                 }
             }
             int meshes = DecalKit.Flush(BuildKit.Node(root, "Decals", Vector3.zero).transform, meshAsset);
-            Debug.Log($"[StreetDressing] {parent.name}: {DecalKit.Quads - decalsBefore} decals in {meshes} meshes, {props} props");
+            Debug.Log($"[StreetDressing] {parent.name}: {DecalKit.Quads - decalsBefore} decals in {meshes} meshes, {props} props; " +
+                      $"floor decals tried {floorTries}, no ground {floorNoGround}, dropped on uneven ground {floorDropped}" +
+                      (baseY.HasValue && floorTries > floorNoGround ? $", mean height above street level {floorHeightSum / (floorTries - floorNoGround):0.00} m" : "") +
+                      $", samples {string.Join(" ", floorSamples)}");
             return (DecalKit.Quads - decalsBefore, props);
         }
     }
