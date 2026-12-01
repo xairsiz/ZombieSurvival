@@ -53,7 +53,6 @@ namespace ZS
         float alarmUntil, nextNoise, nextWake;
         bool awake, manualHeads, manualHeadsSet, farAway;
         float[] lastLevel;
-        static AudioClip sirenClip;
         static Texture2D cookie;
 
         void Awake()
@@ -99,14 +98,10 @@ namespace ZS
             if (AlarmSounding) { alarmUntil = Time.time + 20f; return; }
             alarmUntil = Time.time + 20f;
             nextNoise = 0f;
-            if (!siren)
-            {
-                siren = gameObject.AddComponent<AudioSource>();
-                siren.clip = SirenClip();
-                siren.loop = true; siren.playOnAwake = false; siren.spatialBlend = 1f; siren.dopplerLevel = 0f;
-                siren.minDistance = 4f; siren.maxDistance = 110f; siren.rolloffMode = AudioRolloffMode.Linear;
-            }
-            siren.volume = 0.55f * (AudioFX.I ? AudioFX.I.masterVolume : 1f);
+            // a recorded car alarm (rework 2 audio: it was a synthesized two-tone square wave)
+            if (!siren) siren = AudioFX.MakeLoop(gameObject, "car_alarm", 1f, out _);
+            if (!siren) return;
+            siren.volume = 0.7f * (AudioFX.I ? AudioFX.I.masterVolume : 1f);
             siren.Play();
             HitchLog.Note("car alarm");
         }
@@ -235,26 +230,5 @@ namespace ZS
             return cookie;
         }
 
-        /// <summary>A two-tone alarm siren, synthesized once: a warble between two pitches with a hard square edge.</summary>
-        static AudioClip SirenClip()
-        {
-            if (sirenClip) return sirenClip;
-            const int rate = 22050;
-            int n = rate * 2;
-            var data = new float[n];
-            double phase = 0;
-            for (int i = 0; i < n; i++)
-            {
-                float t = i / (float)rate;
-                float f = (t % 0.5f) < 0.25f ? 980f : 760f;
-                phase += f / rate;
-                float sq = (phase % 1.0) < 0.5 ? 1f : -1f;
-                float tri = (float)(4.0 * System.Math.Abs((phase % 1.0) - 0.5) - 1.0);
-                data[i] = (sq * 0.35f + tri * 0.4f) * 0.6f;
-            }
-            sirenClip = AudioClip.Create("car_alarm", n, 1, rate, false);
-            sirenClip.SetData(data, 0);
-            return sirenClip;
-        }
     }
 }

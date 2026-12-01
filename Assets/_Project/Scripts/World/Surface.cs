@@ -61,8 +61,11 @@ namespace ZS
         {
             switch (k)
             {
-                case Kind.Grass: case Kind.Dirt: return "step_grass";
+                // rework 2 audio: a recorded boot step for each surface the game knows
+                case Kind.Grass: return "step_grass";
+                case Kind.Dirt: return "step_dirt";
                 case Kind.Wood: return "step_wood";
+                case Kind.Metal: return "step_metal";
                 default: return "step_concrete";
             }
         }

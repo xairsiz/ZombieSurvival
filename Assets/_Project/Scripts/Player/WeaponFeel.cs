@@ -328,8 +328,8 @@ namespace ZS
         {
             if (bounces++ > 3 || Time.time < nextTick || c.relativeVelocity.sqrMagnitude < 0.6f) return;
             nextTick = Time.time + 0.06f;
-            // brass rings high and short; a plastic hull only ticks
-            AudioFX.Play("impact_metal", transform.position, hull ? 0.12f : 0.22f / (1 + bounces), hull ? 1.25f : Random.Range(2.3f, 2.8f), 0.08f, 12f);
+            // a recorded brass case or plastic hull landing on what it hit (rework 2 audio: was a pitched-up metal impact)
+            GunSound.Casing(transform.position, c.collider, hull, c.relativeVelocity.magnitude, bounces);
         }
     }
 }

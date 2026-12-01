@@ -651,26 +651,12 @@ namespace ZS
             float d = FlatDistance(player.position);
             if (d < 10f || d > 75f) return;
             Vector3 at = transform.position + Vector3.up * 1.6f;
-            switch (variant)
-            {
-                case ZombieVariant.Brute:
-                    AudioFX.Play("zombie_screech", at, 1f, 0.62f, 0.05f, 85f);
-                    AudioFX.Play("body_fall", transform.position, 0.45f, 0.55f, 0.05f, 50f);
-                    break;
-                case ZombieVariant.Giant:
-                    AudioFX.Play("zombie_screech", at, 1f, 0.45f, 0.04f, 110f);
-                    AudioFX.Play("body_fall", transform.position, 0.8f, 0.42f, 0.05f, 80f);
-                    break;
-                case ZombieVariant.Hound:
-                    AudioFX.Play("zombie_screech", at, 0.85f, 1.75f, 0.06f, 80f);
-                    break;
-                case ZombieVariant.Blind:
-                    AudioFX.Play("zombie_idle", at, 0.7f, 1.45f, 0.06f, 50f);
-                    break;
-                case ZombieVariant.Runner:
-                    if (IsChasing || Rushing) AudioFX.Play("zombie_screech", at, 0.9f, 1.2f, 0.08f, 75f);
-                    break;
-            }
+            // each special's own recorded call (rework 2 audio: ZombieAudio), not one screech pitched up and down
+            if (variant == ZombieVariant.Runner && !(IsChasing || Rushing)) return;
+            if (variant != ZombieVariant.Brute && variant != ZombieVariant.Giant && variant != ZombieVariant.Hound && variant != ZombieVariant.Blind && variant != ZombieVariant.Runner) return;
+            string cue = ZombieAudio.CueKey(variant, out float cuePitch);
+            AudioFX.Play(cue, at, 1f, cuePitch, 0.03f, variant == ZombieVariant.Giant ? 110f : 85f);
+            if (variant == ZombieVariant.Brute || variant == ZombieVariant.Giant) AudioFX.Play("zombie_step_heavy", transform.position, 0.8f, 1f, 0.03f, 60f);
         }
 
         /// <summary>Plays a zombie sound; brutes are deeper, runners higher.</summary>
@@ -679,10 +665,10 @@ namespace ZS
 
         void ZombieVoice(string clip, float volume)
         {
-            // every zombie has its own voice: the same recordings at a pitch that differs per individual
-            if (voice < 0f) voice = Random.Range(0.86f, 1.14f);
-            float pitch = variant == ZombieVariant.Giant ? 0.6f : variant == ZombieVariant.Brute ? 0.75f : variant == ZombieVariant.Runner ? 1.18f : variant == ZombieVariant.Blind ? 1.3f : variant == ZombieVariant.Hound ? 1.55f : 1f;
-            AudioFX.PlayVariant(clip, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.05f, 32f);
+            // every zombie has its own voice: its type's recorded bank (ZombieAudio), within a semitone per individual
+            if (voice < 0f) voice = Random.Range(0.94f, 1.06f);
+            string key = ZombieAudio.VoiceKey(clip, variant, out float pitch);
+            AudioFX.PlayVariant(key, transform.position + Vector3.up * 1.6f, volume, pitch * voice, 0.03f, 40f);
         }
 
         float FlatDistance(Vector3 p)
@@ -930,7 +916,7 @@ namespace ZS
                     else if (d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
                         playerStats.TakeDamage(damage, transform.position, bleedChance);
-                        AudioFX.PlayVariant("hit_flesh", player.position + Vector3.up, 0.7f, 0.85f);
+                        AudioFX.PlayVariant("zhit_attack", player.position + Vector3.up, 0.8f);   // the claw: cloth and skin (rework 2 audio)
                         ZombieDirector.I?.OnPlayerHurt(damage);
                     }
                 }

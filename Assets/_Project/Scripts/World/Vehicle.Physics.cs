@@ -590,7 +590,7 @@ namespace ZS
             bool frontal = Vector3.Dot(dir, transform.forward) > 0.5f;
             if (damage && impact > 8f) damage.AddCrack();
             if (lights && frontal && impact > 6.5f) lights.BreakHeadlight();
-            AudioFX.Play("car_crash", at, Mathf.Clamp01(impact / 10f), 1f, 0.1f, 80f);
+            AudioFX.Play(impact > 8f ? "car_impact_heavy" : "car_impact_medium", at, Mathf.Clamp01(impact / 10f), 1f, -1f, 80f);
             NoiseSystem.Emit(at, 60f);
             condition = Mathf.Max(0f, condition - impact * 0.005f);
             if (driver) driver.Punch(Random.Range(-6f, 6f));

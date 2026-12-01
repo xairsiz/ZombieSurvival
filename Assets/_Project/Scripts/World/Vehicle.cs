@@ -58,14 +58,12 @@ namespace ZS
         public bool diesel;
 
         Cockpit cockpit;
-        AudioSource engineDrive;   // the second engine layer: on throttle and at revs (AUD002)
         bool cockpitView, doorShut, cranked, keyed;
         Vector3 camStartPos; Quaternion camStartRot;
         PlayerController driver;
         Rigidbody body;
         NavMeshObstacle obstacle;
         Collider[] own;
-        AudioSource engine;
         float yaw, noiseTimer, hitSoundTimer, warnTimer;
         float lookYaw, lookPitch, lookIdle;   // free look around the car while driving
         float steer;                          // where the steering wheel is (-1..1), eased from the keys
@@ -313,7 +311,6 @@ namespace ZS
             SettlePhysics();          // brakes to rest on its springs, then sleeps as a parked (kinematic) car
             StopEngineAudio();
             if (obstacle) obstacle.enabled = true;
-            AudioFX.Play("car_off", transform.position, 0.7f);
             AudioFX.Play("car_door", transform.position, 0.8f, 0.9f);
         }
 
@@ -335,60 +332,15 @@ namespace ZS
         string StartClip => diesel ? "car_start_diesel" : "car_start";
 
         /// <summary>
-        /// The engine is two real recordings (sixth playtest; AUD002): its idle, and the same engine working harder,
-        /// each a seamless loop. The idle carries the sound near idle revs, the working loop takes over with revs and
-        /// throttle; each is pitched by how far the revs are from where it was recorded.
+        /// The car's sound (rework 2 audio, AUD8): VehicleAudio plays this car's class of real engine loops by revs and
+        /// load, the tyres, wind, bumps and crashes. It reads this car's public state; the synthesized firing-pulse
+        /// layer (VehicleEngineSynth) and the old two-loop mix are gone.
         /// </summary>
-        AudioLowPassFilter engineFilter;
-        VehicleEngineSynth engineSynth;
-        float load;
-        Transform engineAudio;
+        public VehicleAudio Audio => VehicleAudio.For(this);
 
-        void EnsureEngineAudio()
-        {
-            // the engine's sources live on a child under the bonnet with its own low-pass (a filter acts on every
-            // source on its object, so the skid and the alarm stay on the car itself), plus a synthesized firing-pulse
-            // layer that follows the revs exactly (remaster: one recording pitched across the range sounded thin)
-            if (!engineAudio)
-            {
-                engineAudio = new GameObject("EngineAudio").transform;
-                engineAudio.SetParent(transform, false);
-                engineAudio.localPosition = new Vector3(0f, 0.6f, halfExtents.z * 0.6f);
-                var synthGo = new GameObject("EngineSynth");
-                synthGo.transform.SetParent(engineAudio, false);
-                var ss = synthGo.AddComponent<AudioSource>();
-                ss.playOnAwake = false; ss.loop = true; ss.spatialBlend = 0.4f; ss.dopplerLevel = 0f;
-                ss.minDistance = 4f; ss.maxDistance = 70f; ss.rolloffMode = AudioRolloffMode.Linear;
-                engineSynth = synthGo.AddComponent<VehicleEngineSynth>();
-            }
-            if (engineSynth) engineSynth.Begin();
-            AudioSource Make(string group)
-            {
-                var s = engineAudio.gameObject.AddComponent<AudioSource>();
-                s.loop = true; s.playOnAwake = false; s.spatialBlend = 0.4f;
-                s.minDistance = 4f; s.maxDistance = 90f; s.rolloffMode = AudioRolloffMode.Linear; s.dopplerLevel = 0f;
-                s.clip = AudioFX.Ensure() ? AudioFX.I.Resolve(group, out _) : null;
-                return s;
-            }
-            if (!engine) engine = Make(diesel ? "car_engine_diesel" : "car_engine");
-            if (!engineDrive) engineDrive = Make(diesel ? "car_engine_diesel_drive" : "car_engine_drive");
-            // the low-pass only after its object has a source: Unity refuses an audio filter on an object with none
-            // (every driving test failed on that refusal and the null that followed, 2026-11-30)
-            if (!engineFilter)
-            {
-                engineFilter = engineAudio.gameObject.AddComponent<AudioLowPassFilter>();
-                if (engineFilter) engineFilter.cutoffFrequency = 3000f;
-            }
-            if (engine.clip && !engine.isPlaying) engine.Play();
-            if (engineDrive.clip && !engineDrive.isPlaying) { engineDrive.volume = 0f; engineDrive.Play(); }
-        }
+        void EnsureEngineAudio() => Audio.EngineOn();
 
-        void StopEngineAudio()
-        {
-            if (engine) engine.Stop();
-            if (engineDrive) engineDrive.Stop();
-            if (engineSynth) engineSynth.End();
-        }
+        void StopEngineAudio() { var a = GetComponent<VehicleAudio>(); if (a) a.EngineOff(); }
 
         // ------------------------------------------------------------------ impacts (public state for VehicleAudio)
         public enum ImpactKind { Zombie, RunDown, Crash, Kerb }
@@ -425,7 +377,7 @@ namespace ZS
         {
             if (condition <= 0f) return;
             condition = Mathf.Max(0f, condition - damage * 0.0012f);   // fourth playtest: the car needed more health
-            if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.25f; AudioFX.Play("impact_metal", transform.position, 0.9f, 0.8f, 0.15f, 40f); AddTrauma(0.1f); }
+            if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.25f; AudioFX.Play("car_body_thump", transform.position, 0.9f, 1f, -1f, 40f); AddTrauma(0.1f); }
             if (driver) driver.Punch(Random.Range(-2.5f, 2.5f));
             if (condition <= 0f) Die();
         }
@@ -435,7 +387,6 @@ namespace ZS
             partsNeeded = Mathf.Max(partsNeeded, 2);
             ScaleVelocity(0.3f);
             GameManager.Notify($"The {displayName} is finished. Get out!", UIStyles.Red);
-            AudioFX.Play("car_off", transform.position, 0.9f, 0.7f);
             StopEngineAudio();
         }
 
@@ -463,7 +414,7 @@ namespace ZS
                 if (kb.leftShiftKey.wasPressedThisFrame) ShiftUp();
                 if (kb.leftCtrlKey.wasPressedThisFrame) ShiftDown();
                 if (kb.rKey.wasPressedThisFrame) Restart();
-                if (kb.hKey.wasPressedThisFrame) { AudioFX.Play("car_horn", transform.position, 1f, 1f, 0f, 120f); NoiseSystem.Emit(transform.position, 110f); }
+                if (kb.hKey.wasPressedThisFrame) { AudioFX.Play(diesel ? "car_horn_merc" : "car_horn_bmw", transform.position, 1f, 1f, 0f, 120f); NoiseSystem.Emit(transform.position, 110f); }
                 if (kb.lKey.wasPressedThisFrame && lights) lights.ToggleHeadlights();
                 if (kb.vKey.wasPressedThisFrame && cockpit) { cockpitView = !cockpitView; PreferCockpit = cockpitView; }
                 if (kb.eKey.wasPressedThisFrame && TryExitByKey()) return;
@@ -482,7 +433,7 @@ namespace ZS
                     if (!doorShut && StartSequence >= Cockpit.SeatedAt - 0.2f) { doorShut = true; AudioFX.Play("car_door", transform.position, 0.8f, 0.95f); }
                     if (!keyed && StartSequence >= Cockpit.KeyAt) { keyed = true; AudioFX.Play("car_key", transform.position, 0.6f, 1f, 0f, 12f); }
                     if (!cranked && StartSequence >= Cockpit.CrankAt) { cranked = true; AudioFX.Play(StartClip, transform.position, 0.9f, 1f, 0f, 70f); }
-                    if (StartSequence >= Cockpit.EngineAt && (!engine || !engine.isPlaying)) EnsureEngineAudio();
+                    if (StartSequence >= Cockpit.EngineAt && !Audio.EngineRunning) EnsureEngineAudio();
                     if (StartSequence < Cockpit.EngineAt) { throttle = brake = steerIn = 0f; handbrake = true; }
                     if (StartSequence >= Cockpit.DoneAt) StartSequence = -1f;
                 }
@@ -522,31 +473,7 @@ namespace ZS
             RunDown();
             UpdateSkid();
 
-            // sound and noise: two real engine loops (EnsureEngineAudio). The idle loop was recorded at idle; the
-            // working loop at about 1.25x idle (petrol: its fast idle after starting) or 1.5x (diesel: driving slowly).
-            // Each is pitched by revs over its own recorded revs, and the working loop takes over with revs and throttle.
-            if (engine && engine.isPlaying)
-            {
-                float master = AudioFX.I ? AudioFX.I.masterVolume : 1f;
-                // load (remaster, research E15-16): on load with the throttle in gear, off load when lifting at revs;
-                // a gear change cuts it for its fraction of a second, so the note dips with the shift
-                float gas = Mathf.Clamp01(Mathf.Abs(throttle));
-                if (Shifting) gas = 0f;
-                load = Mathf.MoveTowards(load, gas, dt * (gas > load ? 6f : 3f));
-                float work = Mathf.Clamp01(Mathf.Max((Rpm - idleRpm * 1.15f) / (idleRpm * 1.6f), load * 0.65f));
-                engine.pitch = Mathf.Clamp(Rpm / idleRpm, 0.6f, 2.4f);
-                engine.volume = (1f - work) * 0.6f * master;
-                if (engineDrive && engineDrive.clip)
-                {
-                    engineDrive.pitch = Mathf.Clamp(Rpm / (idleRpm * (diesel ? 1.5f : 1.25f)), 0.6f, 2.9f);
-                    engineDrive.volume = work * (0.38f + 0.37f * load) * master;
-                }
-                else engine.volume = Mathf.Max(engine.volume, 0.45f * master);           // no working loop: the idle carries it
-                // off load the exhaust note is duller (a low-pass that opens with the throttle); the cockpit hears the
-                // engine through the bulkhead, so it is a little duller still
-                if (engineFilter) engineFilter.cutoffFrequency = Mathf.Lerp(InCockpit ? 1500f : 2200f, 16000f, Mathf.Clamp01(load * 0.85f + Rpm / redline * 0.3f));
-                if (engineSynth) engineSynth.Set(Rpm, load, diesel, master * (InCockpit ? 0.2f : 0.16f));
-            }
+            // the engine's sound follows Rpm, GasPedal and Gear in VehicleAudio (rework 2 audio)
             noiseTimer -= dt;
             if (noiseTimer <= 0f && power && !Stalled)
             {
@@ -608,7 +535,7 @@ namespace ZS
                         bool frontal = Vector3.Dot(dir, transform.forward) > 0.5f;
                         if (damage && impact > 8f) damage.AddCrack();
                         if (lights && frontal && impact > 6.5f) lights.BreakHeadlight();
-                        AudioFX.Play("car_crash", pos, Mathf.Clamp01(impact / 10f), 1f, 0.1f, 80f);
+                        VehicleAudio.Crash(pos, impact);
                         NoiseSystem.Emit(pos, 60f);
                         condition = Mathf.Max(0f, condition - impact * 0.005f);
                         if (driver) driver.Punch(Random.Range(-6f, 6f));
@@ -705,7 +632,7 @@ namespace ZS
                     ScaleVelocity(1f - mz / (mass + mz) * 0.5f);
                     z.TakeDamage(new DamageInfo { amount = 0f, point = at, direction = dir, melee = true, knockback = 0.9f });
                     LastImpactTier = 0;
-                    if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.2f; AudioFX.Play("impact_metal", at, 0.45f, 0.75f, 0.1f, 25f); }
+                    if (Time.time > hitSoundTimer) { hitSoundTimer = Time.time + 0.2f; AudioFX.Play("car_body_thump", at, 0.45f, 1f, -1f, 25f); }
                     continue;
                 }
                 if (huge && kmh < 40f)
@@ -716,7 +643,8 @@ namespace ZS
                     if (Driven == this && GameManager.I && GameManager.I.Stats) GameManager.I.Stats.TakeDamage(10f, at, 0.1f);
                     z.TakeDamage(new DamageInfo { amount = 2f * kmh, point = at, direction = dir, melee = true, knockback = 0.5f });
                     LastImpactTier = 1;
-                    AudioFX.Play("car_crash", at, 1f, 0.8f, 0.1f, 80f);
+                    AudioFX.Play("car_hit_body", at, 1f, 1f, -1f, 40f);
+                    AudioFX.Play("car_impact_heavy", at, 1f, 1f, -1f, 80f);
                     AddTrauma(0.7f);
                     if (damage) { damage.AddBlood(at, v); damage.AddCrack(); }
                     if (lights) lights.BreakHeadlight();
@@ -733,8 +661,8 @@ namespace ZS
                 condition = Mathf.Max(0f, condition - 2.2e-6f * mz * v * v * Mathf.Sqrt(1500f / Mathf.Max(600f, mass)));
                 LastImpactTier = v < LaunchSpeed ? 1 : 2;
                 // the thud: flesh, and the bonnet's metal on a fast hit
-                AudioFX.Play("body_fall", at, 1f, 0.85f, 0.1f, 40f);
-                if (v >= LaunchSpeed) AudioFX.Play("impact_metal", at, Mathf.Clamp01(v / 14f), 0.7f, 0.1f, 45f);
+                AudioFX.Play("car_hit_body", at, 1f, 1f, -1f, 40f);
+                if (v >= LaunchSpeed) AudioFX.Play("car_impact_medium", at, Mathf.Clamp01(v / 14f), 1f, -1f, 45f);
                 AddTrauma(Mathf.Clamp(0.12f + v * 0.025f, 0f, 0.45f) * (big || huge ? 1.6f : 1f));
                 if (driver) driver.Punch(Random.Range(-1.5f, 1.5f) * Mathf.Clamp01(v / 8f));
                 if (damage)

@@ -1642,8 +1642,10 @@ namespace ZS.Tests
         [UnityTest]
         public IEnumerator GunSounds_EachGunHasItsOwnLayers_AndRoomsSoundDifferent()
         {
-            // third playtest: "all of them sound the same". Every firearm needs its crack, thump and both tails,
-            // the loudness order has to hold, and the safehouse has to count as indoors while the street does not.
+            // third playtest: "all of them sound the same". Every firearm needs its own report, mechanism and both
+            // tails, the loudness order has to hold, and the safehouse has to count as indoors while the street does not.
+            // (Rework 2 audio: the synthesized thump and body layers are gone; tails are recordings, compared on average
+            // length per set because each set holds several takes.)
             var fx = AudioFX.Ensure();
             yield return null;
             var seen = new HashSet<string>();
@@ -1652,17 +1654,16 @@ namespace ZS.Tests
                 if (!w || !w.IsFirearm) continue;
                 var p = GunSound.For(w);
                 seen.Add(p.key);
-                foreach (var g in new[] { "shot_" + p.key, "thump_" + p.key, "body_" + p.key, "tail_out_" + p.key, "tail_in_" + p.key })
+                foreach (var g in new[] { "shot_" + p.key, "tail_out_" + p.key, "tail_in_" + p.key })
                     Assert.IsNotNull(fx.Resolve(g, out _), $"{w.id}: no clip for {g}");
-                if (p.mech != null) Assert.IsNotNull(fx.Resolve(p.mech, out _), $"{w.id}: no clip for {p.mech}");
-                var tOut = fx.Resolve("tail_out_" + p.key, out _);
-                var tIn = fx.Resolve("tail_in_" + p.key, out _);
-                Assert.Greater(tOut.length, tIn.length, $"{w.id}: the outdoor tail should ring longer than the room");
+                if (p.mechGain > 0f) Assert.IsNotNull(fx.Resolve("mech_" + p.key, out _), $"{w.id}: no clip for mech_{p.key}");
+                float Mean(string key) { var e = fx.Manifest.Find(key); float s = 0f; foreach (var c in e.clips) s += c.length; return s / e.clips.Count; }
+                Assert.Greater(Mean("tail_out_" + p.key), Mean("tail_in_" + p.key), $"{w.id}: the outdoor tails should ring longer than the room's");
             }
             Assert.GreaterOrEqual(seen.Count, 5, "each gun family should have its own sound set");
             WeaponDefinition W(string id) => gm.database.Get<WeaponDefinition>(id);
             Assert.Greater(GunSound.For(W("deagle")).gain, GunSound.For(W("glock")).gain, "a Desert Eagle is louder than a Glock");
-            Assert.Greater(GunSound.For(W("pump_shotgun")).thump, GunSound.For(W("uzi")).thump);
+            Assert.Greater(GunSound.For(W("pump_shotgun")).gain, GunSound.For(W("uzi")).gain);
 
             var inside = gm.firstSpawn.position + Vector3.up * 1.6f;
             Assert.IsTrue(GunSound.Indoors(inside), "the safehouse should sound like a room");

@@ -43,9 +43,9 @@ namespace ZS
         public float noiseRadius = 220f;
         public float noiseInterval = 1.5f;
         [Tooltip("Seconds of noise from the start")] public float noiseSeconds = 75f;
-        public string klaxonClip = "car_horn";
+        public string klaxonClip = "crescendo_klaxon";   // rework 2 audio: a recorded industrial klaxon (was a car horn)
         public float klaxonInterval = 1.4f;
-        public string motorClip = "impact_metal";
+        public string motorClip = "crescendo_motor";     // a recorded shutter motor (was a bullet-on-metal impact)
 
         public bool Running { get; private set; }
         public bool Done { get; private set; }
