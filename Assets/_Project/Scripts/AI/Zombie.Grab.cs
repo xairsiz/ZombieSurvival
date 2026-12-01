@@ -202,7 +202,11 @@ namespace ZS
             if (to.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-12f * dt));
             // it pulls itself in to arm's length
-            if (d > 0.8f && agent.isOnNavMesh) agent.Move(to / d * Mathf.Min(d - 0.8f, 2f * dt));
+            if (d > 0.8f && agent.isOnNavMesh)
+            {
+                Vector3 step = to / d * Mathf.Min(d - 0.8f, 2f * dt);
+                if (!CrowdsAnother(step)) agent.Move(step);
+            }
             if (Time.time >= grabUntil)
             {
                 // the bite
@@ -215,6 +219,24 @@ namespace ZS
                 nextAttackTime = Time.time + attackCooldown + 0.4f;
                 StartChase();
             }
+        }
+
+        /// <summary>
+        /// Would this step (agent.Move, which skips the agents' avoidance: the lunge and the pull-in of a grab) bring it
+        /// within 0.6 m of another zombie? Stepping apart is always allowed.
+        /// </summary>
+        bool CrowdsAnother(Vector3 step)
+        {
+            Vector3 pos = transform.position, next = pos + step;
+            foreach (var o in All)
+            {
+                if (!o || o == this || o.IsDead) continue;
+                Vector3 a = o.transform.position - next; a.y = 0f;
+                if (a.sqrMagnitude >= 0.36f) continue;
+                Vector3 b = o.transform.position - pos; b.y = 0f;
+                if (a.sqrMagnitude < b.sqrMagnitude) return true;
+            }
+            return false;
         }
 
         void ReleaseGrab()

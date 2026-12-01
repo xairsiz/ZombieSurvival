@@ -49,7 +49,9 @@ namespace ZS
 
         public State CurrentState { get; private set; } = State.Idle;
         public bool IsDead => CurrentState == State.Dead;
-        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab;
+        public bool IsChasing => CurrentState == State.Chase || CurrentState == State.Attack || CurrentState == State.Grab
+            // a rusher that is climbing, thumping its way through or knocked flat (a drag-down sprawl) still comes for you
+            || Rushing && (CurrentState == State.Vault || CurrentState == State.Thump || CurrentState == State.Stagger);
         /// <summary>After you in any way: chasing, holding, thumping its way to you, climbing over, or searching from memory.</summary>
         public bool IsHunting => IsChasing || CurrentState == State.Thump || CurrentState == State.Vault || CurrentState == State.ThumpVehicle || Searching;
         public float AttackAnim { get; private set; } = -1f;
@@ -421,7 +423,7 @@ namespace ZS
                         repathTimer = pd < 10f ? 0.25f : pd < 35f ? 0.5f : 1f;
                         // the blind only know where they last heard or touched you
                         // someone in a car: a place at its panels, never the driver inside it (VEH007)
-                        Vector3 target = VehicleZombies.ChasePoint(this, blind ? lastKnown : ChaseTarget(pd));
+                        Vector3 target = blind ? lastKnown : ChaseTarget(pd);
                         if (pd < 10f || !agent.hasPath || (target - lastPathTarget).sqrMagnitude > 0.6f)
                         {
                             agent.SetDestination(target);
@@ -430,7 +432,8 @@ namespace ZS
                         // the lunge: a burst of speed over the last few metres
                         agent.speed = ChaseSpeedNow * limp * (pd < lungeRange ? lungeBoost : 1f);
                     }
-                    if (player && Time.time >= nextAttackTime && (Vehicle.Driven ? VehicleZombies.InReach(this) : FlatDistance(player.position) <= attackRange && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this))) StartAttack();
+                    // someone in a car is only besieged (ThumpVehicle through ICarSiege, Zombie.Vehicle.cs), never swung at
+                    if (player && !Vehicle.Driven && Time.time >= nextAttackTime && FlatDistance(player.position) <= attackRange && HasLineOfSight(1.0f) && HordeCrowd.MaySwing(this)) StartAttack();
                     break;
                 case State.Attack:
                     UpdateAttack(dt);
@@ -901,7 +904,10 @@ namespace ZS
                 // the lunge: it throws itself the last half metre at you
                 float d = to.magnitude;
                 if (!Vehicle.Driven && AttackAnim > 0.15f && AttackAnim < 0.5f && d > 0.9f && agent.isOnNavMesh)
-                    agent.Move(to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt));
+                {
+                    Vector3 step = to / Mathf.Max(0.01f, d) * Mathf.Min(d - 0.9f, 1.7f * dt);
+                    if (!CrowdsAnother(step)) agent.Move(step);
+                }
             }
             if (!attackHitDone && AttackAnim >= 0.5f)
             {
@@ -911,9 +917,8 @@ namespace ZS
                 {
                     float d = FlatDistance(player.position);
                     Vector3 to = player.position - transform.position; to.y = 0;
-                    // in a car the blow lands on its panel: glass, bonnet, or the driver through a broken window (VEH007)
-                    if (Vehicle.Driven) VehicleZombies.Strike(this, damage);
-                    else if (d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
+                    // a swing never lands on a car or on someone inside one: a driven car is struck only by the siege
+                    if (!Vehicle.Driven && d <= attackRange + 0.6f && Vector3.Angle(transform.forward, to) < 80f && HasLineOfSight(1.2f))
                     {
                         playerStats.TakeDamage(damage, transform.position, bleedChance);
                         AudioFX.PlayVariant("zhit_attack", player.position + Vector3.up, 0.8f);   // the claw: cloth and skin (rework 2 audio)
