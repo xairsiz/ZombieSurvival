@@ -208,26 +208,32 @@ namespace ZS.Tests
             yield return new WaitForSeconds(0.3f);
             int stopsBefore = mv.HitStops;
             float hp = z.health;
-            gm.Player.LookAt(z.transform.position + Vector3.up * 1.3f);
+            // keep the aim on the zombie's head through the whole punch, so both punches are headshots. A punch is a
+            // headshot (x1.5) when the head's centre sits within 14 degrees of the aim (WeaponHandler.MeleeTargets). The
+            // zombie is alive: it walks in and lunges while the punch winds up, its head coming to 0.4 m. With the aim
+            // fixed where it stood, either punch was a headshot at random (jab 6 or 9, hook 12 or 18, the ratio 1.33-3.0;
+            // integration, 2026-12-01), and even an aim kept on its hips met the lunging head 11-13 degrees off the aim
+            // (WeaponHandler.LastMeleeReport). The head is the one spot a tracked aim pins. The test compares the
+            // punches, not where they land.
+            gm.Player.LookAt(HeadOf(z));
             gm.Weapons.StartSwing();
-            yield return new WaitForSeconds(fists.swingTime + 0.1f);
+            yield return TrackHead(z, fists.swingTime + 0.1f);
             float light = hp - z.health;
-            Debug.Log($"[Test] fists hit: {light:0.0} damage, hit-stops {mv.HitStops - stopsBefore}");
+            Debug.Log($"[Test] fists hit: {light:0.0} damage, hit-stops {mv.HitStops - stopsBefore}; at the blow: {gm.Weapons.LastMeleeReport}after: {PunchReport(z)}");
             Assert.Greater(light, 0f, "the punch should land");
             Assert.Greater(mv.HitStops, stopsBefore, "a punch that lands should freeze the arms for a moment");
 
             // the heavy punch (MEL7, RC27): the right hook on the right mouse button, twice the light damage, its own clip
             Assert.IsTrue(mv.HasHook, "the fists should have the right hook");
             yield return new WaitForSeconds(1.0f);
-            // a fresh zombie in the same state as the jab's: since the zombies stream's hit reactions landed, the jab
-            // leaves this one staggered and aware, and a staggered zombie takes extra damage, so the ratio read 3.0
-            // (integration, 2026-12-01). The test compares the punches, not the zombie's state.
+            // a fresh zombie in the same state as the jab's (the jab leaves this one flinching and aware), so the hook
+            // meets the same target the jab did
             var zPos = z.transform.position;
             Object.Destroy(z.gameObject);
             z = Zombie.Spawn(ZombieVariant.Walker, zPos, Quaternion.LookRotation(-dir), null);
             AlwaysAnimate(z);
             yield return new WaitForSeconds(0.3f);
-            gm.Player.LookAt(z.transform.position + Vector3.up * 1.3f);
+            gm.Player.LookAt(HeadOf(z));
             int hooks = mv.Hooks;
             float stamina = gm.Stats.stamina, hp2 = z.health;
             gm.Weapons.StartSwing(true);
@@ -235,11 +241,11 @@ namespace ZS.Tests
             Assert.AreEqual(hooks + 1, mv.Hooks, "the heavy punch should play the hook clip");
             Assert.IsTrue(gm.Weapons.HeavySwing, "the swing should be the heavy one");
             Capture("melee_fists_hook_live_0");
-            yield return new WaitForSeconds(mv.hookHit * 0.8f);
+            yield return TrackHead(z, mv.hookHit * 0.8f);
             Capture("melee_fists_hook_live_1");
-            yield return new WaitForSeconds(mv.hookLength);
+            yield return TrackHead(z, mv.hookLength);
             float heavy = hp2 - z.health;
-            Debug.Log($"[Test] fists hook: {heavy:0.0} damage against {light:0.0} for the jab ({heavy / Mathf.Max(0.01f, light):0.00} x); stamina {stamina:0.0} before; clip {mv.hookLength:0.00} s, blow at {mv.hookHit:0.00} s");
+            Debug.Log($"[Test] fists hook: {heavy:0.0} damage against {light:0.0} for the jab ({heavy / Mathf.Max(0.01f, light):0.00} x); stamina {stamina:0.0} before; clip {mv.hookLength:0.00} s, blow at {mv.hookHit:0.00} s; at the blow: {gm.Weapons.LastMeleeReport}after: {PunchReport(z)}");
             Assert.That(heavy / Mathf.Max(0.01f, light), Is.InRange(1.6f, 2.4f), "the hook should hit about twice as hard as a jab");
             gm.Weapons.StartSwing();
             yield return null;
@@ -452,6 +458,45 @@ namespace ZS.Tests
             var tex = Grab(Camera.main);
             Save(tex, name);
             Object.Destroy(tex);
+        }
+
+        /// <summary>The centre of a zombie's head hit zone (the point the melee headshot cone is measured to).</summary>
+        static Vector3 HeadOf(Zombie z)
+        {
+            foreach (var hz in z.GetComponentsInChildren<HitZone>())
+            {
+                if (!hz.isHead) continue;
+                var c = hz.GetComponent<Collider>();
+                if (c) return c.bounds.center;
+            }
+            return z.transform.position + Vector3.up * 1.55f;
+        }
+
+        /// <summary>Keeps the player's aim on a zombie's head every frame for a while, as a player tracks a target.</summary>
+        IEnumerator TrackHead(Zombie z, float seconds)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end)
+            {
+                if (z && !z.IsDead) gm.Player.LookAt(HeadOf(z));
+                yield return null;
+            }
+        }
+
+        /// <summary>Where a punch landed and why: the region the zombie logged, its state, and how far the aim was from its head.</summary>
+        string PunchReport(Zombie z)
+        {
+            var pivot = gm.Player.cameraPivot;
+            string head = "no head zone";
+            foreach (var hz in z.GetComponentsInChildren<HitZone>())
+            {
+                if (!hz.isHead) continue;
+                var c = hz.GetComponent<Collider>();
+                if (!c) continue;
+                head = $"head {Vector3.Angle(pivot.forward, c.bounds.center - pivot.position):0.0} deg off the aim, {Vector3.Distance(pivot.position, c.bounds.center):0.00} m";
+                break;
+            }
+            return $"region {(z.Reactions ? z.Reactions.LastRegion.ToString() : "?")}, state {z.CurrentState}, unaware {z.Unaware}, pitch {pivot.localEulerAngles.x:0.0}, {head}";
         }
 
         static void AlwaysAnimate(Zombie z)

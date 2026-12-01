@@ -235,9 +235,19 @@ namespace ZS.Tests
             StepTo(0.24f);
             Conditions.Refresh(s);
             Assert.AreEqual(0, Conditions.Severity(Conditions.Sick), "no symptoms in the first quarter");
-            StepTo(0.26f);
+            // the age when the first symptom shows, read on the tick it shows (a quarter-hour step). Reading it after
+            // stepping on to 26% added 1% of the lifespan: a 72-hour infection read 18.7 h and failed about one run
+            // in fifteen (18.5 h, integration, 2026-12-01).
+            int steps = 0;
             Conditions.Refresh(s);
+            while (Conditions.Severity(Conditions.Sick) < 1 && !s.IsDead && steps++ < 400)
+            {
+                s.hunger = s.thirst = 100f;
+                s.Tick(0f, 0.25f, false);
+                Conditions.Refresh(s);
+            }
             Assert.AreEqual(1, Conditions.Severity(Conditions.Sick), "queasy from 25%");
+            Assert.That(s.InfectionProgress, Is.InRange(0.25f, 0.26f), "the first symptom shows at a quarter of the lifespan");
             Assert.That(s.InfectionAgeHours, Is.InRange(12f, 18f + 0.3f), "the first symptom shows 12-18 in-game hours after the bite");
             StepTo(0.51f);
             Conditions.Refresh(s);

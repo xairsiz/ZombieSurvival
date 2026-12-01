@@ -903,7 +903,10 @@ namespace ZS
                         knockback = w.knockback * mastery.KnockbackMultiplier(w) * (i == 0 ? 1f : 0.75f) * (heavySwing ? HeavyDamage : 1f),
                         weapon = w
                     };
+                    bool unaware = tg.zombie.Unaware;
                     bool killed = tg.zombie.TakeDamage(info);
+                    if (i == 0) LastMeleeReport = "";
+                    LastMeleeReport += $"[{i}] {dmg:0.0} dmg{(unaware ? " x1.25 unaware" : "")}, head {tg.head} ({tg.headAngle:0.0} deg off the aim), {tg.dist:0.00} m, aim pitch {Mathf.Atan2(-dir.y, Vector3.ProjectOnPlane(dir, Vector3.up).magnitude) * Mathf.Rad2Deg:0.0} deg, heavy {heavySwing}; ";
                     anyKill |= killed;
                     anyHead |= tg.head;
                     // the blow moves the body where it lands, the swing's way (remaster WC2); a kill holds that body
@@ -949,7 +952,10 @@ namespace ZS
             }
         }
 
-        struct MeleeTarget { public Zombie zombie; public Vector3 point; public float dist; public bool head; }
+        struct MeleeTarget { public Zombie zombie; public Vector3 point; public float dist; public bool head; public float headAngle; }
+        /// <summary>The last melee blow as it landed: per target the damage, headshot, the head's angle off the aim and
+        /// the distance (tests and debugging; the moment of the hit, not after it).</summary>
+        public string LastMeleeReport { get; private set; } = "no melee hit";
         static readonly Collider[] meleeCols = new Collider[96];
         readonly List<MeleeTarget> meleeTargets = new List<MeleeTarget>(8);
 
@@ -982,16 +988,18 @@ namespace ZS
                 float pitch = Mathf.Abs(Mathf.Atan2(to.y, flatTo.magnitude) * Mathf.Rad2Deg - aimPitch);
                 if (d > 0.7f && (side > arc || pitch > 55f)) continue;            // point blank always connects
                 if (Physics.Linecast(origin, p, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;   // a wall in between
-                bool head = hz.isHead && Vector3.Angle(dir, meleeCols[i].bounds.center - origin) < 14f;
+                float headAngle = hz.isHead ? Vector3.Angle(dir, meleeCols[i].bounds.center - origin) : 180f;
+                bool head = headAngle < 14f;
                 int at = meleeTargets.FindIndex(t => t.zombie == hz.owner);
                 if (at >= 0)
                 {
                     var t = meleeTargets[at];
                     t.head |= head;
+                    t.headAngle = Mathf.Min(t.headAngle, headAngle);
                     if (d < t.dist) { t.dist = d; t.point = p; }
                     meleeTargets[at] = t;
                 }
-                else meleeTargets.Add(new MeleeTarget { zombie = hz.owner, point = p, dist = d, head = head });
+                else meleeTargets.Add(new MeleeTarget { zombie = hz.owner, point = p, dist = d, head = head, headAngle = headAngle });
             }
             meleeTargets.Sort((a, b) => a.dist.CompareTo(b.dist));
             if (meleeTargets.Count > max) meleeTargets.RemoveRange(max, meleeTargets.Count - max);

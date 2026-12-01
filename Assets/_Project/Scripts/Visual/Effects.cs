@@ -158,13 +158,29 @@ namespace ZS
 
         Color BloodTint(float darker) => Color.Lerp(BloodThin, BloodDeep, Mathf.Clamp01(darker + Random.Range(-0.15f, 0.15f)));
 
+        // arm's-length spray budget, shared by the sprays of one moment (a blow, a kill)
+        const float NearSprayWindow = 0.15f;
+        const int NearMistBudget = 4, NearDropBudget = 14;
+        float nearSprayFrom = -10f;
+        int nearMist, nearDrops;
+
         /// <summary>A cone of spray: mist puffs and flying drops from a point, along dir with a spread.</summary>
         void Spray(Vector3 at, Vector3 dir, float speed, float spread, int mist, int drops, float mistSize, float dropSize)
         {
             dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.up;
-            // at arm's length (a melee kill's gore) a few puffs read; dozens fogged a tenth of the view (melee stream)
+            // at arm's length (a melee kill's gore) a few puffs read; dozens fogged a tenth of the view (melee stream).
+            // The cap is shared by every spray in the same moment: a melee kill fires three (the blow's spray and the
+            // kill's two), each capped alone, so 9 puffs and 30 drops covered 4.2-5.2% of the view in one frame
+            // (integration, 2026-12-01; the master plan's MEL3 budget is 5%).
             var eye = Camera.main;
-            if (eye && (eye.transform.position - at).sqrMagnitude < 2.5f * 2.5f) { mist = Mathf.Min(mist, 3); drops = Mathf.Min(drops, 10); }
+            if (eye && (eye.transform.position - at).sqrMagnitude < 2.5f * 2.5f)
+            {
+                if (Time.time - nearSprayFrom > NearSprayWindow) { nearSprayFrom = Time.time; nearMist = 0; nearDrops = 0; }
+                mist = Mathf.Min(mist, 3, Mathf.Max(0, NearMistBudget - nearMist));
+                drops = Mathf.Min(drops, 10, Mathf.Max(0, NearDropBudget - nearDrops));
+                nearMist += mist;
+                nearDrops += drops;
+            }
             var ep = new ParticleSystem.EmitParams();
             for (int i = 0; i < mist && bloodMist; i++)
             {
