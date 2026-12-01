@@ -159,6 +159,9 @@ namespace ZS.EditorTools
                 World.WorldBuilder.Build(ctx, world);
             }
             finally { MeshFactory.DefaultBevelSteps = 2; }
+            // the ground is final now: no terrain over or just under a road, no tree off the ground (MAP009)
+            try { World.RoadBed.Seal(); }
+            catch (Exception e) { Debug.LogError($"[RoadBed] failed, the world is kept as built: {e}"); }
             Debug.Log($"[Builder] Map laid out: {ctx.containers.Count} searchable containers (in prefabs), {ctx.lootPoints.Count} loot spawn points");
 
             var player = CreatePlayer(cat, MorristonBuilder.FirstSpawn);

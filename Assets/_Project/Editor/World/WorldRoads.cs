@@ -545,7 +545,9 @@ namespace ZS.EditorTools.World
 
         static void Deck(WRoad r, int a, int z, Transform root, Color concrete)
         {
-            float h = r.Half + 0.6f;
+            // the deck reaches past the road's edge strips (0.3 m, 0.35 m on the dual carriageway) so the parapets stand
+            // on the deck beside the road, not on its edge (map audit: 72 parapet pieces stood on the road mesh)
+            float h = r.Half + (r.dual ? 0.35f : 0.3f) + 0.55f;
             // deck slab under the road: sides and soffit, 1.1 m deep
             var v = new List<Vector3>(); var t = new List<int>();
             for (int i = a; i <= z; i++)

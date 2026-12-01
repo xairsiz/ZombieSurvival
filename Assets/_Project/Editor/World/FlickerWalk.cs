@@ -148,6 +148,20 @@ namespace ZS.EditorTools.World
             float lodBias = QualitySettings.lodBias;
             var sb = new StringBuilder();
             sb.AppendLine($"[FlickerWalk] {tag}: pixels changing > 40/255 per step (A-B: 3 mm forward = z-fighting; A-C: full terrain and LOD detail = terrain through roads / LOD popping)");
+            // reeds, grass and leaves sway with the editor's clock between two renders of one spot: hide them, so a
+            // changed pixel means a surface that changed (the first walk counted the bog's reeds as flicker)
+            var hidden = new List<Renderer>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+            {
+                if (!r.enabled) continue;
+                var m = r.sharedMaterial;
+                string n = (r.name + " " + (m ? m.name : "") + " " + (r.transform.parent ? r.transform.parent.name : "")).ToLowerInvariant();
+                if (n.Contains("reed") || n.Contains("grass") || n.Contains("leaf") || n.Contains("leaves") || n.Contains("foliage") || n.Contains("tree") || n.Contains("shrub") || n.Contains("bush") || n.Contains("twig") || n.Contains("carr") || n.Contains("forestchunk") || n.Contains("smoke") || n.Contains("water"))
+                { r.enabled = false; hidden.Add(r); }
+            }
+            var details = terrs.Select(t => t.drawTreesAndFoliage).ToArray();
+            foreach (var t in terrs) t.drawTreesAndFoliage = false;
+            sb.AppendLine($"  hidden for the walk: {hidden.Count} vegetation, smoke and water renderers, terrain grass and trees");
             // warm-up render (stale globals after a domain reload)
             Grab(cam, new Vector3(0f, 50f, 0f), Quaternion.identity);
             foreach (var (name, pts) in Routes())
@@ -181,6 +195,8 @@ namespace ZS.EditorTools.World
                     foreach (var r in rows.Where(r => keep.Contains(r.step)))
                         Save($"flicker_{tag}_{name}_{(eye > 1.5f ? "walk" : "car")}_{r.step:000}", r.a, r.mz, r.ml);
                 }
+            foreach (var r in hidden) if (r) r.enabled = true;
+            for (int i = 0; i < terrs.Length; i++) terrs[i].drawTreesAndFoliage = details[i];
             UnityEngine.Object.DestroyImmediate(cam.targetTexture);
             UnityEngine.Object.DestroyImmediate(cam.gameObject);
             var path = Path.GetFullPath(Path.Combine(Application.dataPath, $"../Logs/flicker-{tag}.txt"));

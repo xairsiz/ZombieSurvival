@@ -264,8 +264,10 @@ namespace ZS.EditorTools.World
                 var c = Vector2.Lerp(a, b, C.R(0f, 1f)) + nrm * off;
                 float y = GroundAt(c.x, c.y) + r.lift;
                 float rad = C.R(0.5f, 1.8f), stretch = C.R(1.2f, 2.4f);
-                Blob(wet, c, dir, rad * 1.35f, stretch, y + 0.004f, i * 3);
-                Blob(pud, c, dir, rad, stretch, y + 0.007f, i * 3 + 1);
+                // 12 and 18 mm over the road (4 and 7 mm sat within the road mesh's own height error and fought it:
+                // map audit, ninth playtest item 17)
+                Blob(wet, c, dir, rad * 1.35f, stretch, y + 0.012f, i * 3);
+                Blob(pud, c, dir, rad, stretch, y + 0.018f, i * 3 + 1);
                 n++;
             }
             Emit(parent, "WetPatches", wet, mats["wetPatch"], C.origin, false, false);

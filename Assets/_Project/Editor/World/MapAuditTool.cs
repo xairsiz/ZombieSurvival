@@ -57,10 +57,12 @@ namespace ZS.EditorTools.World
                     Write(before, beforeOut);
                     Debug.Log($"[MapAudit] before: {before.Summary()} -> {beforeOut}");
                     before = null;
-                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                    GC.Collect();
+                    Release();
                 }
                 PrototypeBuilder.Build(true);
+                // the build's own objects out of the heap before the audit loads the scene again (lead, 13:40: an audit
+                // and a build in one process left 14 GB in Mono's heap and the next phase crawled for 29 minutes)
+                Release();
                 EditorSceneManager.OpenScene(PrototypeBuilder.ScenePath, OpenSceneMode.Single);
                 var rep = ZS.MapAudit.Run();
                 string path = Write(rep, Arg("-auditOut"));
@@ -99,6 +101,16 @@ namespace ZS.EditorTools.World
                 Screenshots.Shot("W9_high_street_walk", t.position, t.position + t.forward * 30f, 68);
                 Screenshots.Shot("W9_high_street_car", t.position - Vector3.up * 0.5f + t.forward * 20f, t.position + t.forward * 60f - Vector3.up * 0.4f, 68);
             }
+        }
+
+        /// <summary>An empty scene, unused assets unloaded, a full collection: what one phase leaves must not slow the next.</summary>
+        static void Release()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorUtility.UnloadUnusedAssetsImmediate();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
         }
 
         static string Arg(string name)

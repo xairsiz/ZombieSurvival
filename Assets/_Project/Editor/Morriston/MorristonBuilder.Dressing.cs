@@ -97,7 +97,7 @@ namespace ZS.EditorTools
             // nor in a carriageway (ninth playtest item 18): furniture placed from its own street's edge (a sign at a
             // junction mouth, a pole at a bend) can land on the next street's asphalt. It moves to the nearest clear
             // verge within 2.5 m, or is dropped; both are counted in the build log.
-            if (info != null && info.Size.y >= 0.9f && !RoadUse(kit))
+            if (info != null && info.Size.y >= 0.3f && !RoadUse(kit) && !kit.StartsWith("BinBag") && !kit.StartsWith("Litter"))
             {
                 float r = Mathf.Max(0.15f, Mathf.Min(info.Size.x, info.Size.z) * 0.5f) + 0.1f;
                 if (rb.OnAnyCarriageway(p, r))
@@ -459,11 +459,21 @@ namespace ZS.EditorTools
 
         static void BagPile(Transform parent, Vector2 p, float yaw, int n)
         {
+            var laid = new List<Vector3>();
             for (int k = 0; k < n; k++)
             {
                 var q = p + new Vector2(DR(-0.6f, 0.6f), DR(-0.35f, 0.35f));
                 var bag = Kit(parent, DPick(BagKits), q, DR(0f, 360f), "BinBag");
-                if (bag && k > 1 && DC(0.5f)) bag.transform.position += Vector3.up * 0.25f;   // one thrown on top
+                if (!bag) continue;
+                // one thrown on top: onto a bag already in the pile, resting in its top (it was lifted 0.25 m
+                // wherever it fell, and 272 bags floated beside the pile: map audit, ninth playtest item 13)
+                if (k > 1 && DC(0.5f) && laid.Count > 0)
+                {
+                    var under = laid[k % laid.Count];
+                    var off = (new Vector3(q.x, 0f, q.y) - new Vector3(p.x, 0f, p.y)) * 0.2f;
+                    bag.transform.position = new Vector3(under.x + off.x, under.y + 0.34f, under.z + off.z);
+                }
+                else laid.Add(bag.transform.position);
             }
             // Swansea's kerbside food caddy beside half the piles (WLD2: 1-3 per 100 m; build 6 placed none)
             if (DC(0.5f)) Kit(parent, "FoodCaddy", p + new Vector2(DR(0.8f, 1.1f) * (DC(0.5f) ? 1f : -1f), DR(-0.2f, 0.2f)), DR(0f, 360f), "FoodCaddy");

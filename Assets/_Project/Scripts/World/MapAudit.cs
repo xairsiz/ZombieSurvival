@@ -136,7 +136,7 @@ namespace ZS
             if (m && m.renderQueue >= 2900) return Any(mn, "glass", "window") ? Cls.Glass : Cls.Overlay;
             if (Any(mn, "water", "sea_", "river") || Any(gn, "water_")) return Cls.Water;
             if (Any(mn, "glass")) return Cls.Glass;
-            if (Any(mn, "dress_", "decal", "roadpaint", "road_paint", "marking", "puddle", "grime", "blood", "graffiti", "poster", "paint_line", "catseye", "cats_eye")
+            if (Any(mn, "dress_", "decal", "roadpaint", "road_paint", "marking", "puddle", "grime", "blood", "graffiti", "poster", "paint_line", "catseye", "cats_eye", "glow", "pool_")
                 || Any(gn, "dress_", "decal", "roadpaint", "marking", "graffiti", "catseye", "markings", "_lines", "edgeline", "tgt_line", "def_line", "ctrl_line"))
                 return Cls.Overlay;
             if (Any(mn, "leaf", "leaves", "foliage", "grass", "reed", "fern", "bracken", "bush", "shrub", "hedge", "twig", "ivy", "flower", "moss", "crown", "canopy", "birch", "willow", "alder", "conifer", "pine", "oak", "bark")
@@ -166,7 +166,13 @@ namespace ZS
         static bool IsVehicle(Transform t)
         {
             var mr = t.GetComponent<Renderer>();
-            if (mr && mr.sharedMaterial && Any(Lower(mr.sharedMaterial.name), "_wreck", "_burnt", "carpaint", "car_paint")) return true;
+            if (mr && mr.sharedMaterial)
+            {
+                string m = Lower(mr.sharedMaterial.name);
+                // the vehicles stream's car materials, merged into a section's props ("W_paint_Worn", "BusSingle_...")
+                if (Any(m, "_wreck", "_burnt", "carpaint", "car_paint", "cockpit", "bussingle", "busdouble", "wagon_")) return true;
+                if ((m.StartsWith("w_") || m.StartsWith("e_")) && Any(m, "_worn", "_good")) return true;
+            }
             for (var p = t; p; p = p.parent)
             {
                 if (p.gameObject.layer == Layers.Vehicle || p.GetComponent<Vehicle>()) return true;
@@ -375,7 +381,9 @@ namespace ZS
                 if (e.cls == Cls.Overlay || e.cls == Cls.Vegetation || e.cls == Cls.Water || e.cls == Cls.Glass) continue;
                 var b = e.b;
                 if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z || b.min.y > yMax || b.max.y <= best) continue;
-                if (exclude && e.r.transform.IsChildOf(exclude)) continue;
+                // an object's own parts are not its ground, but a road or pavement merged under the same holder (a
+                // section's "Road" node holds its asphalt and its lamp posts) always is
+                if (exclude && e.cls != Cls.Carriageway && e.cls != Cls.Pavement && e.r.transform.IsChildOf(exclude)) continue;
                 if (!e.readable)
                 {
                     // an unreadable model (an imported prop): its bounds' top stands in for its surface
@@ -395,7 +403,12 @@ namespace ZS
         }
 
         // ================================================================== the audit
-        public static Report Run(float zfightStep = 1f)
+        /// <summary>Which checks to run: the roads alone take a minute or two, the whole audit several.</summary>
+        [System.Flags] public enum Pass { Roads = 1, Floating = 2, ZFight = 4, Colliders = 8, All = 15 }
+
+        public static Report Run(float zfightStep = 1f) => Run(Pass.All, zfightStep);
+
+        public static Report Run(Pass passes, float zfightStep = 1f)
         {
             var rep = new Report();
             var t0 = Time.realtimeSinceStartup;
@@ -415,13 +428,13 @@ namespace ZS
             cached = 0;
             BuildCarGrid();
             Debug.Log($"[MapAudit] collected {rs.Count} renderers in {Time.realtimeSinceStartup - t0:0.0}s");
-            Carriageway(rep);
+            if ((passes & Pass.Roads) != 0) Carriageway(rep);
             { var msg = $"carriageway pass {Time.realtimeSinceStartup - t0:0.0}s, {rep.findings.Count} findings"; rep.notes.AppendLine(msg); Debug.Log("[MapAudit] " + msg); }
-            FloatingAndBuried(rep);
+            if ((passes & Pass.Floating) != 0) FloatingAndBuried(rep);
             { var msg = $"floating pass {Time.realtimeSinceStartup - t0:0.0}s, {rep.findings.Count} findings"; rep.notes.AppendLine(msg); Debug.Log("[MapAudit] " + msg); }
-            ZFight(rep, zfightStep);
+            if ((passes & Pass.ZFight) != 0) ZFight(rep, zfightStep);
             { var msg = $"z-fight pass {Time.realtimeSinceStartup - t0:0.0}s, {rep.findings.Count} findings"; rep.notes.AppendLine(msg); Debug.Log("[MapAudit] " + msg); }
-            Colliders(rep);
+            if ((passes & Pass.Colliders) != 0) Colliders(rep);
             { var msg = $"collider pass {Time.realtimeSinceStartup - t0:0.0}s, {rep.findings.Count} findings"; rep.notes.AppendLine(msg); Debug.Log("[MapAudit] " + msg); }
             rs = null; hash = null; byRenderer = null; carGrid = null;
             return rep;
@@ -440,6 +453,7 @@ namespace ZS
                 // building shells stand on footprints the builders keep off the streets; their tens of thousands of
                 // faces per house cost minutes here (the collider pass still sees a building in the road)
                 if (e.building && e.readable && e.mesh.vertexCount > 4000) continue;
+                if (Ancestors(e.r.transform).Contains("/furniture/")) continue;
                 // only near a carriageway
                 if (!NearCarriageway(e.b)) continue;
                 var samples = new List<Vector3>();
@@ -458,11 +472,15 @@ namespace ZS
                 else
                 {
                     var b = e.b;
+                    var o = e.root.position;
+                    bool inside = o.x >= b.min.x && o.x <= b.max.x && o.z >= b.min.z && o.z <= b.max.z;
+                    Vector3 c0 = inside ? new Vector3(o.x, b.min.y, o.z) : new Vector3(b.center.x, b.min.y, b.center.z);
+                    float rad = Mathf.Min(b.extents.x, b.extents.z) * 0.5f;
                     for (int i = 0; i < 5; i++)
                     {
-                        float fx = i == 0 ? 0f : (i & 1) == 0 ? -0.6f : 0.6f, fz = i == 0 ? 0f : i < 3 ? -0.6f : 0.6f;
-                        for (float hy = 0.2f; hy < Mathf.Min(3f, b.size.y); hy += 0.5f)
-                            samples.Add(new Vector3(b.center.x + fx * b.extents.x, b.min.y + hy, b.center.z + fz * b.extents.z));
+                        float fx = i == 0 ? 0f : (i & 1) == 0 ? -rad : rad, fz = i == 0 ? 0f : i < 3 ? -rad : rad;
+                        for (float hy = 0.2f; hy < Mathf.Min(2.1f, b.size.y); hy += 0.5f)
+                            samples.Add(new Vector3(c0.x + fx, b.min.y + hy, c0.z + fz));
                     }
                 }
                 foreach (var s in samples)
@@ -588,10 +606,17 @@ namespace ZS
                 if (Physics.Raycast(new Vector3(b.center.x, b.max.y + 0.2f, b.center.z), Vector3.up, 30f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                 float minGap = float.PositiveInfinity, sunk = float.PositiveInfinity;
                 int samples = 0;
+                // round the object's foot: its origin when that is inside its box (a lamp's post, a tree's trunk), else
+                // its box's middle, within 0.6 m. The first audit sampled the box, which for a lamp reaches out over
+                // the kerb and for a tree out under its crown, and called them floating.
+                var org = root.position;
+                bool foot = org.x >= b.min.x && org.x <= b.max.x && org.z >= b.min.z && org.z <= b.max.z;
+                float cx = foot ? org.x : b.center.x, cz = foot ? org.z : b.center.z;
+                float rad = Mathf.Min(0.6f, Mathf.Min(b.extents.x, b.extents.z) * 0.6f);
                 for (int i = 0; i < 5; i++)
                 {
-                    float fx = i == 0 ? 0f : (i & 1) == 0 ? -0.6f : 0.6f, fz = i == 0 ? 0f : i < 3 ? -0.6f : 0.6f;
-                    float x = b.center.x + fx * b.extents.x, z = b.center.z + fz * b.extents.z;
+                    float fx = i == 0 ? 0f : (i & 1) == 0 ? -1f : 1f, fz = i == 0 ? 0f : i < 3 ? -1f : 1f;
+                    float x = cx + fx * rad, z = cz + fz * rad;
                     float under = Top(x, z, baseY + 0.25f, root, out _, out _);
                     // a surface the object stands on may have only a collider (a boardwalk's planks under a merged deck)
                     if (Physics.Raycast(new Vector3(x, baseY + 0.25f, z), Vector3.down, out var hit, 6f, Layers.WorldMask, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(root))
@@ -674,6 +699,10 @@ namespace ZS
                         foreach (var o in list)
                         {
                             if (o == e || !o.readable || o.vehicle || o.cls == Cls.Vegetation || o.cls == Cls.Glass) continue;
+                            // a model's own parts (a suitcase's clasp on its lid) are its author's business, and two
+                            // building shells against each other are the buildings stream's (MAP010)
+                            if (o.root == e.root && e.root != e.r.transform) continue;
+                            if (o.building && e.building) continue;
                             if (e.cls == Cls.Overlay && o.cls == Cls.Overlay) continue;   // decals over decals blend
                             var b = o.b;
                             if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z || p.y < b.min.y - 0.01f || p.y > b.max.y + 0.01f) continue;

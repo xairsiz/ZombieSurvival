@@ -42,6 +42,9 @@ namespace ZS.EditorTools.World
         {
             foreach (var r in roads)
                 if (r != skip && PolyDist(p, r.pts) < r.width * 0.5f + r.pave + (r.kerbs ? 0.15f : 0f) + margin) return true;
+            // and the open world's roads that cross this tile (the dual carriageway runs along its south edge): the
+            // forest and the valley trees stood on it (map audit, ninth playtest item 18)
+            if (WorldRoads.Roads.Count > 0 && WorldRoads.OnRoad(new Vector2(p.x + C.origin.x, p.y + C.origin.z), margin + 0.5f)) return true;
             return false;
         }
 
@@ -296,11 +299,16 @@ namespace ZS.EditorTools.World
         {
             float front = 3.7f + 0.15f + 1.9f + 0.05f;
             // west side, south to north (shops in 'S:sign|loot|paint|welsh')
+            Log("high street: west row 1");
             Row(-front, HighStreetZ0, -125.5f, true, new[] { "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "S:Valley Stores|lt_store|0|Siop y Cwm - open 7 till late|NEWSAGENT" });
+            Log("high street: west row 2");
             Row(-front, -114.5f, 34.5f, true, new[] { "S:Pritchard & Son|lt_kitchen|1|Cigydd - Family Butchers|BUTCHER", "S:Post Office|lt_store|1|Swyddfa'r Post|NEWSAGENT", "T", "TO", "PUB", "T", "T", "TO", "T", "T", "T", "TO", "T", "T", "T", "T", "T", "T", "T", "T", "T", "T" });
             // east side: shops on the river side, the park gap, the corner by the bridge
+            Log("high street: east row 1");
             Row(front, HighStreetZ0, -45f, false, new[] { "T", "T", "TO", "T", "T", "S:Tawe Fish Bar|lt_kitchen|5|Pysgod a Sglodion|TAKEAWAY", "BANK", "S:Fferyllfa Chemist|lt_clinic|0|Pharmacy|CHEMIST", "T", "TO", "T", "T", "S:Siswrn Hair|lt_house|2|Ladies and Gents|BARBER", "T", "T", "T", "TO", "T", "T", "T", "T", "T", "T", "T", "T", "T" });
+            Log("high street: east row 2");
             Row(front, 28f, 54f, false, new[] { "T", "TO", "T", "T" });
+            Log("high street done");
         }
 
         // the bank: a stone-fronted classical box, closed and shuttered long before all this
@@ -559,6 +567,7 @@ namespace ZS.EditorTools.World
             foreach (var (pos, yaw) in new[] { (new Vector3(0, 0, thw), 0f), (new Vector3(0, 0, -thw), 0f), (new Vector3(thw, 0, 0), 90f), (new Vector3(-thw, 0, 0), 90f) })
                 for (int i = 0; i < 4; i++)
                     Part(tower, "Board", Box(new Vector3(1.05f, 0.05f, 0.32f)), mats["planks"], pos * 0.92f + new Vector3(0, 10.45f + i * 0.55f, 0), new Vector3(35f, yaw, 0), false);
+            Log("chapel: before its sign");
             var tablet = Sign("Seion", "CAPEL SEION", new Color(0.2f, 0.21f, 0.22f), new Color(0.88f, 0.84f, 0.66f), 2.4f / 0.9f, true, "1868");
             SignBoard(tower, new Vector3(0, 3.6f, thw + 0.04f), 2.4f, 0.9f, tablet, mats["trimStone"], 0.08f);
             ArchHead(tower, new Vector3(0, 2.65f, thw), 1.4f, mats["paint2"], mats["brickYellow"]);

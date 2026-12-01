@@ -135,7 +135,9 @@ namespace ZS.EditorTools.World
             Log("roads");
             BuildHighStreet();
             BuildTerraces();
+            Log("terraces");
             BuildChapel();
+            Log("chapel");
             BuildGraveyard();
             BuildManse();
             Log("town");
@@ -160,7 +162,9 @@ namespace ZS.EditorTools.World
             Debug.Log($"[Riverside] built in {(System.DateTime.Now - t0).TotalSeconds:0.0}s");
         }
 
-        void Log(string what) => Debug.Log($"[Riverside] {what}");
+        // timestamped (lead, 13:40): build11 and the buildings stream's full3 both stalled 25-29 minutes after the
+        // Siswrn Hair sign; a future stall names its own place
+        void Log(string what) => Debug.Log($"[Riverside] {System.DateTime.Now:HH:mm:ss} {what}");
 
         /// <summary>Material pass, mesh merge per 64 m cell, tangents for the normal maps, static flags.</summary>
         void Finish()

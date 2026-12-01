@@ -540,6 +540,7 @@ namespace ZS.EditorTools.World
         // ------------------------------------------------------------------ painted signs
         Font signFont;
         Texture2D signFontTex;
+        uint signFontCount;
 
         /// <summary>A painted sign board: lettering rasterised from Barlow Condensed over a paint colour with a fine
         /// border, grime and wear. Returns a material whose texture maps 0-1 over the board.</summary>
@@ -552,7 +553,14 @@ namespace ZS.EditorTools.World
             }
             const int size = 96;
             signFont.RequestCharactersInTexture(text + (sub ?? "") + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'&.-/", size, FontStyle.Normal);
-            signFontTex = ReadableCopy(signFont.material.mainTexture);
+            // a GPU read-back of the font atlas only when the atlas changed (it ran for every sign; with several
+            // editors on the GPU each one can wait, and a build stalled in this span: lead, 13:40)
+            var atlas = signFont.material.mainTexture;
+            if (!signFontTex || atlas.updateCount != signFontCount || signFontTex.width != atlas.width || signFontTex.height != atlas.height)
+            {
+                signFontTex = ReadableCopy(atlas);
+                signFontCount = atlas.updateCount;
+            }
             int H = 192, Wd = Mathf.Clamp(Mathf.RoundToInt(H * aspect), 128, 2048);
             var px = new Color[Wd * H];
             var rng = new System.Random(key.GetHashCode());
