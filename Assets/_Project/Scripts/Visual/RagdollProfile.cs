@@ -21,6 +21,118 @@ namespace ZS
             public bool sphere;           // heads use a sphere
             public float swing;           // joint swing limit (degrees)
             public bool detachable;       // can be torn off by a big hit
+            // rework 3: how far the body's surface (clothes included) stands from the part's axis, in 8 sectors round
+            // it, in the bone's local units (MeasureSkin, at bake time). Empty for bodies that were not measured.
+            public float[] skin;
+        }
+
+        public const int SkinSectors = 8;
+
+        /// <summary>
+        /// The body's surface distance from a part's axis towards a world direction (metres), from the measured sectors;
+        /// fallback when the part was not measured.
+        /// </summary>
+        public static float SkinRadius(in Part part, Vector3 worldDir, float fallback)
+        {
+            if (part.skin == null || part.skin.Length != SkinSectors || !part.bone) return fallback;
+            Vector3 axis = part.center.sqrMagnitude > 1e-8f ? part.center.normalized : Vector3.up;
+            Vector3 d = Vector3.ProjectOnPlane(part.bone.InverseTransformDirection(worldDir), axis);
+            if (d.sqrMagnitude < 1e-8f) return fallback;
+            Basis(axis, out var u, out var v);
+            float a = Mathf.Atan2(Vector3.Dot(d, v), Vector3.Dot(d, u)) * Mathf.Rad2Deg;
+            if (a < 0f) a += 360f;
+            float f = a / (360f / SkinSectors);
+            int i0 = Mathf.FloorToInt(f) % SkinSectors, i1 = (i0 + 1) % SkinSectors;
+            float r = Mathf.Lerp(part.skin[i0], part.skin[i1], f - Mathf.Floor(f));
+            return r > 0f ? r * Mathf.Abs(part.bone.lossyScale.x) : fallback;
+        }
+
+        static void Basis(Vector3 axis, out Vector3 u, out Vector3 v)
+        {
+            u = Vector3.Cross(axis, Mathf.Abs(axis.x) < 0.9f ? Vector3.right : Vector3.forward).normalized;
+            v = Vector3.Cross(axis, u);
+        }
+
+        /// <summary>
+        /// Measures, in the bind pose, how far the skinned meshes' vertices (clothes included) stand from each part's
+        /// axis in 8 sectors round it (the 90th percentile of the vertices that belong to the part's bone or the bones
+        /// under it, between 15% and 85% along it). Editor only (it reads mesh data). A wound is put on this surface:
+        /// placed on the fixed 0.18 m torso capsule, a punch's wound sat 4-6 cm under a bare chest and was not seen.
+        /// </summary>
+        public static void MeasureSkin(RagdollProfile p, IList<SkinnedMeshRenderer> smrs)
+        {
+            if (!p || smrs == null) return;
+            var partOf = new Dictionary<Transform, int>();
+            for (int i = 0; i < p.parts.Count; i++) if (p.parts[i].bone) partOf[p.parts[i].bone] = i;
+            int PartFor(Transform b)
+            {
+                for (var t = b; t; t = t.parent) if (partOf.TryGetValue(t, out int i)) return i;
+                return -1;
+            }
+            var samples = new List<float>[p.parts.Count * SkinSectors];
+            for (int i = 0; i < samples.Length; i++) samples[i] = new List<float>();
+            foreach (var smr in smrs)
+            {
+                if (!smr || !smr.sharedMesh) continue;
+                var mesh = smr.sharedMesh;
+                var bones = smr.bones;
+                var bind = mesh.bindposes;
+                var verts = mesh.vertices;
+                var weights = mesh.boneWeights;
+                if (weights.Length != verts.Length || bind.Length != bones.Length) continue;
+                var boneParts = new int[bones.Length];
+                var toWorld = new Matrix4x4[bones.Length];
+                for (int b = 0; b < bones.Length; b++)
+                {
+                    boneParts[b] = bones[b] ? PartFor(bones[b]) : -1;
+                    toWorld[b] = bones[b] ? bones[b].localToWorldMatrix * bind[b] : Matrix4x4.identity;
+                }
+                for (int vi = 0; vi < verts.Length; vi++)
+                {
+                    var w = weights[vi];
+                    if (w.weight0 < 0.5f || w.boneIndex0 < 0 || w.boneIndex0 >= bones.Length) continue;
+                    int pi = boneParts[w.boneIndex0];
+                    if (pi < 0) continue;
+                    var part = p.parts[pi];
+                    Vector3 world = toWorld[w.boneIndex0].MultiplyPoint3x4(verts[vi]);
+                    Vector3 local = part.bone.InverseTransformPoint(world);          // bone units
+                    Vector3 tip = part.center * 2f;
+                    float len2 = tip.sqrMagnitude;
+                    float t = len2 > 1e-8f ? Vector3.Dot(local, tip) / len2 : 0.5f;
+                    if (t < 0.15f || t > 0.85f) continue;
+                    Vector3 axis = len2 > 1e-8f ? tip / Mathf.Sqrt(len2) : Vector3.up;
+                    Vector3 radial = local - tip * t;
+                    Basis(axis, out var u, out var v);
+                    float a = Mathf.Atan2(Vector3.Dot(radial, v), Vector3.Dot(radial, u)) * Mathf.Rad2Deg;
+                    if (a < 0f) a += 360f;
+                    int s = Mathf.Clamp(Mathf.FloorToInt(a / (360f / SkinSectors)), 0, SkinSectors - 1);
+                    samples[pi * SkinSectors + s].Add(radial.magnitude);
+                }
+            }
+            for (int i = 0; i < p.parts.Count; i++)
+            {
+                var part = p.parts[i];
+                var skin = new float[SkinSectors];
+                int filled = 0;
+                for (int s = 0; s < SkinSectors; s++)
+                {
+                    var l = samples[i * SkinSectors + s];
+                    if (l.Count < 4) continue;
+                    l.Sort();
+                    skin[s] = l[Mathf.Min(l.Count - 1, Mathf.FloorToInt(l.Count * 0.9f))];
+                    filled++;
+                }
+                if (filled < SkinSectors / 2) continue;               // too few vertices: keep the capsule
+                // a sector with no vertices takes its neighbours' mean
+                for (int s = 0; s < SkinSectors; s++)
+                    if (skin[s] <= 0f)
+                    {
+                        float l0 = skin[(s + SkinSectors - 1) % SkinSectors], l1 = skin[(s + 1) % SkinSectors];
+                        skin[s] = l0 > 0f && l1 > 0f ? (l0 + l1) * 0.5f : Mathf.Max(l0, l1);
+                    }
+                part.skin = skin;
+                p.parts[i] = part;
+            }
         }
 
         public List<Part> parts = new List<Part>();
