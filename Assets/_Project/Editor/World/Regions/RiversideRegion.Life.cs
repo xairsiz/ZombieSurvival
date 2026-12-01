@@ -208,6 +208,9 @@ namespace ZS.EditorTools.World
 
         void StreetLamp(Transform p, Vector2 at, float yaw)
         {
+            // rework 2 (MAP008): the street kit's LED column; its arm reaches along +Z like this one's
+            var kit = StreetKit.Has("LampColumn") ? StreetKit.Place(p, "LampColumn", Vector3.zero, 0f, "StreetLamp") : null;
+            if (kit) { kit.transform.SetPositionAndRotation(W(at.x, at.y, 0.17f), Quaternion.Euler(0, yaw, 0)); return; }
             var n = BuildKit.Node(p, "StreetLamp", Vector3.zero).transform;
             n.position = W(at.x, at.y, 0.17f); n.rotation = Quaternion.Euler(0, yaw, 0);
             var col = new MB(); col.Tube(Vector3.zero, 0.09f, 0.06f, 6f, 10, true);

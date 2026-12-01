@@ -158,8 +158,51 @@ namespace ZS.EditorTools
         }
 
         // ------------------------------------------------------------------ meshes
+        // rework 2 (MAP008): a real kerb (125 mm upstand, 150 mm granite top, research W5) and a raised pavement
+        // (concrete flags on the shopping streets, bitmac footway on the terraces, block paving on the odd street)
+        // instead of the old sloped kerb strip and the painted terrain under it
+        public const float KerbUp = 0.125f, KerbTop = 0.15f, PaveWidth = 2.72f;
+        Dictionary<Vector2Int, List<(Road r, int i)>> segGrid;
+
+        void IndexSegments()
+        {
+            segGrid = new Dictionary<Vector2Int, List<(Road, int)>>();
+            foreach (var r in roads)
+            {
+                if (!r.drivable) continue;
+                for (int i = 0; i < r.pts.Count - 1; i++)
+                {
+                    var c = (r.pts[i] + r.pts[i + 1]) * 0.5f;
+                    var k = new Vector2Int(Mathf.FloorToInt(c.x / 20f), Mathf.FloorToInt(c.y / 20f));
+                    if (!segGrid.TryGetValue(k, out var l)) segGrid[k] = l = new List<(Road, int)>();
+                    l.Add((r, i));
+                }
+            }
+        }
+
+        /// <summary>True if p lies on another drivable road's carriageway (plus a margin): pavements and kerbs stop there.</summary>
+        bool OnOtherCarriageway(Vector2 p, Road self, float margin)
+        {
+            var k0 = new Vector2Int(Mathf.FloorToInt(p.x / 20f), Mathf.FloorToInt(p.y / 20f));
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                if (!segGrid.TryGetValue(new Vector2Int(k0.x + dx, k0.y + dy), out var l)) continue;
+                foreach (var (r, i) in l)
+                    if (r != self && OsmData.SegDist(p, r.pts[i], r.pts[i + 1], out _) < r.width * 0.5f + margin) return true;
+            }
+            return false;
+        }
+
         public void BuildMeshes(Transform parent, Material asphalt, Material kerb, Material whiteLine, Material yellowLine)
         {
+            IndexSegments();
+            var kerbStone = World.GroundKit.Get("granite_tile", 1.2f, new Color(0.86f, 0.86f, 0.84f), 0.8f);
+            var flags = World.GroundKit.Get("concrete_pavement", 2.4f, new Color(0.9f, 0.9f, 0.88f));
+            // footway bitmac is finer and paler than the carriageway (and read as a black slab at 1.08 in the first shots)
+            var bitmac = World.GroundKit.Get("asphalt_03", 2.0f, new Color(1.32f, 1.31f, 1.28f));
+            var blocks = World.GroundKit.Get("brick_pavement_02", 1.6f);
+            int pavements = 0, cut = 0;
             foreach (var r in roads)
             {
                 if (!r.drivable && r.kind != "pedestrian") continue;
@@ -169,8 +212,26 @@ namespace ZS.EditorTools
                 var mesh = BuildStrip(r, out var lineMesh);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterials = new[] { r.kind == "pedestrian" ? kerb : asphalt, kerb };
+                mr.sharedMaterials = new[] { r.kind == "pedestrian" ? kerb : asphalt, r.drivable ? kerbStone : kerb };
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (r.drivable)
+                {
+                    var pm = BuildPavement(r, ref cut);
+                    if (pm != null)
+                    {
+                        var pg = new GameObject("Pavement");
+                        pg.transform.SetParent(go.transform, false);
+                        pg.isStatic = true;
+                        pg.AddComponent<MeshFilter>().sharedMesh = pm;
+                        var pr = pg.AddComponent<MeshRenderer>();
+                        bool shops = r.name == "Woodfield Street" || r.name == "Sway Road" || r.name == "Clase Road" || r.major;
+                        // a few residential streets were block-paved in a 2000s scheme; most keep their bitmac
+                        int h = Mathf.Abs((r.name ?? "").GetHashCode()) % 7;
+                        pr.sharedMaterials = new[] { shops ? flags : h == 0 ? blocks : bitmac, kerbStone };
+                        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                        pavements++;
+                    }
+                }
                 if (lineMesh != null)
                 {
                     var lines = new GameObject("Markings");
@@ -182,6 +243,79 @@ namespace ZS.EditorTools
                     lines.isStatic = true;
                 }
             }
+            Debug.Log($"[Roads] {pavements} raised pavements with granite kerbs; {cut} pavement points stopped at junction mouths (dropped kerbs)");
+        }
+
+        float RoadY(Road r, int i, Vector2 p, float yOff) => Mathf.Max(tb.Height(p.x, p.y), r.profile[i] - 0.05f) + yOff;
+
+        static float YOff(Road r) => 0.05f + (r.major ? 0.03f : 0f) + r.width * 0.001f;
+
+        /// <summary>
+        /// The pavement either side: from the back of the kerb to the building line, at kerb height with a 1.5%
+        /// fall to the road, and a skirt into the ground at its back edge. Stops (and the kerb drops) where it would
+        /// cross another street's carriageway.
+        /// </summary>
+        Mesh BuildPavement(Road r, ref int cut)
+        {
+            float half = r.width * 0.5f;
+            int n = r.pts.Count;
+            float yOff = YOff(r);
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var top = new List<int>();
+            var skirt = new List<int>();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float dist = 0f;
+                int prevBase = -1;
+                bool prevOk = false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0) dist += Vector2.Distance(r.pts[i], r.pts[i - 1]);
+                    Vector2 d = i == 0 ? r.pts[1] - r.pts[0] : i == n - 1 ? r.pts[n - 1] - r.pts[n - 2] : (r.pts[i + 1] - r.pts[i - 1]);
+                    d = d.sqrMagnitude < 1e-6f ? Vector2.up : d.normalized;
+                    Vector2 nrm = new Vector2(-d.y, d.x) * side;
+                    Vector2 pin = r.pts[i] + nrm * (half + KerbTop), pout = r.pts[i] + nrm * (half + KerbTop + PaveWidth);
+                    bool ok = !OnOtherCarriageway(pin, r, 0.3f) && !OnOtherCarriageway(pout, r, 0.3f) && !OnOtherCarriageway(r.pts[i] + nrm * (half + 1.4f), r, 0.3f);
+                    if (!ok) cut++;
+                    float y0 = RoadY(r, i, r.pts[i] + nrm * half, yOff) + KerbUp;
+                    int b = v.Count;
+                    v.Add(new Vector3(pin.x, y0, pin.y));
+                    v.Add(new Vector3(pout.x, y0 + PaveWidth * 0.015f, pout.y));
+                    // the skirt has its own vertices so its normals don't bend the pavement's edge
+                    v.Add(new Vector3(pout.x, y0 + PaveWidth * 0.015f, pout.y));
+                    v.Add(new Vector3(pout.x, y0 - 0.45f, pout.y));
+                    uv.Add(new Vector2(side * (half + KerbTop), dist));
+                    uv.Add(new Vector2(side * (half + KerbTop + PaveWidth), dist));
+                    uv.Add(new Vector2(0f, dist));
+                    uv.Add(new Vector2(0.45f, dist));
+                    if (i > 0 && ok && prevOk)
+                    {
+                        void Quad(List<int> t, int a, int bb, int c, int dd)
+                        {
+                            // clockwise seen from above = facing up on either side of the road; the same order makes
+                            // the skirt face away from the road (worked through for a road heading +Z; a rotation
+                            // keeps the winding)
+                            if (side > 0) { t.Add(a); t.Add(bb); t.Add(c); t.Add(bb); t.Add(dd); t.Add(c); }
+                            else { t.Add(a); t.Add(c); t.Add(bb); t.Add(bb); t.Add(c); t.Add(dd); }
+                        }
+                        Quad(top, prevBase, prevBase + 1, b, b + 1);
+                        Quad(skirt, prevBase + 2, prevBase + 3, b + 2, b + 3);
+                    }
+                    prevBase = b;
+                    prevOk = ok;
+                }
+            }
+            if (top.Count == 0) return null;
+            var m = new Mesh { name = "Pavement_" + r.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, subMeshCount = 2 };
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.SetTriangles(top, 0);
+            m.SetTriangles(skirt, 1);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            m.RecalculateTangents();
+            return m;
         }
 
         Mesh BuildStrip(Road r, out Mesh lineMesh)
@@ -203,28 +337,41 @@ namespace ZS.EditorTools
                 d = d.sqrMagnitude < 1e-6f ? Vector2.up : d.normalized;
                 return new Vector2(-d.y, d.x);
             }
-            // cross section: kerbL(-half-0.25) | road(-half..half) | kerbR
-            float[] xs = { -half - 0.28f, -half, half, half + 0.28f };
-            float[] ys = { 0.12f, 0f, 0f, 0.12f };
+            // cross section, left to right: kerb back | kerb top front | (vertical kerb face) | road edge ... road edge |
+            // kerb face | kerb top front | kerb back. A drivable road gets a real kerb (125 mm upstand, 150 mm top);
+            // where it meets another street's carriageway the kerb drops to the road (a junction mouth).
+            bool real = r.drivable && segGrid != null;
+            float up = real ? KerbUp : 0.12f;
+            float[] xs = real ? new[] { -half - KerbTop, -half - 0.012f, -half, half, half + 0.012f, half + KerbTop }
+                              : new[] { -half - 0.28f, -half - 0.28f, -half, half, half + 0.28f, half + 0.28f };
+            float[] ys = { up, up, 0f, 0f, up, up };
             for (int i = 0; i < n; i++)
             {
                 if (i > 0) dist += Vector2.Distance(r.pts[i], r.pts[i - 1]);
                 Vector2 nrm = Normal(i);
-                for (int k = 0; k < 4; k++)
+                bool dropL = real && OnOtherCarriageway(r.pts[i] - nrm * (half + 0.6f), r, 0.3f);
+                bool dropR = real && OnOtherCarriageway(r.pts[i] + nrm * (half + 0.6f), r, 0.3f);
+                for (int k = 0; k < 6; k++)
                 {
                     Vector2 p = r.pts[i] + nrm * xs[k];
-                    float h = tb.Height(p.x, p.y);
-                    float y = Mathf.Max(h, r.profile[i] - 0.05f) + yOff + ys[k];
+                    // the kerb sits on the road's edge height, so its upstand is the same all the way along
+                    Vector2 edge = r.pts[i] + nrm * (k < 3 ? -half : half);
+                    float h = tb.Height(edge.x, edge.y);
+                    bool drop = k < 3 ? dropL : dropR;
+                    float y = Mathf.Max(h, r.profile[i] - 0.05f) + yOff + (drop ? Mathf.Min(ys[k], 0.015f) : ys[k]);
                     verts.Add(new Vector3(p.x, y, p.y));
-                    uvs.Add(new Vector2((xs[k] + half) / r.width, dist / 6f));
+                    // UVs in metres: the asphalt is triplanar (ZS/Toon) and ignores them, the granite kerb uses them
+                    uvs.Add(new Vector2(xs[k], dist));
                 }
                 if (i == 0) continue;
-                int b0 = (i - 1) * 4, b1 = i * 4;
+                int b0 = (i - 1) * 6, b1 = i * 6;
                 // a,b = previous cross-section; c,d = next one (winding chosen so faces point up)
                 void Quad(List<int> t, int a, int b, int c, int d) { t.Add(a); t.Add(b); t.Add(c); t.Add(b); t.Add(d); t.Add(c); }
                 Quad(kerbTris, b0 + 0, b0 + 1, b1 + 0, b1 + 1);
-                Quad(roadTris, b0 + 1, b0 + 2, b1 + 1, b1 + 2);
-                Quad(kerbTris, b0 + 2, b0 + 3, b1 + 2, b1 + 3);
+                Quad(kerbTris, b0 + 1, b0 + 2, b1 + 1, b1 + 2);
+                Quad(roadTris, b0 + 2, b0 + 3, b1 + 2, b1 + 3);
+                Quad(kerbTris, b0 + 3, b0 + 4, b1 + 3, b1 + 4);
+                Quad(kerbTris, b0 + 4, b0 + 5, b1 + 4, b1 + 5);
             }
             var m = new Mesh { name = "Road_" + r.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, subMeshCount = 2 };
             m.SetVertices(verts);
@@ -234,23 +381,31 @@ namespace ZS.EditorTools
             m.RecalculateNormals();
             m.RecalculateBounds();
 
-            // markings: UK white dashed centre line + double yellow lines on main roads
+            // markings to the DfT Traffic Signs Manual ch. 5 (research W5): centre line 2 m mark, 4 m gap, 100 mm
+            // (diagram 1008), turning into the warning line (4 m mark, 2 m gap, 1004) for the last 20 m before a
+            // junction; none on the narrow terraced streets (a residential street here is 6 m, real ones 4.8-5.5 m);
+            // double yellow lines 75 mm wide on the main roads
             lineMesh = null;
-            if (r.width >= 6f)
+            if (r.width >= 6.5f)
             {
+                float total = 0f;
+                for (int i = 1; i < n; i++) total += Vector2.Distance(r.pts[i], r.pts[i - 1]);
                 float acc = 0f;
                 for (int i = 1; i < n; i++)
                 {
-                    acc += Vector2.Distance(r.pts[i], r.pts[i - 1]);
-                    bool dash = (acc % 9f) < 4f;
+                    float seg = Vector2.Distance(r.pts[i], r.pts[i - 1]);
+                    float mid = acc + seg * 0.5f;
+                    acc += seg;
+                    bool warning = mid < 20f || total - mid < 20f;
+                    bool dash = warning ? (mid % 6f) < 4f : (mid % 6f) < 2f;
                     Vector2 nrm = Normal(i), pnrm = Normal(i - 1);
-                    if (dash) AddLine(lv, white, r, i, 0f, 0.07f, nrm, pnrm, yOff);
+                    if (dash) AddLine(lv, white, r, i, 0f, 0.05f, nrm, pnrm, yOff);
                     if (r.major)
                     {
-                        AddLine(lv, yellow, r, i, -half + 0.25f, 0.05f, nrm, pnrm, yOff);
-                        AddLine(lv, yellow, r, i, -half + 0.4f, 0.05f, nrm, pnrm, yOff);
-                        AddLine(lv, yellow, r, i, half - 0.25f, 0.05f, nrm, pnrm, yOff);
-                        AddLine(lv, yellow, r, i, half - 0.4f, 0.05f, nrm, pnrm, yOff);
+                        AddLine(lv, yellow, r, i, -half + 0.2f, 0.0375f, nrm, pnrm, yOff);
+                        AddLine(lv, yellow, r, i, -half + 0.35f, 0.0375f, nrm, pnrm, yOff);
+                        AddLine(lv, yellow, r, i, half - 0.2f, 0.0375f, nrm, pnrm, yOff);
+                        AddLine(lv, yellow, r, i, half - 0.35f, 0.0375f, nrm, pnrm, yOff);
                     }
                 }
                 if (lv.Count > 0)
