@@ -55,6 +55,10 @@ namespace ZS
         public float WheelSpinShown => spinFront;
         public Vector2 BodyLean => lean;
 
+        /// <summary>Car space to the body pivot's space at rest, for things fixed to the body (broken windows, VEH007).</summary>
+        public Vector3 BodyRestLocal(Vector3 carLocal) => Quaternion.Inverse(pivotRest) * (carLocal - pivotRestPos);
+        public Quaternion BodyRestRot(Quaternion carLocal) => Quaternion.Inverse(pivotRest) * carLocal;
+
         void InitVisuals()
         {
             if (bodyPivot) { pivotRest = bodyPivot.localRotation; pivotRestPos = bodyPivot.localPosition; }
