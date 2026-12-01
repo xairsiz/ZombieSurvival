@@ -309,6 +309,10 @@ namespace ZS.Tests
                     if (Time.time - t0 > 4f) break;
                     yield return null;
                 }
+                // what the car met first (integration, 2026-12-01: in the full fixture the 50 km/h run registered no hit
+                // and lost 6-9% of its condition): the impact's kind and place, and where the zombie was, in car space
+                Debug.Log($"[Test] run-down {target * 3.6f:0} km/h: impacts {car.Impacts - impacts}, last {car.LastImpactKind} strength {car.LastImpactStrength:0.00} at {car.transform.InverseTransformPoint(car.LastImpactPoint)}; " +
+                          $"zombie {(z ? z.CurrentState.ToString() : "gone")} at {(z ? car.transform.InverseTransformPoint(z.transform.position) : Vector3.zero)}; speed {car.Velocity.magnitude * 3.6f:0} km/h, lane from {lane}");
                 bool downed = false;
                 for (int i = 0; i < 20; i++) { yield return null; downed |= z && (z.KnockedDown || z.IsDead); }
                 if (run == 0) { loss20 = before - car.condition; down20 = downed; dead20 = z.IsDead; tier20 = car.LastImpactTier; Capture("veh_rundown_20"); }
@@ -318,6 +322,11 @@ namespace ZS.Tests
                 car.devManual = false; car.devBrake = 0f;
                 car.Exit();
                 if (z && !z.IsDead) z.Despawn();
+                // clear the lane for the next speed: the car is reused, and its NavMeshObstacle's carve only goes a frame
+                // after it moves, so the next lane search still saw the hole where it stopped (integration, 2026-12-01)
+                car.transform.position += Vector3.up * 400f;
+                Physics.SyncTransforms();
+                yield return null;
                 yield return null;
             }
             Debug.Log($"[Test] run-down: 20 km/h tier {tier20}, knocked down {down20}, dead {dead20}, car lost {loss20 * 100f:0.00}%; 50 km/h tier {tier50}, dead {dead50}, car lost {loss50 * 100f:0.00}%");
@@ -677,11 +686,16 @@ namespace ZS.Tests
         /// engine running (the key sequence skipped).</summary>
         Vehicle SeatedCar(float laneLength, out Vector3 lane, out Vector3 dir, bool onRoad = true)
         {
-            lane = Lane(laneLength, out dir, onRoad);
             var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
             cars.Sort((a, b) => a.transform.position.x != b.transform.position.x ? a.transform.position.x.CompareTo(b.transform.position.x) : a.transform.position.z.CompareTo(b.transform.position.z));
             var car = cars.Find(v => v.Cockpit && v.mass < 1800f && v.displayName != "Kessler 240 Diesel") ?? cars.Find(v => v.Cockpit);
             Assert.IsNotNull(car, "no drivable car with a cockpit");
+            // the car itself must not block the lane it is about to be put on: a test that seats it twice (the run-down's
+            // two speeds) left it parked on the only lane wide enough for a car (integration, 2026-12-01)
+            if (car == Vehicle.Driven) car.Exit();
+            car.transform.position += Vector3.up * 400f;
+            Physics.SyncTransforms();
+            lane = Lane(laneLength, out dir, onRoad);
             car.partsNeeded = 0; car.fuel = 1f; car.condition = 1f; car.automatic = true;
             car.transform.SetPositionAndRotation(lane + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
             Physics.SyncTransforms();
@@ -895,6 +909,7 @@ namespace ZS.Tests
                     Vector3 flat = hb.position - ha.position; flat.y = 0f;
                     if (Physics.SphereCast(ha.position + Vector3.up * 0.75f, 0.45f, flat.normalized, out _, flat.magnitude, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                     if (onRoad && (!OnRoad(ha.position) || !OnRoad(hb.position) || !OnRoad((ha.position + hb.position) * 0.5f))) continue;
+                    if (onRoad && !GameplayTests.CarWidthClear(ha.position, hb.position, roads)) continue;
                     var path = new NavMeshPath();
                     if (!NavMesh.CalculatePath(hb.position, ha.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                     return ha.position;

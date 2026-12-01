@@ -53,6 +53,22 @@ namespace ZS.Tests
         }
 
         /// <summary>
+        /// A car is 1.9 m wide: a driving lane must be clear across that width at bumper height, not only for the 0.9 m
+        /// probe a walking lane uses. Rework 2's streets have rows of parked cars, bollards and benches, and the run-down
+        /// test's second car met one at 50 km/h (integration, 2026-12-01). Hits on the road surface itself (a rising
+        /// street) don't count.
+        /// </summary>
+        public static bool CarWidthClear(Vector3 from, Vector3 to, GameObject roads)
+        {
+            Vector3 p0 = from + Vector3.up * 0.55f, p1 = to + Vector3.up * 0.55f;
+            Vector3 d = p1 - p0;
+            if (d.sqrMagnitude < 0.01f) return true;
+            foreach (var h in Physics.BoxCastAll(p0, new Vector3(1.1f, 0.3f, 0.1f), d.normalized, Quaternion.LookRotation(d.normalized), d.magnitude, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                if (!(roads && h.collider.transform.IsChildOf(roads.transform))) return false;
+            return true;
+        }
+
+        /// <summary>
         /// Finds a stretch of open street with nothing blocking it (cars, walls, bins...). The first version only
         /// looked at chest height, so a lane along a pavement with wheelie bins passed (a test zombie spawned on a
         /// bin, the test car was blocked by one): it now also sweeps at knee height. <paramref name="onRoad"/> also
@@ -86,6 +102,7 @@ namespace ZS.Tests
                     Vector3 flat = hb.position - ha.position; flat.y = 0f;
                     if (Physics.SphereCast(ha.position + Vector3.up * 0.75f, 0.45f, flat.normalized, out _, flat.magnitude, Layers.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                     if (onRoad && (!OnRoad(ha.position) || !OnRoad(hb.position) || !OnRoad((ha.position + hb.position) * 0.5f))) continue;
+                    if (onRoad && !CarWidthClear(ha.position, hb.position, roads)) continue;
                     var path = new NavMeshPath();
                     if (!NavMesh.CalculatePath(hb.position, ha.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                     return ha.position;
