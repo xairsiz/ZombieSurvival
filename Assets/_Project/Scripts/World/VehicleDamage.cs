@@ -55,7 +55,44 @@ namespace ZS
             }
             // fast hits throw blood up the bonnet onto the glass
             if (speed > 7f && windscreen.Length > 0 && Random.value < 0.6f)
-                Splat(windscreen[Random.Range(0, windscreen.Length)], Random.Range(0.18f, 0.38f), 0.28f);
+            {
+                var glass = windscreen[Random.Range(0, windscreen.Length)];
+                if (glass) GlassSmear(Splat(glass, Random.Range(0.18f, 0.38f), 0.28f), glass);
+            }
+        }
+
+        // rework 3 (zombies stream, ninth playtest item 13): the windscreen blood is on the glass (0.64-1.04 m from the
+        // driver's eye, Logs/rw3-car-blood.txt), but an opaque, evenly red disc on glass you cannot see read as a
+        // splat hanging in the air. On the glass it is a thin, see-through smear the wind pushes up the screen.
+        static readonly int BaseColorId2 = Shader.PropertyToID("_BaseColor");
+        public static readonly Color GlassBlood = new Color(0.3f, 0.02f, 0.018f, 0.62f);
+        void GlassSmear(GameObject g, Transform anchor)
+        {
+            if (!g) return;
+            var r = g.GetComponent<MeshRenderer>();
+            if (!r) return;
+            mpb ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(mpb);
+            mpb.SetColor(BaseColorId2, GlassBlood);
+            r.SetPropertyBlock(mpb);
+            // streaked up the glass (the anchor's up runs up the screen), narrower across
+            var t = g.transform;
+            var s = t.localScale;
+            t.localScale = new Vector3(s.x * 0.65f, s.y * 1.7f, 1f);
+            t.localRotation = anchor.localRotation * Quaternion.Euler(0f, 0f, Random.Range(-12f, 12f));
+        }
+
+        /// <summary>The windscreen splats now (tests): renderers parented next to a windscreen anchor.</summary>
+        public IEnumerable<MeshRenderer> GlassSplats()
+        {
+            foreach (var g in splats)
+            {
+                if (!g) continue;
+                foreach (var a in windscreen)
+                    if (a && g.transform.parent == a.parent && (g.transform.position - a.position).sqrMagnitude < 0.6f * 0.6f
+                        && Mathf.Abs(Vector3.Dot(g.transform.position - a.position, a.forward)) < 0.02f)
+                    { yield return g.GetComponent<MeshRenderer>(); break; }
+            }
         }
 
         /// <summary>A hard hit on the glass: the next crack stage (three, the last one a spider web over the view).</summary>
@@ -82,7 +119,7 @@ namespace ZS
             if (fireLight) fireLight.enabled = false;
         }
 
-        void Splat(Transform anchor, float size, float spread)
+        GameObject Splat(Transform anchor, float size, float spread)
         {
             GameObject g;
             if (splats.Count >= MaxSplats) g = splats.Dequeue();
@@ -94,6 +131,10 @@ namespace ZS
             t.localRotation = anchor.localRotation * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             t.localScale = new Vector3(size, size * Random.Range(0.6f, 1.25f), 1f);
             splats.Enqueue(g);
+            // a reused quad may have been a glass smear: the front's splats are solid (rework 3)
+            var rr = g.GetComponent<MeshRenderer>();
+            if (rr) rr.SetPropertyBlock(null);
+            return g;
         }
 
         static GameObject Quad(Transform parent, string name, Material mat)

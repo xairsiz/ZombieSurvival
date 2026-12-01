@@ -340,8 +340,12 @@ namespace ZS
             }
             // the spray lands on what is behind (a wall within reach) and under the body
             Vector3 along = (dir + Vector3.down * 0.18f).normalized;
+            // rework 3 (zombies): blood lands on the static world only; a splat on a drivable car stayed in the air
+            // where the car had been (ZombieGore.OnBloodSurface)
             if (Physics.Raycast(point + dir * 0.3f, along, out var hit, heavy ? 4.5f : 3f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
-                Splat(hit.point, hit.normal, heavy ? 0.8f : 0.5f);
+            {
+                if (ZombieGore.OnBloodSurface(hit)) Splat(hit.point, hit.normal, heavy ? 0.8f : 0.5f);
+            }
             else BloodDecal(point, dir);
             if (heavy && bloodDecalMat) BloodDecal(point, dir * 0.3f);
         }
@@ -349,14 +353,22 @@ namespace ZS
         public void BloodDecal(Vector3 pos, Vector3 dir)
         {
             Vector3 start = pos + dir.normalized * Random.Range(0.3f, 1.2f) + Vector3.up * 0.5f;
-            if (!Physics.Raycast(start, Vector3.down, out var hit, 4f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(start, Vector3.down, out var hit, 4f, Layers.WorldMask, QueryTriggerInteraction.Ignore) || !ZombieGore.OnBloodSurface(hit)) return;
             Splat(hit.point, hit.normal, Random.Range(0.35f, 0.9f));
         }
 
         /// <summary>A flat blood splat on any surface (floor or wall); the oldest ones are reused.</summary>
         public void Splat(Vector3 point, Vector3 normal, float size)
         {
+            // rework 3 (zombies): only where the static world really is (a splat is never left in the air: checked
+            // back along the normal, so a caller's stale point or a car's surface puts nothing down)
+            normal = normal.sqrMagnitude > 1e-4f ? normal.normalized : Vector3.up;
+            if (!Physics.Raycast(point + normal * 0.1f, -normal, out var under, 0.16f, ZombieGore.BloodSurfaceMask, QueryTriggerInteraction.Ignore)
+                || !ZombieGore.OnBloodSurface(under)) return;
+            point = under.point;
             if (SplatDecal(point, normal, size * 1.4f)) return;          // a textured decal; the mesh below is the fallback
+            size = ZombieGore.SupportedSize(point, normal, size);        // a flat mesh can hang over an edge: shrink it
+            if (size < 0.12f) return;
             GameObject d;
             if (decals.Count >= 90) d = decals.Dequeue();
             else

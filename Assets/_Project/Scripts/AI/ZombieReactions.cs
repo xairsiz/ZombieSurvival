@@ -164,8 +164,10 @@ namespace ZS
                     }
                     else if (info.melee)
                     {
+                        // blunt: split skin and a smear, not a raised patch (rework 3: the 19 cm, 2 cm thick blob of a
+                        // punch read as a sticker on the body)
                         var s = w.transform.localScale;
-                        w.transform.localScale = new Vector3(s.x * 1.25f, s.y * 0.6f, s.z * 1.25f);
+                        w.transform.localScale = new Vector3(s.x * 0.85f, s.y * 0.35f, s.z * 0.85f);
                     }
                     wounds.Add(w);
                 }
