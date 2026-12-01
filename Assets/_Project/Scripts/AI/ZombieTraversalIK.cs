@@ -38,6 +38,10 @@ namespace ZS
             var trail = zombie.FootLeft ? AvatarIKGoal.RightFoot : AvatarIKGoal.LeftFoot;
             an.SetIKPositionWeight(lead, fw);
             an.SetIKPositionWeight(trail, 0f);
+            // feet kept on the ground where the plan says so (retargeted crouches lift them on some bodies)
+            int down = zombie.Traversal != TraverseKind.None ? zombie.FeetDown : 0;
+            if (down >= 1) Ground(trail);
+            if (down >= 2 && fw < 0.01f) Ground(lead);
             if (fw > 0f)
             {
                 an.SetIKPosition(lead, zombie.FootTarget);
@@ -46,6 +50,18 @@ namespace ZS
                 an.SetIKHintPositionWeight(knee, fw * 0.7f);
                 an.SetIKHintPosition(knee, zombie.FootTarget + zombie.transform.forward * 0.25f + Vector3.up * 0.45f);
             }
+        }
+
+        /// <summary>The foot where the animation has it, brought down onto the ground under it (sole on the surface).</summary>
+        void Ground(AvatarIKGoal goal)
+        {
+            Vector3 p = an.GetIKPosition(goal);
+            float root = zombie.transform.position.y;
+            if (!Physics.Raycast(new Vector3(p.x, root + 0.6f, p.z), Vector3.down, out var hit, 1.2f, Layers.WorldMask, QueryTriggerInteraction.Ignore)) return;
+            if (Mathf.Abs(hit.point.y - root) > 0.3f) return;           // not the ground it stands on (a step, the wall)
+            float sole = goal == AvatarIKGoal.LeftFoot ? an.leftFeetBottomHeight : an.rightFeetBottomHeight;
+            an.SetIKPositionWeight(goal, 1f);
+            an.SetIKPosition(goal, new Vector3(p.x, hit.point.y + sole, p.z));
         }
     }
 }

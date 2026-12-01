@@ -57,7 +57,15 @@ namespace ZS
             public float h0, h1, f0, f1;        // hand and lead-foot IK weights at the start and the end
             public float hu0, hu1, fu0, fu1;    // where in the segment each weight changes (0-1)
             public bool air;
+            public byte down;                   // feet kept on the ground by IK: 0 none, 1 the trailing foot, 2 both
         }
+
+        /// <summary>
+        /// Feet the IK keeps on the ground now: 0 none, 1 the trailing foot, 2 both. The clips are authored on the X Bot;
+        /// retargeted to a body of other proportions a crouched key can lift the feet 0.2 m off the ground (tests-rw3t12:
+        /// 0.28 m on one walker while it planted its hands).
+        /// </summary>
+        public int FeetDown { get; private set; }
 
         readonly Seg[] trSegs = new Seg[8];
         int trCount;
@@ -345,6 +353,12 @@ namespace ZS
 
             trTotal = 0f;
             for (int i = 0; i < trCount; i++) trTotal += trSegs[i].dur;
+            // feet on the ground: the trailing foot while it walks up and plants (both while crouched to jump), both on landing
+            trSegs[0].down = 1;
+            if (trCount > 1 && !trSegs[1].air && trSegs[1].move != 2 && Mathf.Abs(trSegs[1].p1.y - from.y) < 0.05f)
+                trSegs[1].down = (byte)(trSegs[1].move == 3 ? 2 : 1);
+            trSegs[trCount - 1].down = 2;
+            FeetDown = 0;
             trStart = Time.time;
             // walkers throw themselves over and tumble one time in four, runners trip one time in ten;
             // a long drop may floor anyone
@@ -396,6 +410,7 @@ namespace ZS
             float u = Mathf.Clamp01((t - segStart) / sg.dur);
             TraverseSegment = i;
             TraverseAirborne = sg.air;
+            FeetDown = sg.down;
             Vector3 p;
             switch (sg.move)
             {
