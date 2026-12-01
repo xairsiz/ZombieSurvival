@@ -261,8 +261,19 @@ namespace ZS.Tests
             t.maxHealth = t.health = 20f;                // five walker thumps, for the test
             yield return new WaitForSeconds(1.2f);       // the carving lands in the navmesh (obstacles carve once stationary for 0.5 s)
 
-            var z = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 9f), Quaternion.LookRotation(-dir), null);
-            z.SetSenses(SightSense.Normal, HearingSense.Normal, 30f);
+            // the closed room must be closed on the navmesh too: no complete path from the street to the player
+            var ob = door.GetComponent<NavMeshObstacle>();
+            Vector3 street = Ground(p + dir * 9f);
+            var into = new NavMeshPath();
+            bool found = NavMesh.SamplePosition(p, out var inside, 1.5f, NavMesh.AllAreas);
+            if (found) NavMesh.CalculatePath(street, inside.position, NavMesh.AllAreas, into);
+            Debug.Log($"[Test] door: facing {Quaternion.LookRotation(dir).eulerAngles.y:0} deg; carve box {(ob ? Vector3.Scale(ob.size, door.transform.lossyScale).ToString("0.00") : "none")}; path from the street into the room {(found ? into.status.ToString() : "no navmesh inside (carved whole)")}");
+            Assert.IsTrue(!found || into.status != NavMeshPathStatus.PathComplete, "the closed door should cut every path into the room (its carve)");
+
+            // a sharp ear: this checks the door rule, not where an ordinary ear's 2-10 m guess happens to land (the
+            // guess can fall outside the room, on ground it can walk to, and then it looks round there and moves on)
+            var z = Zombie.Spawn(ZombieVariant.Walker, street, Quaternion.LookRotation(-dir), null);
+            z.SetSenses(SightSense.Normal, HearingSense.Pinpoint, 30f);
             var other = Zombie.Spawn(ZombieVariant.Walker, Ground(p + dir * 10f + side * 12f), Quaternion.LookRotation(-side), null);
             other.SetSenses(SightSense.Poor, HearingSense.Normal, 30f);
             AlwaysAnimate(z); AlwaysAnimate(other);
@@ -361,6 +372,10 @@ namespace ZS.Tests
             yield return new WaitForSeconds(2.5f);
             Debug.Log($"[Test] groups: {HordeCrowd.GroupCount} idle groups, the largest {HordeCrowd.LargestGroup}");
             Assert.GreaterOrEqual(HordeCrowd.GroupCount, 1, "idle zombies standing together form a group");
+            // only the two packs and only this firefight: nothing left from the scene or earlier tests leads a pack
+            // elsewhere (a stranger can become a pack's leader) or heats another cell (HotSpot takes the best one)
+            int strangers = Quiet(pack);
+            ZombieNoise.ClearHeat();
             var start = pack.ConvertAll(z => Flat(z.transform.position, p));
             // a firefight at the player's spot: eight pistol shots
             for (int i = 0; i < 8; i++) { NoiseSystem.Emit(p, 100f, NoiseKind.Gunshot); yield return new WaitForSeconds(0.4f); }
@@ -371,12 +386,15 @@ namespace ZS.Tests
             for (float t = 0f; t < 45f; t += 0.5f)
             {
                 yield return new WaitForSeconds(0.5f);
+                strangers += Quiet(pack);
                 foreach (var z in pack) if (z && z.Drifting) { drifted++; break; }
             }
             var end = pack.ConvertAll(z => Flat(z.transform.position, p));
             float meanStart = 0f, meanEnd = 0f; int closer = 0;
             for (int i = 0; i < pack.Count; i++) { meanStart += start[i] / pack.Count; meanEnd += end[i] / pack.Count; if (end[i] < start[i] - 3f) closer++; }
-            Debug.Log($"[Test] drift: heat {heat:0.0} (reach {ZombieNoise.HeatReach(heat):0} m); mean distance {meanStart:0.0} -> {meanEnd:0.0} m in 45 s, {closer} of {pack.Count} closer");
+            var states = new System.Text.StringBuilder();
+            foreach (var z in pack) if (z) states.Append($"{z.CurrentState}{(z.Leader == z ? " leads" : z.Leader ? " follows" : "")} {Flat(z.transform.position, p):0}m; ");
+            Debug.Log($"[Test] drift: heat {heat:0.0} (reach {ZombieNoise.HeatReach(heat):0} m); mean distance {meanStart:0.0} -> {meanEnd:0.0} m in 45 s, {closer} of {pack.Count} closer; strangers removed {strangers}; {states}");
             Assert.Greater(meanStart - meanEnd, 8f, "the dead should drift towards repeated gunfire");
             Assert.GreaterOrEqual(closer, 4, "most of them should come closer");
             gm.Player.Noclip = false;
@@ -622,6 +640,20 @@ namespace ZS.Tests
             return c;
         }
 
+        /// <summary>
+        /// Keeps a test's own zombies alone in the world: despawns every other live one (the dead stay where they lie),
+        /// keeps the spawners off and the director quiet (no rush, no wave). Returns how many it removed.
+        /// </summary>
+        static int Quiet(List<Zombie> keep)
+        {
+            foreach (var s in Object.FindObjectsByType<ZombieSpawner>(FindObjectsSortMode.None)) s.enabled = false;
+            if (ZombieDirector.I) ZombieDirector.I.enabled = false;
+            int n = 0;
+            foreach (var z in Zombie.All.ToArray())
+                if (z && !z.IsDead && !keep.Contains(z)) { z.Despawn(); n++; }
+            return n;
+        }
+
         GameObject Box(string name, Vector3 centre, Quaternion rot, Vector3 size, bool carve)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -646,13 +678,15 @@ namespace ZS.Tests
             root = null;
             var rot = Quaternion.LookRotation(dir);
             float h = size * 0.5f, doorW = 1.1f;
-            Vector3 b = p + Vector3.up * height * 0.5f;
-            Box("RoomBack", b - dir * h, rot, new Vector3(size, height, 0.2f), true);
-            Box("RoomLeft", b - side * h, rot, new Vector3(0.2f, height, size), true);
-            Box("RoomRight", b + side * h, rot, new Vector3(0.2f, height, size), true);
+            // the walls reach 0.4 m below the player's feet, so a kerb or a slope under them can't leave a gap in the carve
+            float wallH = height + 0.4f;
+            Vector3 b = p + Vector3.up * (height * 0.5f - 0.2f);
+            Box("RoomBack", b - dir * h, rot, new Vector3(size, wallH, 0.2f), true);
+            Box("RoomLeft", b - side * h, rot, new Vector3(0.2f, wallH, size), true);
+            Box("RoomRight", b + side * h, rot, new Vector3(0.2f, wallH, size), true);
             float seg = (size - doorW) * 0.5f;
-            Box("RoomFrontL", b + dir * h - side * (doorW * 0.5f + seg * 0.5f), rot, new Vector3(seg, height, 0.2f), true);
-            Box("RoomFrontR", b + dir * h + side * (doorW * 0.5f + seg * 0.5f), rot, new Vector3(seg, height, 0.2f), true);
+            Box("RoomFrontL", b + dir * h - side * (doorW * 0.5f + seg * 0.5f), rot, new Vector3(seg, wallH, 0.2f), true);
+            Box("RoomFrontR", b + dir * h + side * (doorW * 0.5f + seg * 0.5f), rot, new Vector3(seg, wallH, 0.2f), true);
             Box("RoomLintel", p + Vector3.up * (2.15f + (height - 2.15f) * 0.5f) + dir * h, rot, new Vector3(doorW, height - 2.15f, 0.2f), false);
             return Box("RoomDoor", p + Vector3.up * 1.06f + dir * h, rot, new Vector3(doorW - 0.04f, 2.1f, 0.08f), false);
         }

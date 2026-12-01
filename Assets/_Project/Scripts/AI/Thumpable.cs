@@ -100,24 +100,118 @@ namespace ZS
             set = true;
             if (planksLeft < 0) { planksLeft = planks; plankHealth = PlankHp; UpdateSight(); }
             cols = GetComponentsInChildren<Collider>();
+            MeasureLocal();
             obstacle = GetComponent<NavMeshObstacle>();
-            if (!obstacle && !Broken)
+            if (!obstacle && !Broken && haveLocal)
             {
-                // carve the walkable mesh so a path through it is cut (the zombie walks up to it and thumps)
-                var c = GetComponent<Collider>();
-                if (c)
-                {
-                    obstacle = gameObject.AddComponent<NavMeshObstacle>();
-                    obstacle.shape = NavMeshObstacleShape.Box;
-                    var b = c.bounds;
-                    obstacle.center = transform.InverseTransformPoint(b.center);
-                    Vector3 s = transform.InverseTransformVector(b.size);
-                    obstacle.size = new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)) + Vector3.one * 0.05f;
-                    obstacle.carving = true;
-                    obstacle.carveOnlyStationary = false;
-                }
+                // carve the walkable mesh so a path through it is cut (the zombie walks up to it and thumps). The box is
+                // the object's own (a world-aligned box taken into a turned door's space shrank the carve to a sliver
+                // at 45 degrees and left the doorway open); 5 cm wider all round and 30 cm deeper, so a step or a kerb
+                // at the threshold is cut too
+                obstacle = gameObject.AddComponent<NavMeshObstacle>();
+                obstacle.shape = NavMeshObstacleShape.Box;
+                Vector3 ls = transform.lossyScale;
+                float mx = 0.05f / Mathf.Max(1e-4f, Mathf.Abs(ls.x)), my = 0.05f / Mathf.Max(1e-4f, Mathf.Abs(ls.y)), mz = 0.05f / Mathf.Max(1e-4f, Mathf.Abs(ls.z));
+                float down = 0.3f / Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+                obstacle.center = localBox.center - new Vector3(0f, down * 0.5f, 0f);
+                obstacle.size = localBox.size + new Vector3(mx, my + down, mz);
+                obstacle.carving = true;
+                obstacle.carveOnlyStationary = false;
             }
             RefreshBounds();
+        }
+
+        // ------------------------------------------------------------------ its own box
+        Bounds localBox;
+        bool haveLocal;
+        static readonly Vector3[] corner = new Vector3[8];
+
+        /// <summary>The blocking colliders (or, without any, the renderer) as one box in this object's own space.</summary>
+        void MeasureLocal()
+        {
+            haveLocal = false;
+            if (cols != null)
+                foreach (var c in cols)
+                    if (c && !c.isTrigger) Add(c.transform, OwnBox(c));
+            if (!haveLocal)
+            {
+                var r = GetComponentInChildren<Renderer>();
+                if (r) Add(r.transform, r.localBounds);
+            }
+        }
+
+        void Add(Transform from, Bounds b)
+        {
+            Corners(b);
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 p = transform.InverseTransformPoint(from.TransformPoint(corner[i]));
+                if (!haveLocal) { localBox = new Bounds(p, Vector3.zero); haveLocal = true; }
+                else localBox.Encapsulate(p);
+            }
+        }
+
+        static void Corners(Bounds b)
+        {
+            Vector3 c = b.center, e = b.extents;
+            for (int i = 0; i < 8; i++)
+                corner[i] = c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
+        }
+
+        /// <summary>A collider's shape as a box in its own transform's space.</summary>
+        static Bounds OwnBox(Collider c)
+        {
+            switch (c)
+            {
+                case BoxCollider b: return new Bounds(b.center, b.size);
+                case SphereCollider s: return new Bounds(s.center, Vector3.one * (s.radius * 2f));
+                case CapsuleCollider k:
+                {
+                    var size = Vector3.one * (k.radius * 2f);
+                    size[k.direction] = Mathf.Max(k.height, k.radius * 2f);
+                    return new Bounds(k.center, size);
+                }
+                case MeshCollider m when m.sharedMesh: return m.sharedMesh.bounds;
+            }
+            // anything else: its world box, taken into its own space corner by corner
+            var w = c.bounds;
+            var t = c.transform;
+            Corners(w);
+            var r = new Bounds(t.InverseTransformPoint(corner[0]), Vector3.zero);
+            for (int i = 1; i < 8; i++) r.Encapsulate(t.InverseTransformPoint(corner[i]));
+            return r;
+        }
+
+        /// <summary>
+        /// Its face on the ground, in its own frame: the centre, the normal it is thumped through (its thin axis), the
+        /// axis along the face, half its thickness and its width, in metres.
+        /// </summary>
+        void Face(out Vector3 centre, out Vector3 normal, out Vector3 along, out float half, out float width)
+        {
+            if (!haveLocal) MeasureLocal();
+            if (!haveLocal)
+            {
+                // nothing to measure: the world box (an object with neither collider nor renderer)
+                var b = WorldBounds;
+                centre = b.center;
+                normal = b.size.x < b.size.z ? Vector3.right : Vector3.forward;
+                half = Mathf.Min(b.size.x, b.size.z) * 0.5f;
+                width = Mathf.Max(b.size.x, b.size.z);
+                along = Vector3.Cross(Vector3.up, normal);
+                return;
+            }
+            Vector3 ls = transform.lossyScale;
+            float sx = Mathf.Abs(localBox.size.x * ls.x), sz = Mathf.Abs(localBox.size.z * ls.z);
+            centre = transform.TransformPoint(localBox.center);
+            Vector3 ax = transform.right, az = transform.forward;
+            ax.y = 0f; az.y = 0f;
+            if (ax.sqrMagnitude < 1e-4f) ax = Vector3.right;
+            if (az.sqrMagnitude < 1e-4f) az = Vector3.forward;
+            bool thinX = sx < sz;
+            normal = (thinX ? ax : az).normalized;
+            along = Vector3.Cross(Vector3.up, normal);
+            half = (thinX ? sx : sz) * 0.5f;
+            width = thinX ? sz : sx;
         }
 
         void RefreshBounds()
@@ -140,25 +234,33 @@ namespace ZS
         public bool Blocks(Vector3 from, Vector3 to, float pad = 0.35f)
         {
             if (Broken) return false;
-            var b = WorldBounds;
-            b.Expand(new Vector3(pad * 2f, 0.6f, pad * 2f));
             Vector3 a = from + Vector3.up * 0.9f, z = to + Vector3.up * 0.9f;
-            Vector3 d = z - a;
+            if (!haveLocal) MeasureLocal();
+            if (!haveLocal)
+            {
+                var wb = WorldBounds;
+                wb.Expand(new Vector3(pad * 2f, 0.6f, pad * 2f));
+                Vector3 wd = z - a;
+                float wl = wd.magnitude;
+                if (wl < 0.01f) return wb.Contains(a);
+                return wb.IntersectRay(new Ray(a, wd / wl), out float wdist) && wdist <= wl;
+            }
+            // in its own space, so a turned door is tested as the door and not as the square box round it
+            Vector3 ls = transform.lossyScale;
+            var b = localBox;
+            b.Expand(new Vector3(pad * 2f / Mathf.Max(1e-4f, Mathf.Abs(ls.x)), 0.6f / Mathf.Max(1e-4f, Mathf.Abs(ls.y)), pad * 2f / Mathf.Max(1e-4f, Mathf.Abs(ls.z))));
+            Vector3 la = transform.InverseTransformPoint(a), lz = transform.InverseTransformPoint(z);
+            Vector3 d = lz - la;
             float len = d.magnitude;
-            if (len < 0.01f) return b.Contains(a);
-            return b.IntersectRay(new Ray(a, d / len), out float dist) && dist <= len;
+            if (len < 1e-4f) return b.Contains(la);
+            return b.IntersectRay(new Ray(la, d / len), out float dist) && dist <= len;
         }
 
         /// <summary>Where a zombie stands to thump it, on the side facing <paramref name="from"/> (up to six along the face).</summary>
         public Vector3 StandPoint(Vector3 from, int index = 0)
         {
-            var b = WorldBounds;
-            Vector3 c = b.center;
-            // the thin axis is the one it is thumped through
-            Vector3 n = b.size.x < b.size.z ? Vector3.right : Vector3.forward;
-            Vector3 side = Vector3.Cross(Vector3.up, n);
-            float half = (b.size.x < b.size.z ? b.size.x : b.size.z) * 0.5f;
-            float width = b.size.x < b.size.z ? b.size.z : b.size.x;
+            // the thin axis is the one it is thumped through (its own, not the world's: doors stand at any angle)
+            Face(out Vector3 c, out Vector3 n, out Vector3 side, out float half, out float width);
             if (Vector3.Dot(from - c, n) < 0f) n = -n;
             // middle first, then alternating sides, a second rank behind
             int rank = index / 3, slot = index % 3;
@@ -283,10 +385,8 @@ namespace ZS
         void SwingOpen(Vector3 push)
         {
             var b = bounds;
-            Vector3 n = b.size.x < b.size.z ? Vector3.right : Vector3.forward;
-            Vector3 along = Vector3.Cross(Vector3.up, n);
-            float width = Mathf.Max(b.size.x, b.size.z);
-            Vector3 hinge = b.center - along * width * 0.5f;
+            Face(out Vector3 centre, out _, out Vector3 along, out _, out float width);
+            Vector3 hinge = centre - along * width * 0.5f;
             // the free edge moves the way the zombies pushed (inwards)
             Vector3 inward = -push; inward.y = 0f;
             float sign = Vector3.Dot(Vector3.Cross(along, inward), Vector3.up) >= 0f ? -1f : 1f;
