@@ -474,6 +474,7 @@ namespace ZS.EditorTools.World
         {
             foreach (var t in Tiles.Values)
             {
+                Macro(t);
                 for (int iz = 0; iz < AlphaRes; iz++)
                 for (int ix = 0; ix < AlphaRes; ix++)
                 {
@@ -485,6 +486,52 @@ namespace ZS.EditorTools.World
                 EditorUtility.SetDirty(t.data);
                 // the control textures are sub-assets: mark them too, or the saved scene can come back all grass
                 foreach (var tex in t.data.alphamapTextures) EditorUtility.SetDirty(tex);
+            }
+        }
+
+        /// <summary>
+        /// Lush and dry shares of plain grass at a world point: two octaves of world-space noise, patches 50-200 m
+        /// across. Shared with Morriston's TerrainBuilder so the town's grass varies the same way.
+        /// </summary>
+        public static (float lush, float dry) GrassMacro(float x, float z)
+        {
+            float n = Mathf.PerlinNoise(x / 170f + 31.7f, z / 170f + 7.3f) * 0.65f + Mathf.PerlinNoise(x / 47f + 3.1f, z / 47f + 91.4f) * 0.35f;
+            return (Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.44f, 0.30f, n)), Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.54f, 0.70f, n)));
+        }
+
+        /// <summary>
+        /// Macro variation (lead, rework 2: from height the ground beyond the grass range read as one flat yellow-green
+        /// sheet). Part of the plain grass turns to lush meadow or dry moor grass in patches; banks over 24 degrees
+        /// show mud, steep ones over 34 rock. Runs on the painted weights before they are normalised.
+        /// </summary>
+        static void Macro(WorldTile t)
+        {
+            int g = (int)L.Grass, me = (int)L.Meadow, mo = (int)L.Moor, mu = (int)L.Mud, ro = (int)L.Rock;
+            int hn = t.h != null ? t.h.GetLength(0) : 0;
+            for (int iz = 0; iz < AlphaRes; iz++)
+            for (int ix = 0; ix < AlphaRes; ix++)
+            {
+                float gw = Mathf.Max(0f, t.splat[iz, ix, g]);
+                if (gw > 0.01f)
+                {
+                    var (lush, dry) = GrassMacro(t.min.x + ix + 0.5f, t.min.y + iz + 0.5f);
+                    float toMe = gw * lush * 0.7f, toMo = gw * dry * 0.6f;
+                    t.splat[iz, ix, g] = gw - toMe - toMo;
+                    t.splat[iz, ix, me] += toMe;
+                    t.splat[iz, ix, mo] += toMo;
+                }
+                if (hn < 3) continue;
+                // slope from the 1 m height grid
+                int x0 = Mathf.Max(0, ix - 1), x1 = Mathf.Min(hn - 1, ix + 1), z0 = Mathf.Max(0, iz - 1), z1 = Mathf.Min(hn - 1, iz + 1);
+                float gx = (t.h[iz, x1] - t.h[iz, x0]) / (x1 - x0), gz = (t.h[z1, ix] - t.h[z0, ix]) / (z1 - z0);
+                float slope = Mathf.Atan(Mathf.Sqrt(gx * gx + gz * gz)) * Mathf.Rad2Deg;
+                if (slope <= 24f) continue;
+                float soft = Mathf.Max(0f, t.splat[iz, ix, g]) + Mathf.Max(0f, t.splat[iz, ix, me]) + Mathf.Max(0f, t.splat[iz, ix, mo]);
+                if (soft <= 0.01f) continue;
+                float k = Mathf.InverseLerp(24f, 40f, slope) * 0.8f, rock = Mathf.InverseLerp(30f, 42f, slope);
+                t.splat[iz, ix, g] *= 1f - k; t.splat[iz, ix, me] *= 1f - k; t.splat[iz, ix, mo] *= 1f - k;
+                t.splat[iz, ix, ro] += soft * k * rock;
+                t.splat[iz, ix, mu] += soft * k * (1f - rock);
             }
         }
 

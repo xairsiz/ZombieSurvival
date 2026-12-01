@@ -164,6 +164,20 @@ namespace ZS.EditorTools
             for (int ix = 0; ix < HeightRes; ix++)
                 norm[iz, ix] = Mathf.Clamp01(heights[iz, ix] / MaxHeight);
             data.SetHeights(0, 0, norm);
+            // macro variation (rework 2, the same world-space noise as the open world's tiles): part of the plain grass
+            // becomes lush lawn or worn dirt in patches, so the town's verges and parks are not one flat sheet
+            for (int iz = 0; iz < AlphaRes; iz++)
+            for (int ix = 0; ix < AlphaRes; ix++)
+            {
+                float gw = Mathf.Max(0f, alpha[iz, ix, (int)Layer.Grass]);
+                if (gw <= 0.01f) continue;
+                float x = (ix + 0.5f) * Size / AlphaRes - Size * 0.5f, z = (iz + 0.5f) * Size / AlphaRes - Size * 0.5f;
+                var (lush, dry) = World.WorldTerrain.GrassMacro(x, z);
+                float toLawn = gw * lush * 0.6f, toDirt = gw * dry * 0.3f;
+                alpha[iz, ix, (int)Layer.Grass] = gw - toLawn - toDirt;
+                alpha[iz, ix, (int)Layer.Lawn] += toLawn;
+                alpha[iz, ix, (int)Layer.Dirt] += toDirt;
+            }
             // normalize splat weights
             for (int iz = 0; iz < AlphaRes; iz++)
             for (int ix = 0; ix < AlphaRes; ix++)

@@ -189,7 +189,7 @@ namespace ZS.EditorTools
                 {
                     float total = 0f, nextGully = DR(4f, 20f), nextStory = DR(10f, 30f), nextBags = DR(3f, 12f), nextPoster = DR(2f, 8f);
                     float restUntil = -1f, nextRest = DR(20f, 45f);
-                    float nextRow = DR(10f, 50f), nextCar = 0f;
+                    float nextRow = DR(10f, 50f), nextCar = 0f, nextBench = DR(20f, 60f);
                     int rowLeft = 0;
                     for (int i = 1; i < r.pts.Count; i++)
                     {
@@ -302,12 +302,23 @@ namespace ZS.EditorTools
                             // ---- rubbish bags out by the house fronts (Swansea's black, green and pink sacks)
                             if (!shopStreet && total >= nextBags)
                             {
-                                nextBags = total + DR(9f, 18f);
+                                nextBags = total + DR(16f, 30f);   // (build 10's audit: 19 bags a 100 m of terrace against WLD2's 6-12)
                                 Vector2 bp = p + nrm * (half + DR(1.9f, 2.4f));
                                 if (!BlocksDoor(bp, 0.6f) && !InBuilding(bp, 0.15f) && Claim(bp, 0.9f)) BagPile(kitRoot, bp, yawAlong, drng.Next(2, 5));
                             }
-                            // ---- bollards along the kerb of the shopping streets
-                            if (shopStreet && (int)total % 2 == 0 && NearJunction(p, r, 14f))
+                            // ---- benches on the shopping streets, facing the road (WLD2: 1-2 a 100 m; build 10 had none)
+                            if (shopStreet && total >= nextBench)
+                            {
+                                Vector2 bq = p + nrm * (half + 1.3f);
+                                if (!BlocksDoor(bq, 1.0f) && !InBuilding(bq, 0.5f) && !NearJunction(p, r, 8f) && Claim(bq, 1.2f))
+                                {
+                                    Kit(kitRoot, "BenchUK", bq, Mathf.Atan2(-nrm.x, -nrm.y) * Mathf.Rad2Deg, "Bench");
+                                    nextBench = total + DR(70f, 110f);
+                                }
+                            }
+                            // ---- bollards along the kerb of the shopping streets (every 3 m near junctions: build 10's
+                            // audit had 11.7 a 100 m against WLD2's 4-8)
+                            if (shopStreet && (int)total % 3 == 0 && NearJunction(p, r, 14f))
                             {
                                 Vector2 bp = p + nrm * (half + 0.5f);
                                 string kit = r.name == "Woodfield Street" ? "BollardCannon" : "BollardSteel";
@@ -617,11 +628,18 @@ namespace ZS.EditorTools
                     // ---- green telecom cabinets at the back of the pavement
                     if (!r.major && total >= nextCab)
                     {
-                        nextCab = total + DR(70f, 110f);
+                        // (build 10's audit: 0.3 a 100 m against WLD2's 1-2; on a terrace nearly every kerb spot is in a
+                        // door lane, so the cabinet slides along the kerb to the gap between two front doors)
+                        nextCab = total + DR(45f, 70f);
                         int side = DC(0.5f) ? 1 : -1;
-                        Vector2 q = b + nrmL * side * (half + 0.6f);
-                        if (!BlocksDoor(q, 0.6f) && !InBuilding(q, 0.4f) && !NearJunction(q, r, 6f) && Claim(q, 0.8f))
-                            Kit(parent, DC(0.75f) ? "CabinetGreen" : "CabinetGrey", q, Mathf.Atan2(-nrmL.x * side, -nrmL.y * side) * Mathf.Rad2Deg);
+                        string cab = DC(0.75f) ? "CabinetGreen" : "CabinetGrey";
+                        foreach (float slide in new[] { 0f, 1.2f, -1.2f, 2.4f, -2.4f, 3.6f, -3.6f })
+                        {
+                            Vector2 q = b + nrmL * side * (half + 0.6f) + dir * slide;
+                            if (BlocksDoor(q, 0.5f) || InBuilding(q, 0.4f) || NearJunction(q, r, 6f) || !Claim(q, 0.8f)) continue;
+                            Kit(parent, cab, q, Mathf.Atan2(-nrmL.x * side, -nrmL.y * side) * Mathf.Rad2Deg);
+                            break;
+                        }
                     }
                     // ---- scaffolding up the odd house front
                     if (!r.major && !shopStreet && total >= nextScaffold)

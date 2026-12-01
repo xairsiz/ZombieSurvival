@@ -35,6 +35,7 @@ namespace ZS.EditorTools.World
         {
             GenDir = genDir; Font = font;
             mats.Clear(); tile.Clear(); rot90.Clear(); NoShadow.Clear(); models.Clear(); toSave.Clear();
+            paintGrain = null;
             LightCount = 0; ShadowLights = 0;
             lit = Shader.Find("Universal Render Pipeline/Lit");
             particles = Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -172,11 +173,65 @@ namespace ZS.EditorTools.World
             string ck = $"Paint_{ColorUtility.ToHtmlStringRGB(c)}_{Mathf.RoundToInt(smooth * 100)}_{Mathf.RoundToInt(metal * 100)}";
             if (mats.TryGetValue(ck, out var m) && m) return m;
             m = NewLit(ck);
+            // rework 2 stopgap (lead, until the buildings stream's kit reaches the city): paint goes on a surface. The
+            // style audit's biggest FLAT errors were these, thousands of m2 of one colour on the blocks, the "Unity
+            // polys" the owner meant. A fine grain (linear mean 0.78) under the colour, lifted to keep its brightness,
+            // and the relief of a concrete wall's normal map.
+            var grain = PaintGrain();
+            if (grain)
+            {
+                m.SetTexture("_BaseMap", grain);
+                const float lift = 1.12f;   // (1 / 0.78) ^ (1 / 2.2): the colour is set in gamma space
+                c = new Color(Mathf.Min(1f, c.r * lift), Mathf.Min(1f, c.g * lift), Mathf.Min(1f, c.b * lift), 1f);
+            }
+            var nrm = Tex("concrete_wall_008", "nor_gl");
+            if (nrm) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 0.5f); m.EnableKeyword("_NORMALMAP"); }
             m.SetColor("_BaseColor", c);
             m.SetFloat("_Smoothness", smooth);
             m.SetFloat("_Metallic", metal);
-            Register(ck, m, 1f);
+            Register(ck, m, 2.7f);
             return m;
+        }
+
+        static Texture2D paintGrain;
+
+        /// <summary>
+        /// A tiling grain for painted surfaces, made once per build: linear brightness about 0.78 with soft mottling,
+        /// pinholes and faint vertical streaks (periodic sums, so it tiles), 512 px, sRGB.
+        /// </summary>
+        static Texture2D PaintGrain()
+        {
+            if (paintGrain) return paintGrain;
+            string path = $"{GenDir}/Materials/PaintGrain.png";
+            const int N = 512;
+            var rnd = new System.Random(2027);
+            var waves = new List<(float fx, float fy, float ph, float a)>();
+            for (int k = 0; k < 10; k++) waves.Add((rnd.Next(1, 9), rnd.Next(1, 9) * (rnd.Next(2) == 0 ? 1 : -1), (float)rnd.NextDouble() * 6.283f, 0.012f + 0.01f * (float)rnd.NextDouble()));
+            var streaks = new List<(float fx, float ph)>();
+            for (int k = 0; k < 6; k++) streaks.Add((rnd.Next(12, 40), (float)rnd.NextDouble() * 6.283f));
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float u = x / (float)N, v = y / (float)N, l = 0.78f;
+                foreach (var w in waves) l += w.a * Mathf.Sin(6.283f * (w.fx * u + w.fy * v) + w.ph);
+                float s = 0f;
+                foreach (var st in streaks) s += Mathf.Max(0f, Mathf.Sin(6.283f * st.fx * u + st.ph) - 0.85f);
+                l -= s * 0.12f * (0.6f + 0.4f * Mathf.Sin(6.283f * v * 2f));
+                l += ((float)rnd.NextDouble() - 0.5f) * 0.035f;
+                if (rnd.NextDouble() < 0.0015) l -= 0.18f;   // pinholes and chips
+                byte b = (byte)Mathf.RoundToInt(Mathf.Pow(Mathf.Clamp01(l), 1f / 2.2f) * 255f);
+                px[y * N + x] = new Color32(b, b, b, 255);
+            }
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, true);
+            tex.SetPixels32(px);
+            File.WriteAllBytes(Path.GetFullPath(path), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti) { ti.sRGBTexture = true; ti.wrapMode = TextureWrapMode.Repeat; ti.anisoLevel = 4; ti.SaveAndReimport(); }
+            paintGrain = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            return paintGrain;
         }
 
         /// <summary>Self-lit surface (lit windows, neon, beacons, screens): drives bloom, lights nothing.</summary>

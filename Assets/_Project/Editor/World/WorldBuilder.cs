@@ -135,15 +135,25 @@ namespace ZS.EditorTools.World
                 {
                     var hook = tr.Find("HookupSpot");
                     if (!hook) { Debug.LogError("[World] bog: Crescendo_FloodPump has no HookupSpot"); continue; }
-                    // a yellow control post beside the bay: the player parks a vehicle in the bay, then holds E here
-                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    post.name = "Switch";
-                    post.transform.SetParent(tr, false);
-                    post.transform.position = hook.position + hook.right * 2.4f + Vector3.up * 0.75f;
-                    post.transform.rotation = hook.rotation;
-                    post.transform.localScale = new Vector3(0.45f, 1.5f, 0.3f);
-                    post.layer = Layers.Interactable;
-                    post.GetComponent<Renderer>().sharedMaterial = MaterialLibrary.Toon(new Color(0.85f, 0.68f, 0.12f), 0f);
+                    // a control cabinet beside the bay: the player parks a vehicle in the bay, then holds E here (rework 2:
+                    // the street kit's grey cabinet with its box collider on the root; it was a yellow Unity cube)
+                    var post = StreetKit.Has("CabinetGrey") ? StreetKit.Place(tr, "CabinetGrey", Vector3.zero, 0f, "Switch", "box") : null;
+                    if (post)
+                    {
+                        post.transform.SetPositionAndRotation(hook.position + hook.right * 2.4f - hook.up * 0.2f, hook.rotation);
+                        post.layer = Layers.Interactable;
+                    }
+                    else
+                    {
+                        post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        post.name = "Switch";
+                        post.transform.SetParent(tr, false);
+                        post.transform.position = hook.position + hook.right * 2.4f + Vector3.up * 0.75f;
+                        post.transform.rotation = hook.rotation;
+                        post.transform.localScale = new Vector3(0.45f, 1.5f, 0.3f);
+                        post.layer = Layers.Interactable;
+                        post.GetComponent<Renderer>().sharedMaterial = MaterialLibrary.Toon(new Color(0.85f, 0.68f, 0.12f), 0f);
+                    }
                     var ev = post.AddComponent<CrescendoEvent>();
                     ev.root = tr;
                     ev.eventName = "Flood pump";

@@ -412,6 +412,10 @@ namespace ZS.EditorTools
                 {
                     lineMesh = new Mesh { name = "Lines_" + r.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, subMeshCount = 2 };
                     lineMesh.SetVertices(lv);
+                    // planar UVs in metres for the worn-paint texture (GroundKit.RoadPaint)
+                    var luv = new List<Vector2>(lv.Count);
+                    foreach (var v in lv) luv.Add(new Vector2(v.x, v.z));
+                    lineMesh.SetUVs(0, luv);
                     lineMesh.SetTriangles(white, 0);
                     lineMesh.SetTriangles(yellow, 1);
                     lineMesh.RecalculateNormals();
