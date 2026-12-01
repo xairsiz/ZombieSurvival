@@ -124,9 +124,10 @@ namespace ZS
             // IMGUI draw costs; five chips used to take 1 ms of the HUD's frame)
             UIStyles.Tex(r, ChipFrame(e.level), A(fc, alpha * pulse));
             // glyph, a little above centre to leave room for the pips
-            float gs = e.trend != 0 ? s * 0.6f : s * 0.66f;
-            float gx = e.trend != 0 ? r.x + s * 0.08f : r.center.x - gs * 0.5f;   // room for the trend chevrons
-            UIStyles.Tex(new Rect(gx, r.y + s * 0.07f, gs, gs), StatusChips.Icon(e.id), A(UIStyles.Text, alpha));
+            // 72% of the plate (70% beside trend chevrons): at least 21 px on a 1280 x 800 screen (plan UI3)
+            float gs = e.trend != 0 ? s * 0.7f : s * 0.72f;
+            float gx = e.trend != 0 ? r.x + s * 0.04f : r.center.x - gs * 0.5f;   // room for the trend chevrons
+            UIStyles.Tex(new Rect(gx, r.y + s * 0.05f, gs, gs), StatusChips.Icon(e.id), A(UIStyles.Text, alpha));
             // trend: 1-3 small chevrons down the plate's right edge, pointing the way the stat moves (ink: direction
             // carries the meaning, research S7)
             int n = Mathf.Abs(e.trend);

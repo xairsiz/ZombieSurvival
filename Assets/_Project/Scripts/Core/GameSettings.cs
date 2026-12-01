@@ -40,6 +40,11 @@ namespace ZS
         public static bool FirstRunDone;           // the one-page first-run setup has been seen
 
         public static readonly string[] HudPresetNames = { "Survivor", "Immersed" };
+        /// <summary>Status icon size on the HUD (master plan UI3): 0 small 32, 1 medium 40 (default), 2 large 48,
+        /// 3 extra large 56 HUD units.</summary>
+        public static int ChipSize = 1;
+        public static readonly string[] ChipSizeNames = { "Small", "Medium", "Large", "Extra large" };
+        public static readonly float[] ChipSizes = { 32f, 40f, 48f, 56f };
         /// <summary>0 Full, 1 Reduced, 2 Off: the zombies' gore level (bound to ZombieGore.Level at integration).</summary>
         public static int Gore;
         public static readonly string[] GoreNames = { "Full", "Reduced", "Off" };
@@ -102,6 +107,7 @@ namespace ZS
             Brightness = Mathf.Clamp(PlayerPrefs.GetFloat("zs.brightness", Brightness), -1f, 1f);
             FirstRunDone = PlayerPrefs.GetInt("zs.firstrun", 0) == 1;
             Gore = Mathf.Clamp(PlayerPrefs.GetInt("zs.gore", Gore), 0, GoreNames.Length - 1);
+            ChipSize = Mathf.Clamp(PlayerPrefs.GetInt("zs.chipsize", ChipSize), 0, ChipSizes.Length - 1);
         }
 
         /// <summary>Set by automated screenshot runs: settings changed on screen are never written to the player's prefs.</summary>
@@ -132,6 +138,7 @@ namespace ZS
             PlayerPrefs.SetFloat("zs.brightness", Brightness);
             PlayerPrefs.SetInt("zs.firstrun", FirstRunDone ? 1 : 0);
             PlayerPrefs.SetInt("zs.gore", Gore);
+            PlayerPrefs.SetInt("zs.chipsize", ChipSize);
             PlayerPrefs.Save();
         }
 

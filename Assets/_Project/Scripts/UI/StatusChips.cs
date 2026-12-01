@@ -162,12 +162,19 @@ namespace ZS
         public static Texture2D Icon(string id)
         {
             if (id != null && icons.TryGetValue(id, out var t) && t) return t;
-            // an alias may name a registered texture, a glyph, or another alias ("painkillers" -> "pills")
-            for (int hop = 0; hop < 3 && id != null && !Glyphs.Has(id); hop++)
+            // An alias set with Alias() (or by Mirror) wins even over a glyph of the same name: the survival stream's
+            // "injured" asks for the heart, while this set's own "injured" glyph is the cracked bone. Built-in
+            // aliases only fill in names that are not glyphs. An alias may lead to a registered texture, a glyph or
+            // another alias ("painkillers" -> "pills").
+            // Explicit aliases chain (up to three hops); a built-in alias is one final hop to a glyph, so "fracture"
+            // stays the cracked bone even when "injured" has been pointed at the heart.
+            for (int hop = 0; hop < 3 && id != null; hop++)
             {
-                if (aliases.TryGetValue(id, out var a) || builtInAliases.TryGetValue(id, out a)) id = a; else break;
+                if (!aliases.TryGetValue(id, out var a) || a == id) break;
+                id = a;
                 if (icons.TryGetValue(id, out t) && t) return t;
             }
+            if (id != null && !Glyphs.Has(id) && builtInAliases.TryGetValue(id, out var b)) id = b;
             return Glyphs.Get(Glyphs.Has(id) ? id : "generic");
         }
 
