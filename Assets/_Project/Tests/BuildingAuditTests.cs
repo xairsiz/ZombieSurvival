@@ -53,6 +53,10 @@ namespace ZS.Tests
             Assert.Greater(rep.boards, 50, "the board check found too few boards to mean anything");
             Assert.AreEqual(0, rep.boardsFloating, "every plank and board must touch a surface at both ends (the planks off the reserve centre's east wall)");
             Assert.AreEqual(0, rep.collidersProtruding, "no collider may stand more than 5 cm outside its building's walls");
+            Assert.Greater(rep.collidersFaceChecked, 50000, "the colliders' faces were not checked");
+            // every searchable crate stood in an invisible 1 m cube (BuildKit.Container's default BoxCollider): 22 on
+            // the world built before the fix
+            Assert.AreEqual(0, rep.collidersInvisible, "no collider may have nothing drawn on any of its faces (an invisible wall you can hit)");
         }
     }
 }
