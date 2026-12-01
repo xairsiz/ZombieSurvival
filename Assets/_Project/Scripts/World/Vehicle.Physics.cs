@@ -29,10 +29,10 @@ namespace ZS
         public bool physicsDrive = true;
         /// <summary>
         /// The switch for the physical car (master plan RC24: "behind a switch until its tests pass"). Off, every car
-        /// drives on the old kinematic model with its old numbers; on, a car that is got into wakes as a live body with
-        /// its class's handling (mass, gearing, engine). Tests and the integration pass turn it on.
+        /// drives on the old kinematic model with its old numbers; on (the default since its tests pass with it on), a
+        /// car that is got into wakes as a live body with its class's handling (mass, gearing, engine).
         /// </summary>
-        public static bool PhysicsCars = false;
+        public static bool PhysicsCars = true;
 
         /// <summary>One car class's handling. Springs and dampers in Hz and damping ratio, so a change of mass keeps the feel.</summary>
         [System.Serializable]
@@ -77,7 +77,7 @@ namespace ZS
                 h.frontHz = 1.15f; h.rearHz = 1.25f; h.bumpZeta = 0.25f; h.reboundZeta = 0.40f; h.bumpTravel = 0.11f; h.droopTravel = 0.14f;
                 // a front bar only (the Unity note's D5): the same roll, but the rear keeps its grip in a lane change
                 h.arbFront = 6500f; h.arbRear = 0f; h.rcFront = 0.08f; h.rcRear = 0.12f;
-                h.mu = 0.95f; h.frontGrip = 0.94f; h.latPeakDeg = 8f; h.rearPeakExtra = 3f; h.longPeak = 0.08f; h.plateau = 0.80f; h.lockDeg = 35f;
+                h.mu = 0.95f; h.frontGrip = 0.96f; h.latPeakDeg = 8f; h.rearPeakExtra = 3f; h.longPeak = 0.08f; h.plateau = 0.80f; h.lockDeg = 35f;
                 h.brakeFront = 1650f; h.brakeRear = 1000f; h.handbrake = 2600f;     // past the tyres' limit: ABS holds ~0.85 g (X37)
                 h.peakTorque = 290f; h.peakRpm = 3700f; h.redline = 6500f; h.idleRpm = 750f;
                 h.gears = new[] { 4.04f, 4.23f, 2.52f, 1.66f, 1.22f, 1.00f }; h.finalDrive = 2.93f;
@@ -306,7 +306,8 @@ namespace ZS
                 if (Gear != gearBefore) lastAutoShift = Time.time;
             }
             if (Gear != gearBefore && Gear != 0) shiftCutUntil = Time.time + (automatic ? 0.25f : shiftCut);
-            ClutchPedal = Mathf.MoveTowards(ClutchPedal, clutchHeld ? 1f : 0f, dt * (clutchHeld ? 10f : 3.2f));
+            // the pedal itself moves in Update with the driver's foot; settling (nobody in the car) holds it down here
+            if (settling) ClutchPedal = 1f;
 
             // ---- suspension: probe, spring, damper, bump stop
             for (int i = 0; i < 4; i++) Probe(wheels[i], dt);
@@ -395,7 +396,8 @@ namespace ZS
             }
             // the handbrake takes the drive off the wheels (the clutch or converter slips), so the rear can lock
             // a slipping manual clutch passes about half the torque; an automatic's converter passes all of it
-            float lockAmount = Gear == 0 || handbrake ? 0f : engage * (automatic ? 1f : 1f - 0.5f * slip);
+            // (a front-drive car keeps its drive: the handbrake holds the rear, and power pulls the nose round)
+            float lockAmount = Gear == 0 || (handbrake && h.drive != 1) ? 0f : engage * (automatic ? 1f : 1f - 0.5f * slip);
             // engine friction when lifting in gear (15 + 0.008 rpm N m)
             float engineBrake = running && throttle < 0.05f && Gear != 0 && engage > 0.5f && Rpm > idleRpm * 1.2f ? 15f + 0.008f * Rpm : 0f;
             float driveTotal = (engineTorque * ratio * 0.9f - Mathf.Sign(wDriven) * engineBrake * Mathf.Abs(ratio)) * lockAmount;
@@ -408,6 +410,11 @@ namespace ZS
             float B = Mathf.Tan(Mathf.PI / (2f * C));
             float maxSpin = 0f;
             bool stick = speed < 0.4f && (brake > 0.1f || handbrake);
+            // at rest the braked wheels hold the whole car (the handbrake alone: the two rear wheels take it all)
+            int nBraked = 0;
+            for (int i = 0; i < 4; i++)
+                if (wheels[i].grounded && wheels[i].load > 1f && (brake > 0.1f || (handbrake && !wheels[i].front))) nBraked++;
+            float holdShare = nBraked > 0 ? 4f / nBraked : 0f;
             const int Sub = 8;
             float hs = dt / Sub;
             for (int i = 0; i < 4; i++)
@@ -443,7 +450,16 @@ namespace ZS
                 float r = w.radius;
                 float fxSum = 0f, vxl = vx, sNow = 0f;
                 bool absOn = h.abs && brake > 0.05f && Mathf.Abs(vx) > 1.4f;
-                for (int k = 0; k < Sub; k++)
+                // a braked wheel at rest holds like static friction (research: stiction): in one step it takes up its
+                // share of the car's leftover speed and of the slope. The sub-stepped curve below only took a fifth of
+                // the speed a step (the wheel's own inertia soaks up the rest), so a stopped car crept ~1 cm/s
+                bool holding = stick && brakeT > 0f;
+                if (holding)
+                {
+                    w.omega = 0f;
+                    fxSum = Mathf.Clamp(-(vx / dt + Vector3.Dot(Physics.gravity, wf)) * mShare * holdShare, -mu * fz, mu * fz) * Sub;
+                }
+                for (int k = 0; k < Sub && !holding; k++)
                 {
                     float sr = (w.omega * r - vxl) / Mathf.Max(Mathf.Abs(vxl), 1.5f);
                     float sn = sr / h.longPeak;
@@ -452,7 +468,6 @@ namespace ZS
                     float fxCurve = rho > 1e-4f ? mu * muRho * fz * sn / rho : 0f;
                     float fxCancel = (w.omega * r - vxl) / (r * r * hs / I + hs / mShare);
                     float fx = Mathf.Abs(fxCancel) < Mathf.Abs(fxCurve) ? fxCancel : fxCurve;
-                    if (stick && brakeT > 0f) fx = Mathf.Clamp(fxCancel, -mu * fz, mu * fz);   // a braked wheel at rest holds
                     float bt = brakeT;
                     // ABS holds the slip near the tyre's peak: it eases the pressure past 10% slip, nearly lets go past 16%
                     if (absOn && sr < -0.08f) bt *= Mathf.Clamp01(1f - (-sr - 0.08f) / 0.07f);
@@ -472,13 +487,29 @@ namespace ZS
                 float fyCancel = -vy * mShare / dt;
                 float fy = Mathf.Abs(fyCancel) < Mathf.Abs(fyCurve) ? fyCancel : fyCurve;
                 // at rest with the brakes on the tyre holds like static friction (research: stiction), so a parked car
-                // being beaten on, or on a slope, does not creep
-                if (stick) fy = Mathf.Clamp(fyCancel, -mu * fz, mu * fz);
+                // being beaten on, or on a slope, does not creep (the slope's pull included, else it crept a little a step)
+                if (stick) fy = Mathf.Clamp(-(vy / dt + Vector3.Dot(Physics.gravity, ws)) * mShare, -mu * fz, mu * fz);
+                // GTA-style handbrake (rework 2, the owner's "GTA IV" feel): the rear tyres lose most of their side grip
+                // while it is held, locked or not, so the tail comes round even when the rear wheels still turn
+                if (handbrake && !w.front && !stick) fy *= 0.45f;
                 Vector3 at = w.contact + up * (w.front ? h.rcFront : h.rcRear);
                 body.AddForceAtPosition(wf * fxAvg + ws * fy, at);
                 w.slipRatio = sNow;
                 w.slipAngle = w.alpha * Mathf.Rad2Deg;
                 if (w.driven) maxSpin = Mathf.Max(maxSpin, sNow);
+            }
+            // GTA-style handbrake turn (rework 2: the owner's "GTA IV" feel). With the handbrake held and the wheel turned,
+            // going forward, the tail is helped round: up to 3 rad/s^2 toward a yaw rate of 1.8 rad/s at full lock, from
+            // a walking pace, fading to half above 60 km/h. The tyres alone gave a 23 km/h handbrake turn 6 degrees of
+            // slip in a second (a real car does about that; the game's handbrake turn is the arcade part)
+            int onGround = 0;
+            for (int i = 0; i < 4; i++) if (wheels[i].grounded) onGround++;
+            if (handbrake && !settling && Mathf.Abs(steer) > 0.05f && onGround >= 3 && vLong > 2f)
+            {
+                float yawNow = Vector3.Dot(body.angularVelocity, up);
+                float want = steer * 1.8f * Mathf.Clamp01((vLong - 2f) / 3f) * Mathf.Lerp(1f, 0.5f, (vLong - 16f) / 14f);
+                float gap = want - yawNow;
+                if (gap * steer > 0f) body.AddTorque(up * Mathf.Clamp(gap * 5f, -3f, 3f), ForceMode.Acceleration);
             }
             // air
             body.AddForce(-h.drag * speed * v);

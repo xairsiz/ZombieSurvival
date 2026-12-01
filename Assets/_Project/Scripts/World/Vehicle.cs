@@ -500,8 +500,12 @@ namespace ZS
             float drivePedal = Mathf.Abs(throttle) > 0f && automatic ? throttle : Mathf.Max(0f, throttle);
             if (physicsActive)
             {
-                // the live body runs in FixedUpdate (Vehicle.Physics.cs): hand it this frame's pedals
+                // the live body runs in FixedUpdate (Vehicle.Physics.cs): hand it this frame's pedals. The clutch pedal is
+                // the driver's foot, so it moves here with the input (in FixedUpdate it lagged a frame behind the key, and
+                // in a long frame a gear change found the clutch still up)
                 pThrottle = drivePedal; pBrake = brake; pHandbrake = handbrake; pClutch = clutch; pPower = power; pAuto = automatic;
+                bool footDown = clutch && !automatic;
+                ClutchPedal = Mathf.MoveTowards(ClutchPedal, footDown ? 1f : 0f, dt * (footDown ? 10f : 3.2f));
             }
             else Drive(dt, drivePedal, brake, steer, handbrake, clutch, power);
             // the feet as the cockpit shows them (the automatic box brakes on S while still rolling forward)

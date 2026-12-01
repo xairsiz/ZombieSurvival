@@ -202,9 +202,14 @@ namespace ZS
             {
                 foreach (var mf in parts)
                 {
-                    var mc = mf.gameObject.AddComponent<MeshCollider>();
+                    // on an object of its own at the mesh's pose: a non-convex collider under the car's live Rigidbody
+                    // is not allowed, and would sit at the physics pose rather than the drawn one
+                    var go = new GameObject("HullProbe") { layer = Layers.IgnoreRaycast, hideFlags = HideFlags.HideAndDontSave };
+                    go.transform.SetPositionAndRotation(mf.transform.position, mf.transform.rotation);
+                    go.transform.localScale = mf.transform.lossyScale;
+                    var mc = go.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
-                    if (!mc.sharedMesh) continue;
+                    if (!mc.sharedMesh) { DestroyImmediate(go); continue; }
                     cols.Add(mc);
                     rends.Add(mf == bodyMf ? mf.GetComponent<MeshRenderer>() : null);   // only the body has windows
                 }
@@ -244,7 +249,7 @@ namespace ZS
             finally
             {
                 Physics.queriesHitBackfaces = backfaces;
-                foreach (var mc in cols) if (mc) DestroyImmediate(mc);      // at once: the car must never meet them
+                foreach (var mc in cols) if (mc) DestroyImmediate(mc.gameObject);      // at once: the car must never meet them
             }
             int filled = 0;
             for (int k = 0; k < hullR.Length; k++) if (hullR[k] > 0f || hullL[k] > 0f) filled++;
@@ -695,6 +700,14 @@ namespace ZS
                 b.model.localPosition -= b.offsetLocal;
                 b.offsetLocal = Vector3.zero;
                 int s = assign.TryGetValue(z, out int sv) ? sv : None;
+                // at its place it turns to face the panel first: turning after the bones were checked swung the hands
+                // back into the glass of a moving car (the first physical-car run)
+                if (s >= 0 && InReach(z))
+                {
+                    Vector3 face = -transform.TransformDirection(slots[s].normal); face.y = 0f;
+                    if (face.sqrMagnitude > 0.01f)
+                        z.transform.rotation = Quaternion.Slerp(z.transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-10f * dt));
+                }
                 Vector3 nrm = s >= 0 ? slots[s].normal : OutDir(transform.InverseTransformPoint(z.transform.position));
                 bool open = s >= 0 && IsWindow(slots[s].panel) && glass[(int)slots[s].panel] == Glass.Shattered;
                 b.shownL = Vector3.MoveTowards(b.shownL, Vector3.zero, dt * 0.8f);
@@ -727,14 +740,6 @@ namespace ZS
                     b.model.localPosition += b.offsetLocal;
                 }
                 bodyMax = Mathf.Max(bodyMax, need);
-
-                // ---- at its place: face the panel
-                if (s >= 0 && InReach(z))
-                {
-                    Vector3 face = -transform.TransformDirection(slots[s].normal); face.y = 0f;
-                    if (face.sqrMagnitude > 0.01f)
-                        z.transform.rotation = Quaternion.Slerp(z.transform.rotation, Quaternion.LookRotation(face), 1f - Mathf.Exp(-10f * dt));
-                }
             }
             LastRootPush = rootMax;
             LastBodyPush = bodyMax;
@@ -1092,21 +1097,19 @@ namespace ZS
             {
                 var rnd = new System.Random(p * 7919 + cells.Count);
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-                int topJ = int.MinValue;
-                foreach (var c in cells) topJ = Mathf.Max(topJ, c.y);
                 foreach (var c in cells)
                 {
-                    int edgeN = 0;
-                    foreach (var d in new[] { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down }) if (!set.Contains(c + d)) edgeN++;
-                    bool nearEdge = edgeN == 0 && (!set.Contains(c + Vector2Int.left * 2) || !set.Contains(c + Vector2Int.right * 2) || !set.Contains(c + Vector2Int.down * 2));
-                    if (edgeN == 0 && !(nearEdge && rnd.NextDouble() < 0.3)) continue;
-                    // the glass stays mostly along the sill and in the lower corners; little hangs from the top of the frame
-                    if (c.y >= topJ - 1 && rnd.NextDouble() < 0.6) continue;
-                    float cz = hullZ0 + (c.x + 0.5f) * hullDz, cy = (c.y + 0.5f) * hullDy;
+                    // tempered side glass falls out almost whole: what stays is a ragged sliver of crazed cubes along the
+                    // door slot (the bottom edge) and up the lower corners, never a frame of blobs across the pane
+                    bool bottom = !set.Contains(c + Vector2Int.down);
+                    bool lowCorner = !bottom && !set.Contains(c + Vector2Int.down * 2) && (!set.Contains(c + Vector2Int.left) || !set.Contains(c + Vector2Int.right));
+                    if (!bottom && !(lowCorner && rnd.NextDouble() < 0.5)) continue;
+                    if (rnd.NextDouble() < 0.15) continue;                              // gaps along the sill
+                    float cz = hullZ0 + (c.x + 0.5f) * hullDz, cy = (c.y + 0.2f) * hullDy;
                     float cx = sx * (Width(c.x, c.y, right) + 0.004f + (float)rnd.NextDouble() * 0.002f);
-                    float size = (edgeN > 0 ? 0.095f : 0.065f) * (0.75f + 0.5f * (float)rnd.NextDouble());
-                    float ang = (float)rnd.NextDouble() * Mathf.PI * 2f;
-                    Vector3 du = new Vector3(0f, Mathf.Sin(ang), Mathf.Cos(ang)) * size * 0.5f, dv = new Vector3(0f, Mathf.Cos(ang), -Mathf.Sin(ang)) * size * 0.5f;
+                    float len = 0.11f * (0.8f + 0.5f * (float)rnd.NextDouble()), tall = 0.022f + 0.03f * (float)rnd.NextDouble();
+                    float ang = ((float)rnd.NextDouble() - 0.5f) * 0.35f;                // nearly level, a little ragged
+                    Vector3 du = new Vector3(0f, Mathf.Sin(ang), Mathf.Cos(ang)) * len * 0.5f, dv = new Vector3(0f, Mathf.Cos(ang), -Mathf.Sin(ang)) * tall * 0.5f;
                     Vector3 ctr = new Vector3(cx, cy, cz);
                     int b0 = v.Count;
                     v.Add(BodyLocal(ctr - du - dv)); v.Add(BodyLocal(ctr + du - dv)); v.Add(BodyLocal(ctr + du + dv)); v.Add(BodyLocal(ctr - du + dv));
@@ -1140,7 +1143,7 @@ namespace ZS
             var shade = new float[G * G];
             for (int k = 0; k < seed.Length; k++) { seed[k] = new Vector2((float)rnd.NextDouble(), (float)rnd.NextDouble()); shade[k] = (float)rnd.NextDouble(); }
             float[] jag = new float[48];
-            for (int k = 0; k < jag.Length; k++) jag[k] = 0.2f + (float)rnd.NextDouble() * 0.27f;
+            for (int k = 0; k < jag.Length; k++) jag[k] = 0.36f + (float)rnd.NextDouble() * 0.12f;      // a rounded, ragged patch (stretched into a sliver)
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
                 for (int x = 0; x < S; x++)

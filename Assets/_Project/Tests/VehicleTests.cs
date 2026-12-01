@@ -41,7 +41,7 @@ namespace ZS.Tests
         {
             Time.timeScale = 1f;
             if (Vehicle.Driven) Vehicle.Driven.Exit();
-            Vehicle.PhysicsCars = false;
+            Vehicle.PhysicsCars = true;                 // the default since the lead's 00:30 call (the physical car on)
             VehicleZombies.PullOutsEnabled = false;
             yield return null;
         }
@@ -499,6 +499,80 @@ namespace ZS.Tests
             Assert.Greater(maxSlip, 25f, "the handbrake should slide the rear out");
         }
 
+        [UnityTest, Timeout(300000)]
+        public IEnumerator Physics_Diagnostics_CockpitClutch_AndParkedCar()
+        {
+            // two physical-car failures in the existing tests, measured frame by frame: the cockpit's clutch pedal stayed
+            // at 0, and the first unblocked parked car (a W212) moved 1 m in 2.5 s on full throttle
+            Vehicle.PhysicsCars = true;
+            var all = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            all.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            var car = all.Find(v => v.Cockpit);
+            var p = Lane(45f, out var dir, true);
+            car.partsNeeded = 0; car.fuel = 0.9f; car.condition = 1f; car.automatic = false;
+            car.transform.SetPositionAndRotation(p + Vector3.up * 0.2f, Quaternion.LookRotation(dir));
+            Physics.SyncTransforms();
+            gm.Player.Teleport(p + Vector3.Cross(Vector3.up, dir) * 2.6f, 0f);
+            yield return null;
+            Vehicle.PreferCockpit = true;
+            car.Interact(gm.Interactor);
+            float t0 = Time.time;
+            while (car.StartSequence >= 0f && Time.time - t0 < 4f) yield return null;
+            int fixedSteps = 0;
+            var counter = Every(() => { });
+            car.devManual = true; car.devClutch = true;
+            var lines = new List<string>();
+            float s0 = Time.time;
+            while (Time.time - s0 < 0.3f)
+            {
+                yield return new WaitForFixedUpdate();
+                fixedSteps++;
+                lines.Add($"{Time.time - s0:0.00}s clutch {car.ClutchPedal:0.00} pedal {car.Cockpit.pedalDown[0]:0.00} live {car.PhysicsLive} driven {Vehicle.Driven == car} seq {car.StartSequence:0.0}");
+            }
+            Object.Destroy(counter.gameObject);
+            Debug.Log($"[Test] diag clutch {car.name}: {fixedSteps} fixed steps in 0.3 s; " + string.Join(" | ", lines.GetRange(0, Mathf.Min(6, lines.Count))) + " ... " + lines[lines.Count - 1]);
+            car.devManual = false; car.devClutch = false;
+            car.Exit();
+            yield return new WaitForSeconds(1f);
+
+            // the parked car the parts-and-fuel test picks (sorted by x then z, the first with 9 m of clear road)
+            Vehicle pick = null;
+            var cars = new List<Vehicle>(Object.FindObjectsByType<Vehicle>(FindObjectsSortMode.None));
+            cars.Sort((a, b) => a.transform.position.x != b.transform.position.x ? a.transform.position.x.CompareTo(b.transform.position.x) : a.transform.position.z.CompareTo(b.transform.position.z));
+            foreach (var v in cars)
+            {
+                var o = v.transform.position + Vector3.up * (v.halfExtents.y + 0.45f);
+                bool blocked = false;
+                foreach (var h in Physics.BoxCastAll(o, new Vector3(v.halfExtents.x, v.halfExtents.y * 0.6f, 0.2f), v.transform.forward, v.transform.rotation, v.halfExtents.z + 9f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                    if (!h.collider.transform.IsChildOf(v.transform)) { blocked = true; break; }
+                if (!blocked) { pick = v; break; }
+            }
+            Assert.IsNotNull(pick);
+            pick.partsNeeded = 0; pick.fuel = 1f; pick.condition = 1f;
+            var box = pick.GetComponent<BoxCollider>();
+            var touching = new List<string>();
+            foreach (var c in Physics.OverlapBox(box.bounds.center, box.size * 0.5f, pick.transform.rotation, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(pick.transform)) touching.Add($"{c.name} ({LayerMask.LayerToName(c.gameObject.layer)})");
+            // what is ahead at bumper and wheel height (the selection's own check starts ~0.75 m up)
+            foreach (var h in Physics.BoxCastAll(pick.transform.position + Vector3.up * 0.45f, new Vector3(pick.halfExtents.x, 0.25f, 0.2f), pick.transform.forward, pick.transform.rotation, pick.halfExtents.z + 9f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                if (!h.collider.transform.IsChildOf(pick.transform))
+                    touching.Add($"low ahead {h.collider.name} at {h.distance:0.00} m, normal y {h.normal.y:0.00}");
+            gm.Player.Teleport(pick.transform.position + pick.transform.right * 2.2f, 0f);
+            yield return null;
+            Vector3 from = pick.transform.position;
+            pick.Interact(gm.Interactor);
+            pick.devThrottle = 1f;
+            var w = pick.Wheels;
+            string Tele() => $"pos {pick.transform.position - from}, v {pick.Velocity.magnitude:0.0} m/s, gear {pick.Gear}, rpm {pick.Rpm:0}, wheels " +
+                string.Join(" ", System.Array.ConvertAll(w, x => $"[{(x.grounded ? "g" : "-")} {x.load:0}N w{x.omega:0.0} s{x.slipRatio:0.00} on {(x.surface ? x.surface.name : "-")}]"));
+            yield return new WaitForSeconds(0.5f);
+            string a = Tele();
+            yield return new WaitForSeconds(2f);
+            Debug.Log($"[Test] diag parked {pick.name} ({pick.displayName}) at {from}: box overlaps [{string.Join(", ", touching)}]; after 0.5 s {a}; after 2.5 s {Tele()}");
+            pick.devThrottle = 0f;
+            pick.Exit();
+        }
+
         // ================================================================== helpers
         /// <summary>Runs a check after every other LateUpdate (the game's separation included), on the pose that is drawn.
         /// WaitForEndOfFrame would be the natural place, but it is never evoked in batch mode.</summary>
@@ -591,6 +665,7 @@ namespace ZS.Tests
         class BodyProbe
         {
             readonly List<MeshCollider> cols = new List<MeshCollider>();
+            readonly List<Transform> drawn = new List<Transform>();
             readonly Transform car;
             readonly SphereCollider skin;
             readonly List<Renderer> rends = new List<Renderer>();
@@ -603,13 +678,17 @@ namespace ZS.Tests
             public BodyProbe(Vehicle v)
             {
                 car = v.transform;
+                // the colliders live on their own objects that copy the drawn meshes' poses each check: under the car's
+                // live (interpolated) Rigidbody they would sit at its physics pose, a step away from what is drawn
                 foreach (var mf in v.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (!mf.sharedMesh || !(mf.name == "Body_LOD0" || (mf.name.StartsWith("Wheel_") && mf.name.EndsWith("_LOD0")))) continue;
-                    var mc = mf.gameObject.AddComponent<MeshCollider>();
+                    var go = new GameObject("TestBodyProbe_" + mf.name) { layer = 31 };
+                    var mc = go.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
                     mc.enabled = false;
                     cols.Add(mc);
+                    drawn.Add(mf.transform);
                     rends.Add(mf.GetComponent<Renderer>());
                 }
                 Assert.Greater(cols.Count, 0, "the car's near body mesh");
@@ -620,7 +699,7 @@ namespace ZS.Tests
 
             public void Dispose()
             {
-                foreach (var c in cols) if (c) Object.Destroy(c);
+                foreach (var c in cols) if (c) Object.Destroy(c.gameObject);
                 if (skin) Object.Destroy(skin.gameObject);
             }
 
@@ -666,6 +745,12 @@ namespace ZS.Tests
                 near.Expand(0.1f);
                 backfaces = Physics.queriesHitBackfaces;
                 Physics.queriesHitBackfaces = true;
+                for (int k = 0; k < cols.Count; k++)
+                {
+                    var t = cols[k].transform;
+                    t.SetPositionAndRotation(drawn[k].position, drawn[k].rotation);
+                    t.localScale = drawn[k].lossyScale;
+                }
                 foreach (var c in cols) c.enabled = true;
                 skin.enabled = true;
                 Physics.SyncTransforms();

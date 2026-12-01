@@ -658,6 +658,60 @@ namespace ZS.EditorTools
         }
 
         /// <summary>A plain URP Lit material for the cockpit's own parts, saved beside the car materials.</summary>
+        /// <summary>
+        /// A turned part for the cockpit: a profile (radius, height) revolved about Y, squashed front to back if asked,
+        /// saved once as an asset so the prefabs keep it (rework 2: the art audit found Unity's primitive spheres as
+        /// the gear knob and gaiter, which the driver stares at).
+        /// </summary>
+        static Mesh CockpitLathe(string name, Vector2[] profile, int seg, float squashZ = 1f)
+        {
+            string dir = "Assets/_Project/Art/Rework2/vehicles/Meshes", path = $"{dir}/{name}.asset";
+            var have = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (have) return have;
+            PrototypeBuilder.EnsureFolder(dir);
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+            int rows = profile.Length;
+            for (int i = 0; i < rows; i++)
+                for (int s = 0; s <= seg; s++)
+                {
+                    float a = s * Mathf.PI * 2f / seg;
+                    v.Add(new Vector3(Mathf.Cos(a) * profile[i].x, profile[i].y, Mathf.Sin(a) * profile[i].x * squashZ));
+                    uv.Add(new Vector2(s / (float)seg, i / (float)(rows - 1)));
+                }
+            for (int i = 0; i < rows - 1; i++)
+                for (int s = 0; s < seg; s++)
+                {
+                    int a0 = i * (seg + 1) + s, a1 = a0 + 1, b0 = a0 + seg + 1, b1 = b0 + 1;
+                    tri.Add(a0); tri.Add(b0); tri.Add(a1); tri.Add(a1); tri.Add(b0); tri.Add(b1);
+                }
+            var m = new Mesh { name = name };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateNormals();
+            // the faces must look out: compare one face's normal with the way out from the axis, flip if needed
+            int mid = (rows / 2) * (seg + 1);
+            Vector3 outward = new Vector3(v[mid].x, 0f, v[mid].z);
+            if (outward.sqrMagnitude > 1e-8f && Vector3.Dot(m.normals[mid], outward) < 0f)
+            {
+                for (int k = 0; k < tri.Count; k += 3) { int t = tri[k + 1]; tri[k + 1] = tri[k + 2]; tri[k + 2] = t; }
+                m.SetTriangles(tri, 0); m.RecalculateNormals();
+            }
+            m.RecalculateBounds(); m.RecalculateTangents();
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
+        /// <summary>A rounded block for the pedal pads, saved once as an asset (sizes in metres).</summary>
+        static Mesh CockpitBlock(string name, Vector3 size, float radius)
+        {
+            string dir = "Assets/_Project/Art/Rework2/vehicles/Meshes", path = $"{dir}/{name}.asset";
+            var have = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (have) return have;
+            PrototypeBuilder.EnsureFolder(dir);
+            var m = Object.Instantiate(MeshFactory.RoundedBox(size, radius, 2));
+            m.name = name;
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
         static Material CockpitMat(string name, Color col, float metal, float smooth, Color emission = default)
         {
             string key = "Cockpit_" + name;
@@ -713,11 +767,29 @@ namespace ZS.EditorTools
             }
             Mesh cube = MeshFactory.Primitive(PrimitiveType.Cube), cyl = MeshFactory.Cylinder, sphere = MeshFactory.Sphere;
             var needleMat = CockpitMat("Needle", new Color(1f, 0.38f, 0.12f), 0f, 0.5f, new Color(1f, 0.32f, 0.08f) * 1.6f);
-            var capMat = CockpitMat("NeedleCap", new Color(0.03f, 0.03f, 0.035f), 0.2f, 0.6f);
-            var rubber = CockpitMat("Rubber", new Color(0.03f, 0.03f, 0.03f), 0f, 0.25f);
-            var steel = CockpitMat("Steel", new Color(0.45f, 0.45f, 0.47f), 0.9f, 0.55f);
-            var leather = CockpitMat("Leather", new Color(0.025f, 0.023f, 0.022f), 0f, 0.35f);
-            var knobMat = CockpitMat("Knob", new Color(0.02f, 0.02f, 0.022f), 0.1f, 0.75f);
+            // inside the style contract's albedo range (sRGB 40-235; metals reflect at least half the light): the
+            // first set was sRGB 5-8, under the audit's error floor (rework 2)
+            var capMat = CockpitMat("NeedleCap", new Color(0.17f, 0.17f, 0.18f), 0.2f, 0.6f);
+            var rubber = CockpitMat("Rubber", new Color(0.17f, 0.17f, 0.17f), 0f, 0.25f);
+            var steel = CockpitMat("Steel", new Color(0.74f, 0.74f, 0.76f), 0.9f, 0.55f);
+            var leather = CockpitMat("Leather", new Color(0.18f, 0.165f, 0.155f), 0f, 0.35f);
+            var knobMat = CockpitMat("Knob", new Color(0.17f, 0.17f, 0.18f), 0.1f, 0.75f);
+            // modelled knob, gaiter and pads (no primitive spheres): a turned knob on a neck, a stitched leather
+            // bellows round the lever, rubber pads with rounded edges
+            var knobMesh = CockpitLathe("CockpitGearKnob", new[]
+            {
+                new Vector2(0.006f, 0f), new Vector2(0.009f, 0.003f), new Vector2(0.013f, 0.008f), new Vector2(0.017f, 0.015f),
+                new Vector2(0.0205f, 0.023f), new Vector2(0.0215f, 0.030f), new Vector2(0.020f, 0.038f), new Vector2(0.016f, 0.045f),
+                new Vector2(0.010f, 0.049f), new Vector2(0.004f, 0.0505f), new Vector2(0f, 0.051f),
+            }, 24);
+            var bootMesh = CockpitLathe("CockpitGaiter", new[]
+            {
+                new Vector2(0.050f, -0.006f), new Vector2(0.048f, 0.004f), new Vector2(0.041f, 0.009f), new Vector2(0.043f, 0.015f),
+                new Vector2(0.035f, 0.021f), new Vector2(0.037f, 0.027f), new Vector2(0.028f, 0.033f), new Vector2(0.030f, 0.039f),
+                new Vector2(0.021f, 0.045f), new Vector2(0.022f, 0.050f), new Vector2(0.012f, 0.057f), new Vector2(0.0075f, 0.062f),
+            }, 28, 1.25f);
+            var padMesh = CockpitBlock("CockpitPedalPad", new Vector3(0.055f, 0.06f, 0.014f), 0.004f);
+            var gasPadMesh = CockpitBlock("CockpitGasPad", new Vector3(0.038f, 0.085f, 0.012f), 0.004f);
 
             Vector3 hub = V3(ck.steerHub), axis = V3(ck.steerAxis).normalized;
             bool rhd = ck.drive == "right";
@@ -759,16 +831,17 @@ namespace ZS.EditorTools
             {
                 var p = Node(body, new[] { "Pedal_Clutch", "Pedal_Brake", "Pedal_Gas" }[i], box + new Vector3(across[i], 0.17f, 0.06f), Quaternion.identity);
                 Piece(p, "Arm", cube, steel, new Vector3(0f, -0.09f, 0f), Vector3.zero, new Vector3(0.012f, 0.18f, 0.012f));
-                Vector3 pad = i == 2 ? new Vector3(0.038f, 0.085f, 0.012f) : new Vector3(0.055f, 0.06f, 0.014f);
-                Piece(p, "Pad", cube, rubber, new Vector3(0f, -0.18f, -0.012f), new Vector3(25f, 0f, 0f), pad);
+                Piece(p, "Pad", i == 2 ? gasPadMesh : padMesh, rubber, new Vector3(0f, -0.18f, -0.012f), new Vector3(25f, 0f, 0f), Vector3.one);
                 pedals[i] = p;
             }
 
             // gear lever: a leather boot, the stick, a knob the hand closes round
             var lever = Node(body, "Lever", V3(ck.lever), Quaternion.identity);
-            Piece(lever, "Boot", sphere, leather, Vector3.zero, Vector3.zero, new Vector3(0.09f, 0.035f, 0.11f));
-            Piece(lever, "Stick", cyl, steel, new Vector3(0f, 0.075f, 0f), Vector3.zero, new Vector3(0.013f, 0.075f, 0.013f));
-            var knob = Piece(lever, "Knob", sphere, knobMat, new Vector3(0f, 0.16f, 0f), Vector3.zero, Vector3.one * 0.045f).transform;
+            Piece(lever, "Boot", bootMesh, leather, Vector3.zero, Vector3.zero, Vector3.one);
+            Piece(lever, "Stick", cyl, steel, new Vector3(0f, 0.08f, 0f), Vector3.zero, new Vector3(0.012f, 0.065f, 0.012f));
+            // the knob's base sits on the stick; its middle (where the hand closes) stays where the old sphere's was
+            Piece(lever, "KnobShape", knobMesh, knobMat, new Vector3(0f, 0.137f, 0f), Vector3.zero, Vector3.one);
+            var knob = Node(lever, "Knob", car.InverseTransformPoint(lever.TransformPoint(new Vector3(0f, 0.16f, 0f))), Quaternion.Inverse(car.rotation) * lever.rotation);
 
             // the key: in the column on the door side, a little ahead of the wheel; it turns about the car's forward
             Vector3 keyPos = hub - axis * 0.12f + Vector3.right * side * 0.13f - Vector3.up * 0.05f;
