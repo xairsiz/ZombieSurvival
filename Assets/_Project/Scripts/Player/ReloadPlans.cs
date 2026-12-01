@@ -62,7 +62,9 @@ namespace ZS
                 }
                 case WeaponModelKind.Uzi:
                 {
-                    var p = new ReloadPlan { style = ReloadStyle.Magazine, turn = new Vector3(-10f, 14f, -18f), actionTurn = new Vector3(-8f, 0f, 16f), offset = new Vector3(-0.07f, 0.09f, -0.03f) };
+                    // (rework 3b) 7 cm up, from 9: the left wrist peaked at 63-65% of the view's height in the reloads, on
+                    // the lens test's 65% line (it failed in two runs of three)
+                    var p = new ReloadPlan { style = ReloadStyle.Magazine, turn = new Vector3(-10f, 14f, -18f), actionTurn = new Vector3(-8f, 0f, 16f), offset = new Vector3(-0.07f, 0.07f, -0.03f) };
                     p.events = new[]
                     {
                         new ReloadEvent(p.magOut - 0.02f, "rl_click", 0.6f),
@@ -88,7 +90,14 @@ namespace ZS
                 }
                 case WeaponModelKind.Revolver:
                 {
-                    var p = new ReloadPlan { style = ReloadStyle.Revolver, tacticalFactor = 1f, turn = new Vector3(8f, 10f, -28f), offset = new Vector3(-0.06f, 0.08f, -0.02f) };
+                    // (rework 3b, tenth playtest: "the revolver reload is awful, the arms cover my eyes again") the gun came
+                    // 8 cm up and 2 back to the eye, then 5 up and 3 back more to dump the empties, and the arms followed it
+                    // over the eye. Now it comes 14 cm left from the low-right hip carry, across to the chest and a little
+                    // forward: the cylinder swings out low and left where the eye looks down at it (9 cm left and 7 down
+                    // left it low in the middle, the cylinder cut by the bottom edge; 19 left and 1 down, in the bottom
+                    // left corner; 4 up brought the barrel's top, muzzle up at the dump, right to the 45% line, and 2 up,
+                    // with the support hand raised on the grip, its glove to the central circle's edge)
+                    var p = new ReloadPlan { style = ReloadStyle.Revolver, tacticalFactor = 1f, turn = new Vector3(8f, 10f, -28f), offset = new Vector3(-0.14f, 0f, 0.03f) };
                     p.events = new[]
                     {
                         new ReloadEvent(0.07f, "rl_click", 0.6f),

@@ -127,23 +127,55 @@ namespace ZS.EditorTools
         // and 5 degrees in, a little lower and further out: the gun's left flank and the support hand's thumb along the
         // frame show, and the hands sit lower in the view. (2 degrees in and nearer the middle, rw3c, showed the backs of
         // both fists from behind, a lump under the gun.)
-        static readonly Vector3 HandgunGrip = new Vector3(0.11f, -0.15f, 0.30f);
-        static readonly Vector2 HandgunTurn = new Vector2(-5f, 0f);
+        // (rework 3b, tenth playtest: "the pistol grips are still unnatural", one big glove over the revolver at the hip)
+        // A low-right hip carry with the muzzle on the crosshair, per gun: the wrist 13-15 cm right, 21-23 cm down, 34 cm
+        // out; the bore 11-14 degrees in and 18 up, so its line runs into the view's centre (a wrist 21 cm under the eye
+        // points 18 degrees up at the crosshair about 65 cm out). Chosen by a search in Blender over 243 poses per gun
+        // (Tools/Blender/vm_frame_search.py, on the slimmer GUN12 gloves: the gloves' share of the gun's own pixels, the
+        // whole slide, frame and trigger guard on screen, the gun's middle in the lower right quarter, the bore's line
+        // within 5 px of the crosshair at 1920): with the package's oversized hands the gloves covered 31% of the .50,
+        // 37% of the revolver and 43% of the pistol (55-61% at the rework 3 hold), the slide and frame showing from above
+        // and the left.
+        // (GUN12 at real size: Tools/Blender/fp_handscale.py scales the hands 0.8 about the palm, so the hand bone's head,
+        // the "wrist" placed here, sits 1.4 cm further along the hand; 1.5 cm further out keeps the gun where it was, the
+        // .50 3 cm to keep its muzzle on screen. Searched again on the real-size hands: the gloves cover 25% of the .50,
+        // 30% of the revolver and 33% of the pistol in Blender)
+        static readonly Vector3 PistolHip = new Vector3(0.13f, -0.21f, 0.355f), DeagleHip = new Vector3(0.13f, -0.23f, 0.37f), RevolverHip = new Vector3(0.15f, -0.21f, 0.355f);
+        // (the .50 and the revolver 2.5 and 3 degrees further in than the search's: in the game their bores crossed the
+        // middle row 34 and 44 px right of the crosshair; the importer rolls both onto their bones' upright, 1.7 and 3.6
+        // degrees about the bore, which the Blender search doesn't)
+        static readonly Vector2 PistolTurn = new Vector2(-14f, 18f), DeagleTurn = new Vector2(-13.5f, 18f), RevolverTurn = new Vector2(-17f, 18f);
         // (0.30 until round 2: the two-handed grip seen from 30 cm filled the lower middle under the sights, 28% of the
         // width, "when I aim, my hand covers half the gun"; at 36 cm it is a sixth smaller and the forearms drop away)
         // (rework 3: 0.33, from 0.36: with the support hand beside the grip instead of a cupped lump under it, the gun can
         // come a little nearer; the rear sights were 1.7-3.4% of the screen's width at 0.47-0.56 m)
-        const float HandgunWrist = 0.33f;
-        // aimed, both hands 3.5 cm down the grip (RiggedViewModel.HandsDown): from behind the gun a high grip put the backs
+        // (rework 3b, tenth playtest: "one big glove covers the revolver", the lead's review: the aimed picture must change
+        // visibly) 0.36: the slimmer GUN12 gloves barely change the aimed picture (from behind a glove's width is its
+        // knuckle span, not its fingers' thickness: the arms read 6.9-7.7% of the screen before and after). At 0.40 the
+        // arms still read 6.9-7.6% (the hands smaller, more sleeve in view: the rig's arms reach about 0.43 m) while the
+        // gun shrank a quarter, so 0.36, the lead's minimum, with the hands at real size (GUN12: fp_handscale.py, 0.8
+        // about the palm; the wrist-to-knuckle length 12.2 cm, the knuckle span 7.7). Written 0.375: the scaled hand's
+        // wrist sits 1.4 cm further along the hand, and the gun stays where 0.36 put it.
+        const float HandgunWrist = 0.375f;
+        // aimed, both hands slide down the grip (RiggedViewModel.HandsDown): from behind the gun a high grip put the backs
         // of the hands right under the slide and hid the frame (round 2, the lead's target: the slide fully visible; 2.5 cm
-        // until rework 3)
-        const float HandgunHandsDown = 0.035f;
+        // until rework 3, 3.5 until rework 3b)
+        // (rework 3b) per gun now, as far as each hand's little finger still wraps the grip: no more than 1 cm under the
+        // grip's base or the magazine's floor plate (the lead's check; Tools/Blender/vm_grip_hang.py on the hold, the
+        // slide adding about its own length). At real size the hands are smaller than the grips' 3.5 cm was tuned for:
+        // 3.5 cm took the revolver's fingers 5-9 cm under its butt and 5.5 cm (which showed the least glove, 4.3% of the
+        // aimed screen) took the hands off the grip altogether. The pistol's long grip takes 1.8 cm, the .50's 0.8, the
+        // revolver's short one none (4 cm under its trigger guard: the firing hand's little finger already hangs 1.7 cm
+        // under its butt; raising that hand 1.2 cm bent the wrist past X10's 10 degrees). The default is the pistol's.
+        const float HandgunHandsDown = 0.018f;
 
         static readonly Pack[] Packs =
         {
             new Pack
             {
-                id = "ak47", folder = "ccransh_AK74m_fbx", fbx = "source/FpsAnims.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
+                // (rework 3b, GUN12, one arm set everywhere) the package's file with the slimmer gloves (Tools/Blender/fp_slim.py;
+                // its camera takes dropped); FpsAnims.fbx stays the package's own
+                id = "ak47", folder = "ccransh_AK74m_fbx", fbx = "source/FpsAnims_slim.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
                 // the firing hand sits 11 cm behind the eye at the hip and aimed: never on screen, so the package's hold stays
                 handInView = false,
                 // aimed along its sights, rear notch to front post, like the handguns (rework 2 integration): aimed along the
@@ -168,7 +200,7 @@ namespace ZS.EditorTools
                 // eye with the wrist cocked 43 degrees, an upright fist under the gun (seventh playtest). Now the hand
                 // follows the grip's rake, the arm reaches out with a straight wrist and enters from the lower right.
                 id = "glock", folder = "ccransh_Pistol_fbx", fbx = "source/Armpist_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
-                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
+                bodyArms = true, hipGrip = PistolHip, hipTurn = PistolTurn, adsWrist = HandgunWrist,
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
@@ -181,7 +213,7 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
-                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
+                bodyArms = true, hipGrip = RevolverHip, hipTurn = RevolverTurn, adsWrist = HandgunWrist, aimHandsDown = 0f,
                 // the pistol rig's reload takes a magazine out of the grip; the revolver swings its cylinder out instead
                 // (procedural, WeaponHandler.ReloadPose): "it reloads with the pistol's animation" (sixth playtest)
                 // rounds_low: the cartridges in the chambers (Tools/Blender/vm_rounds.py), turning with the cylinder
@@ -198,7 +230,7 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
-                bodyArms = true, hipGrip = HandgunGrip, hipTurn = HandgunTurn, adsWrist = HandgunWrist,
+                bodyArms = true, hipGrip = DeagleHip, hipTurn = DeagleTurn, adsWrist = HandgunWrist, aimHandsDown = 0.008f,
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>

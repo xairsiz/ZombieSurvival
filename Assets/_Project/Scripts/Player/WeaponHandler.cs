@@ -1042,10 +1042,12 @@ namespace ZS
             if (p.style == ReloadStyle.Revolver)
             {
                 swing = rt < 0.1f ? Ease(rt / 0.1f) : rt < 0.8f ? 1f : 1f - Ease(Mathf.Clamp01((rt - 0.8f) / 0.06f));
-                // muzzle up to dump the empties, then down again to load
+                // muzzle up to dump the empties, then down again to load (rework 3b: the dump lifted the gun 5 cm and drew
+                // it 3 cm back, and the arms rose over the eye; now it tips 48 degrees and drops 4 cm, so the hands and
+                // sleeves stay in the lower half of the view)
                 float dump = Ease(Mathf.Clamp01((rt - 0.14f) / 0.08f) * (1f - Mathf.Clamp01((rt - 0.34f) / 0.08f)));
-                rot *= Quaternion.Euler(-62f * dump, 0f, 10f * dump);
-                pos += new Vector3(0.01f, 0.05f, -0.03f) * dump;
+                rot *= Quaternion.Euler(-48f * dump, 0f, 10f * dump);
+                pos += new Vector3(0.0f, -0.04f, 0.02f) * dump;
                 // the flick of the wrist that closes the cylinder
                 float flick = rt > 0.8f ? Mathf.Exp(-(rt - 0.8f) * reloadFull * 12f) : 0f;
                 rot *= Quaternion.Euler(0f, 0f, 14f * flick);

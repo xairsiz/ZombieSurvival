@@ -1,0 +1,51 @@
+{
+    "in":  "Logs/rw3b/deagle_hs.fbx",
+    "out":  "Logs/rw3b/deagle_3b.fbx",
+    "renders":  "Logs/grip3b/deagle",
+    "body":  "PBody",
+    "slide":  "Rif",
+    "idle":  "FPS_Pistol_Idle",
+    "fire":  "FPS_Pistol_Fire",
+    "clips":  [
+                  "FPS_Pistol_Idle",
+                  "FPS_Pistol_Walk",
+                  "FPS_Pistol_Fire"
+              ],
+    "note":  "rework 3b (WPN010, GUN12): the rework 3 hold at SourceAssets/Sketchfab/vm_deagle/source/ArmDeagle_hold.fbx -\u003e Tools/Blender/fp_slim.py (Logs/rw3b/deagle_slim.fbx) -\u003e Tools/Blender/fp_handscale.py 0.8 palm -\u003e in -\u003e this file -\u003e out, installed over SourceAssets/Sketchfab/vm_deagle/source/ArmDeagle_hold.fbx. The reload clips keep the package support hand (rw3t2: blended into the revolver procedural cylinder swing, the support arm came 8 cm from the eye)",
+    "byFrames":  {
+                     "80":  "FPS_Pistol_Reload_easy",
+                     "100":  "FPS_Pistol_Reload_full"
+                 },
+    "support":  {
+                    "palm":  [
+                                 1.0,
+                                 0.1,
+                                 0.0
+                             ],
+                    "knuckles":  [
+                                     0.0,
+                                     -0.96,
+                                     -0.25
+                                 ],
+                    "mcp":  "auto",
+                    "mcpShift":  [
+                                     0,
+                                     0.04,
+                                     0
+                                 ]
+                },
+    "rightWrap":  [
+
+                  ],
+    "fingerRadius":  0.011,
+    "rightTighten":  [
+                         "middle",
+                         "ring",
+                         "little"
+                     ],
+    "unsinkR":  [
+                    "middle",
+                    "ring",
+                    "little"
+                ]
+}

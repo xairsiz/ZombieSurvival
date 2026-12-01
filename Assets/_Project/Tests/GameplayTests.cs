@@ -336,7 +336,8 @@ namespace ZS.Tests
             Assert.IsNull(gm.OpenedContainer);
         }
 
-        [UnityTest]
+        // (rework 3b) 136-158 s alone, and over the default 180 s with three Unity jobs on the PC (wpn-3b-t3)
+        [UnityTest, Timeout(360000)]
         public IEnumerator Viewmodel_RiggedArms_DrawFireReload()
         {
             // fifth playtest: "I've told you for five prompts to change the hands; realistic hands, realistic gun
