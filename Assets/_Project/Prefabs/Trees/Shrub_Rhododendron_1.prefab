@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &1356170219562494626
+--- !u!1 &3243905309334317133
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,46 +8,109 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6671948830984020697}
-  - component: {fileID: 4332418488481747954}
-  - component: {fileID: 2345771230852988963}
+  - component: {fileID: 2851058314656864251}
+  - component: {fileID: 8634152044437854078}
   m_Layer: 0
-  m_Name: Shrub_Rhododendron_1_LOD2
+  m_Name: Shrub_Rhododendron_1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 16
   m_IsActive: 1
---- !u!4 &6671948830984020697
+--- !u!4 &2851058314656864251
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1356170219562494626}
+  m_GameObject: {fileID: 3243905309334317133}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 780377413889164956}
+  - {fileID: 3700408357862368780}
+  - {fileID: 3893558328066394030}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &8634152044437854078
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3243905309334317133}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: -0.18572783, y: 1.25965, z: 0.037199736}
+  m_Size: 4.654387
+  m_FadeMode: 1
+  m_AnimateCrossFading: 1
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.14
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3801118633135904675}
+  - screenRelativeHeight: 0.055
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1871003909516154000}
+  - screenRelativeHeight: 0.015
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3616768023443010181}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0
+--- !u!1 &3825910715796334183
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3700408357862368780}
+  - component: {fileID: 5280022168399489790}
+  - component: {fileID: 1871003909516154000}
+  m_Layer: 0
+  m_Name: Shrub_Rhododendron_1_LOD1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 16
+  m_IsActive: 1
+--- !u!4 &3700408357862368780
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3825910715796334183}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2372366883128570569}
+  m_Father: {fileID: 2851058314656864251}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &4332418488481747954
+--- !u!33 &5280022168399489790
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1356170219562494626}
-  m_Mesh: {fileID: 5322609696450629241, guid: 2540f1ff4286c404fb40b18c5176c2c3, type: 2}
---- !u!23 &2345771230852988963
+  m_GameObject: {fileID: 3825910715796334183}
+  m_Mesh: {fileID: -6872924067248014820, guid: 2540f1ff4286c404fb40b18c5176c2c3, type: 2}
+--- !u!23 &1871003909516154000
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1356170219562494626}
+  m_GameObject: {fileID: 3825910715796334183}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 1
@@ -66,7 +129,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 042b32cbb716ed246818b9e1822da443, type: 2}
+  - {fileID: 2100000, guid: b761b3d6d82188047805e0f2c2b1e0ee, type: 2}
+  - {fileID: 2100000, guid: 0599193013572e04681f7dbb0bfbbe5b, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -90,7 +154,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &4508333849102232990
+--- !u!1 &5309083924729173362
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -98,9 +162,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 8989330381289811147}
-  - component: {fileID: 667322682492876186}
-  - component: {fileID: 5230602787768330728}
+  - component: {fileID: 780377413889164956}
+  - component: {fileID: 3832206092425083761}
+  - component: {fileID: 3801118633135904675}
   m_Layer: 0
   m_Name: Shrub_Rhododendron_1_LOD0
   m_TagString: Untagged
@@ -108,36 +172,36 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 16
   m_IsActive: 1
---- !u!4 &8989330381289811147
+--- !u!4 &780377413889164956
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4508333849102232990}
+  m_GameObject: {fileID: 5309083924729173362}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2372366883128570569}
+  m_Father: {fileID: 2851058314656864251}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &667322682492876186
+--- !u!33 &3832206092425083761
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4508333849102232990}
+  m_GameObject: {fileID: 5309083924729173362}
   m_Mesh: {fileID: 4300000, guid: 2540f1ff4286c404fb40b18c5176c2c3, type: 2}
---- !u!23 &5230602787768330728
+--- !u!23 &3801118633135904675
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4508333849102232990}
+  m_GameObject: {fileID: 5309083924729173362}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -156,7 +220,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 5f4e4421ac1f44442ac4947a25f0ad3a, type: 2}
+  - {fileID: 2100000, guid: b761b3d6d82188047805e0f2c2b1e0ee, type: 2}
+  - {fileID: 2100000, guid: 0599193013572e04681f7dbb0bfbbe5b, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -180,7 +245,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &5018671688868266450
+--- !u!1 &8245759608610513476
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -188,109 +253,46 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2372366883128570569}
-  - component: {fileID: 842874762551508372}
+  - component: {fileID: 3893558328066394030}
+  - component: {fileID: 2654329563569403952}
+  - component: {fileID: 3616768023443010181}
   m_Layer: 0
-  m_Name: Shrub_Rhododendron_1
+  m_Name: Shrub_Rhododendron_1_LOD2
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 16
   m_IsActive: 1
---- !u!4 &2372366883128570569
+--- !u!4 &3893558328066394030
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5018671688868266450}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 8989330381289811147}
-  - {fileID: 8394813220469813108}
-  - {fileID: 6671948830984020697}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!205 &842874762551508372
-LODGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5018671688868266450}
-  serializedVersion: 3
-  m_LocalReferencePoint: {x: -0.19073987, y: 0.9657712, z: 0.023827076}
-  m_Size: 3.2388752
-  m_FadeMode: 0
-  m_AnimateCrossFading: 0
-  m_LastLODIsBillboard: 0
-  m_LODs:
-  - screenRelativeHeight: 0.14
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 5230602787768330728}
-  - screenRelativeHeight: 0.055
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 4616320489467433215}
-  - screenRelativeHeight: 0.015
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 2345771230852988963}
-  m_Enabled: 1
-  m_GlobalIlluminationLOD: 0
---- !u!1 &6464642509762234389
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 8394813220469813108}
-  - component: {fileID: 1782653274060977815}
-  - component: {fileID: 4616320489467433215}
-  m_Layer: 0
-  m_Name: Shrub_Rhododendron_1_LOD1
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 16
-  m_IsActive: 1
---- !u!4 &8394813220469813108
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6464642509762234389}
+  m_GameObject: {fileID: 8245759608610513476}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2372366883128570569}
+  m_Father: {fileID: 2851058314656864251}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &1782653274060977815
+--- !u!33 &2654329563569403952
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6464642509762234389}
-  m_Mesh: {fileID: 3278849473519968427, guid: 2540f1ff4286c404fb40b18c5176c2c3, type: 2}
---- !u!23 &4616320489467433215
+  m_GameObject: {fileID: 8245759608610513476}
+  m_Mesh: {fileID: 257137938078328392, guid: 2540f1ff4286c404fb40b18c5176c2c3, type: 2}
+--- !u!23 &3616768023443010181
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6464642509762234389}
+  m_GameObject: {fileID: 8245759608610513476}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 1
@@ -309,7 +311,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 5f4e4421ac1f44442ac4947a25f0ad3a, type: 2}
+  - {fileID: 2100000, guid: b761b3d6d82188047805e0f2c2b1e0ee, type: 2}
+  - {fileID: 2100000, guid: 0599193013572e04681f7dbb0bfbbe5b, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
