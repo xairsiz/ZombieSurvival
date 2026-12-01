@@ -24,6 +24,8 @@ namespace ZS
         public int EquippedSlot { get; private set; } = -1;
         /// <summary>Dev captures: aim down sights without the mouse.</summary>
         [System.NonSerialized] public bool DevForceAim;
+        /// <summary>Tests: the viewmodel walks (walk clip and bob) as at this share of sprint speed, the player standing still.</summary>
+        [System.NonSerialized] public float DevWalk;
         public ItemStack EquippedStack { get; private set; }
         public WeaponDefinition Current => EquippedStack != null && EquippedStack.Weapon ? EquippedStack.Weapon : fists;
         public bool IsReloading => reloading;
@@ -1266,7 +1268,7 @@ namespace ZS
             // the animated rig: idle, walk and run clips by speed (held still while aiming), and the end of a reload
             if (rigged)
             {
-                float move = aim > 0.5f ? 0f : sprintT > 0.5f && rigged.hasRun ? 2f : pc.MoveAmount > 0.08f ? 1f : 0f;
+                float move = aim > 0.5f ? 0f : sprintT > 0.5f && rigged.hasRun ? 2f : Mathf.Max(pc.MoveAmount, DevWalk) > 0.08f ? 1f : 0f;
                 rigged.SetMove(move, dt);
                 rigged.aimWeight = w.IsFirearm && !reloading ? aim : 0f;     // the sights locked on the view axis
                 if (!reloading) rigged.EndReload();
@@ -1279,7 +1281,7 @@ namespace ZS
 
             // walk bob (the rig's walk clip carries most of it)
             float t = Time.time;
-            float bobAmt = pc.MoveAmount * (1f - aim * 0.85f) * (pc.IsGrounded ? 1f : 0.3f) * (rigged && rigged.hasWalk ? 0.3f : 1f);
+            float bobAmt = Mathf.Max(pc.MoveAmount, DevWalk) * (1f - aim * 0.85f) * (pc.IsGrounded ? 1f : 0.3f) * (rigged && rigged.hasWalk ? 0.3f : 1f);
             pos += new Vector3(Mathf.Sin(t * 9f) * 0.012f, Mathf.Abs(Mathf.Cos(t * 9f)) * 0.012f, 0f) * bobAmt * 1.4f;
 
             // mouse sway (lower with mastery)

@@ -448,6 +448,16 @@ if cfg.get("out") or cfg.get("apply"):
     arms = cfg.get("arms", ["R", "L"])
     chain = [f"{b}_{s}" for s in arms for b in ("UpArm", "Forearm")] + [f"BoneTwist_0{i}.{s}" for s in arms for i in (1, 2, 3)]
     twist_max = {s: 0.0 for s in arms}
+    # the shoulders' source places, read before any key is written (rework 3, WPN011): reading T(n) inside the loop read
+    # the keys this script had just written on the frames before, so the offset compounded; the pump's right shoulder
+    # sat 3-7 cm apart between the first frame and the rest and its elbow jumped 4 cm each time the walk looped
+    SRC_TAIL = {}
+    for a in ([idle] if cfg.get("preview") else keep):
+        use(a)
+        for f in range(int(a.frame_range[0]), int(a.frame_range[1]) + 1):
+            at(f)
+            for s_ in SHOULDERS:
+                SRC_TAIL[(a.name, f, s_)] = T(f"Arm_{s_}").copy()
     for a in ([idle] if cfg.get("preview") else keep):
         use(a)
         f0, f1 = int(a.frame_range[0]), int(a.frame_range[1])
@@ -467,7 +477,7 @@ if cfg.get("out") or cfg.get("apply"):
                 # shoulders where the view needs them
                 # the collar bone turns so its end (the shoulder joint) goes there: it is connected in some packages
                 n = f"Arm_{s_}"
-                aim_bone(n, T(n) + cam_vec(off))
+                aim_bone(n, SRC_TAIL[(a.name, f, s_)] + cam_vec(off))
                 pb[n].keyframe_insert("rotation_quaternion", frame=f)
             for n in top:
                 pb[n].keyframe_insert("location", frame=f)

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -200,7 +200,9 @@ namespace ZS.Tests
 
         /// <summary>A flat-colour mask of the given renderers as the main camera sees them (gun red, arms green), each
         /// drawn by hand with depth: no lighting, shadows, fog or post, and no culling layers.</summary>
-        static Color32[] RenderMask(Camera main, List<Renderer> gunRs, List<Renderer> armRs)
+        static Color32[] RenderMask(Camera main, List<Renderer> gunRs, List<Renderer> armRs) => RenderMask(main, gunRs, armRs, ShotW, ShotH);
+
+        static Color32[] RenderMask(Camera main, List<Renderer> gunRs, List<Renderer> armRs, int ShotW, int ShotH, float fov = 0f)
         {
             if (!maskGun) maskGun = MaskMat(Color.red);
             if (!maskArm) maskArm = MaskMat(Color.green);
@@ -208,7 +210,7 @@ namespace ZS.Tests
             var cb = new UnityEngine.Rendering.CommandBuffer { name = "ViewmodelMask" };
             cb.SetRenderTarget(rt);
             cb.ClearRenderTarget(true, true, Color.black);
-            cb.SetViewProjectionMatrices(main.worldToCameraMatrix, Matrix4x4.Perspective(main.fieldOfView, (float)ShotW / ShotH, main.nearClipPlane, main.farClipPlane));
+            cb.SetViewProjectionMatrices(main.worldToCameraMatrix, Matrix4x4.Perspective(fov > 0f ? fov : main.fieldOfView, (float)ShotW / ShotH, main.nearClipPlane, main.farClipPlane));
             void Draw(List<Renderer> rs, Material m) { foreach (var r in rs) if (r) for (int s = 0; s < r.sharedMaterials.Length; s++) cb.DrawRenderer(r, m, s, 0); }
             Draw(gunRs, maskGun);
             Draw(armRs, maskArm);
@@ -228,16 +230,24 @@ namespace ZS.Tests
 
         /// <summary>A render texture may come back upside down on some graphics APIs: the gun mask's centre is checked
         /// against where the camera puts the gun, and the masks are flipped to the screen's rows (row 0 at the bottom).</summary>
-        static void OrientLikeScreen(Camera main, List<Renderer> gunRs, params Color32[][] imgs)
+        static void OrientLikeScreen(Camera main, List<Renderer> gunRs, params Color32[][] imgs) => OrientLikeScreen(main, gunRs, ShotW, ShotH, imgs);
+
+        static bool OrientLikeScreen(Camera main, List<Renderer> gunRs, int ShotW, int ShotH, params Color32[][] imgs)
         {
             var a = imgs[0];
             double sy = 0; int n = 0;
             for (int i = 0; i < a.Length; i++) if (a[i].r > 127) { sy += i / ShotW; n++; }
-            if (n == 0 || gunRs.Count == 0) { Debug.LogWarning("[Test] the gun mask is empty"); return; }
+            if (n == 0 || gunRs.Count == 0) { Debug.LogWarning("[Test] the gun mask is empty"); return false; }
             var b = gunRs[0].bounds;
             foreach (var r in gunRs) b.Encapsulate(r.bounds);
             float want = main.WorldToViewportPoint(b.center).y * ShotH, got = (float)(sy / n);
-            if (Mathf.Abs(got - want) <= Mathf.Abs(ShotH - 1 - got - want)) return;
+            if (Mathf.Abs(got - want) <= Mathf.Abs(ShotH - 1 - got - want)) return false;
+            FlipRows(ShotW, ShotH, imgs);
+            return true;
+        }
+
+        static void FlipRows(int ShotW, int ShotH, params Color32[][] imgs)
+        {
             foreach (var img in imgs)
                 for (int y = 0; y < ShotH / 2; y++)
                     for (int x = 0; x < ShotW; x++)
@@ -565,6 +575,299 @@ namespace ZS.Tests
                 gm.Weapons.Equip(-1);
                 gm.Inventory.Remove(stack.def, 1);
             }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        // ------------------------------------------------------------------ rework 3 (WPN010, WPN011)
+        const int FineW = 2560, FineH = 1440;      // the sight picture measured at twice the probe's size (a pixel is 0.5 degree of cant)
+
+        /// <summary>The arms' renderers by their material and the gun's (every other enabled mesh) of a rig.</summary>
+        static void Split(RiggedViewModel rig, out List<Renderer> gunRs, out List<Renderer> armRs)
+        {
+            var arms = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s => s.sharedMaterials.Any(m => m && (m.name.EndsWith("_arms") || m.name.EndsWith("_Mat")))).ToList();
+            var armSet = new HashSet<Renderer>(arms);
+            gunRs = rig.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && (r is MeshRenderer || r is SkinnedMeshRenderer) && !armSet.Contains(r)).ToList();
+            armRs = arms.Cast<Renderer>().ToList();
+        }
+
+        /// <summary>
+        /// Ninth playtest: "the pistol's iron sight is still crooked"; "iron sights look bad on the guns in general". Aimed,
+        /// every gun's sight picture measured on the gun's own silhouette (flat mask, 2560 x 1440): the rear sight level (its
+        /// two outer quarters' tops at the same height: the cant in degrees), the front post centred in the rear sight (in
+        /// pixels) with its top even with the rear sight's, both on the screen's middle, and the gun neither tiny nor filling
+        /// the screen. Independent of the importer's own "up" (lessons: a test that checks a measurement against itself
+        /// proves nothing).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Viewmodel_SightLevelAndCentred_AllGuns()
+        {
+            var failures = new List<string>();
+            foreach (var id in Guns)
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id}: no rigged viewmodel");
+                gm.Weapons.DevForceAim = true;
+                yield return new WaitForSeconds(1.2f);
+                var main = Camera.main;
+                Capture($"rw3_sight_{id}");
+                Split(rig, out var gunRs, out var armRs);
+                // the shares of the screen at the player's view; the sights through a 4x zoom about the screen's middle (the
+                // aimed sights sit within 1.5% of it), so a pixel there is a quarter of one at 1280 (a narrow rear sight is
+                // 40 px wide at 2560: one pixel of quantisation read 1.7 degrees of cant, rw3t1)
+                int w = ShotW, h = ShotH;
+                const float Zoom = 4f;
+                float fovZ = 2f * Mathf.Atan(Mathf.Tan(main.fieldOfView * 0.5f * Mathf.Deg2Rad) / Zoom) * Mathf.Rad2Deg;
+                var full = RenderMask(main, gunRs, new List<Renderer>(), w, h);
+                var bothFull = RenderMask(main, gunRs, armRs, w, h);
+                bool flipped = OrientLikeScreen(main, gunRs, w, h, full, bothFull);
+                var gunAlone = RenderMask(main, gunRs, new List<Renderer>(), w, h, fovZ);
+                var both = RenderMask(main, gunRs, armRs, w, h, fovZ);
+                if (flipped) FlipRows(w, h, gunAlone, both);
+                SavePng(both, w, h, $"rw3_sight_{id}_mask");
+                bool Gun(int x, int y) => x >= 0 && x < w && y >= 0 && y < h && gunAlone[y * w + x].r > 127;
+                var probe = new GameObject("ProbeCam").AddComponent<Camera>();
+                probe.CopyFrom(main);
+                probe.fieldOfView = fovZ;
+                probe.targetTexture = new RenderTexture(w, h, 16);
+                Vector3 fs = probe.WorldToScreenPoint(rig.sightOnGun.position), rs = probe.WorldToScreenPoint(rig.rearSightOnGun.position);
+                Object.Destroy(probe.targetTexture);
+                Object.Destroy(probe.gameObject);
+                // the rear sight's outline a few pixels under its top: the gun's pixels on that row within a third of the
+                // zoomed width of the rear sight's point (the post stands in the notch on the same row)
+                int ry = Mathf.Clamp(Mathf.RoundToInt(rs.y) - 8, 0, h - 1), cx = Mathf.RoundToInt(rs.x), left = -1, right = -1;
+                for (int x = Mathf.Max(0, cx - w / 3); x <= Mathf.Min(w - 1, cx + w / 3); x++)
+                    if (Gun(x, ry)) { if (left < 0) left = x; right = x; }
+                int TopAt(int x)
+                {
+                    for (int y = Mathf.Min(h - 1, Mathf.RoundToInt(rs.y) + 200); y >= Mathf.Max(0, Mathf.RoundToInt(rs.y) - 200); y--) if (Gun(x, y)) return y;
+                    return -1;
+                }
+                float Median(List<float> v) { if (v.Count == 0) return float.NaN; v.Sort(); return v[v.Count / 2]; }
+                float cant = float.NaN, postDx = float.NaN, postDy = float.NaN, earL = float.NaN, earR = float.NaN;
+                string lightBars = "";
+                int span = right - left + 1;
+                if (left >= 0 && span >= 8)
+                {
+                    // level: the tops of its two outer sixths (the ears of a notch, the ends of a housing) at one height
+                    var tl = new List<float>(); var tr = new List<float>(); var xl = new List<float>(); var xr = new List<float>();
+                    int q = Mathf.Max(2, span / 6);
+                    for (int x = left; x < left + q; x++) { int t = TopAt(x); if (t >= 0) { tl.Add(t); xl.Add(x); } }
+                    for (int x = right - q + 1; x <= right; x++) { int t = TopAt(x); if (t >= 0) { tr.Add(t); xr.Add(x); } }
+                    earL = Median(tl); earR = Median(tr);
+                    cant = Mathf.Atan2(earR - earL, Median(xr) - Median(xl)) * Mathf.Rad2Deg;
+                    // centred, on the picture (rw3t2: the importer's own sight points read centred while the post stood
+                    // behind the right ear): a row just under the ears' tops crosses ear, light, post, light, ear. The
+                    // post's middle against the notch's middle, in pixels at the player's 1280; tops even: the post's top
+                    // against the ears'
+                    int ey = Mathf.RoundToInt((earL + earR) * 0.5f) - 6;
+                    var runs = new List<(int a, int b, bool g)>();
+                    for (int x = left; x <= right; x++)
+                    {
+                        bool g = Gun(x, ey);
+                        if (runs.Count == 0 || runs[runs.Count - 1].g != g) runs.Add((x, x, g)); else runs[runs.Count - 1] = (runs[runs.Count - 1].a, x, g);
+                    }
+                    var gaps = runs.Where(r => !r.g).ToList();
+                    if (gaps.Count >= 2)
+                    {
+                        var g1 = gaps[0]; var g2 = gaps[gaps.Count - 1];
+                        float notchMid = (g1.a + g2.b) * 0.5f, postMid = (g1.b + g2.a) * 0.5f;
+                        postDx = (postMid - notchMid) / Zoom;
+                        int postTop = -1;
+                        for (int x = g1.b + 1; x < g2.a; x++) postTop = Mathf.Max(postTop, TopAt(x));
+                        postDy = (postTop - (earL + earR) * 0.5f) / Zoom;
+                        lightBars = $"light bars {(g1.b - g1.a + 1) / Zoom:0.0} and {(g2.b - g2.a + 1) / Zoom:0.0} px";
+                    }
+                    else lightBars = gaps.Count == 1 ? $"one gap only ({(gaps[0].b - gaps[0].a + 1) / Zoom:0.0} px): the post is not in the notch" : "no notch on this row";
+                }
+                // the gun's and the arms' shares of the screen (the unzoomed picture)
+                int gunPx = 0, anyPx = 0;
+                for (int i = 0; i < bothFull.Length; i++) { if (full[i].r > 127) gunPx++; if (bothFull[i].r > 127 || bothFull[i].g > 127) anyPx++; }
+                float gunShare = (float)gunPx / bothFull.Length, vmShare = (float)anyPx / bothFull.Length, rearShare = span / (float)w / Zoom;
+                Vector2 mid = new Vector2(w * 0.5f, h * 0.5f);
+                Vector2 off = ((Vector2)fs - mid) / Zoom;
+                Debug.Log($"[Test] rw3 sight {id}: rear sight {rearShare * 100f:0.0}% of the width, cant {cant:0.00} deg (outer tops L {earL:0} R {earR:0}, {span} px apart at 4x); " +
+                          $"front post {postDx:+0.00;-0.00} px from the notch's middle, its top {postDy:+0.00;-0.00} px against the rear sight's tops (1280 px; {lightBars}); front sight {off} px from the screen's middle; " +
+                          $"gun {gunShare * 100f:0.0}% of the screen, viewmodel {vmShare * 100f:0.0}%; front {F(fs.z)} m, rear {F(rs.z)} m");
+                if (float.IsNaN(cant)) { failures.Add($"{id}: no rear sight found on the picture"); }
+                else
+                {
+                    // level within a degree (the eye sees a 2-degree cant on a notch sight)
+                    if (Mathf.Abs(cant) > 1.0f) failures.Add($"{id}: the rear sight is canted {cant:0.0} degrees (limit 1)");
+                    // the post centred in the notch within 1.5 px at 1280, its top even with the ears within 2 px (the pump's
+                    // bead sits on its receiver: no notch to be even with)
+                    if (id != "pump_shotgun")
+                    {
+                        if (float.IsNaN(postDx)) failures.Add($"{id}: no front post in the rear notch ({lightBars})");
+                        else
+                        {
+                            if (Mathf.Abs(postDx) > 1.5f) failures.Add($"{id}: the front post sits {postDx:0.0} px off the notch's middle (limit 1.5 px at 1280; {lightBars})");
+                            if (Mathf.Abs(postDy) > 2f) failures.Add($"{id}: the front post's top is {postDy:0.0} px off the rear sight's tops (limit 2 px at 1280)");
+                        }
+                    }
+                }
+                if (off.magnitude > ShotW * 0.015f) failures.Add($"{id}: the sights are off the screen's middle by {off.magnitude:0} px");
+                // the gun neither a speck nor the screen (research VM5: a handgun's slide about a tenth of the width)
+                if (gunShare < 0.004f) failures.Add($"{id}: the gun is {gunShare * 100f:0.00}% of the screen (too small to read)");
+                if (vmShare > 0.30f) failures.Add($"{id}: the aimed viewmodel fills {vmShare * 100f:0}% of the screen (limit 30%)");
+                gm.Weapons.DevForceAim = false;
+                yield return new WaitForSeconds(0.3f);
+                gm.Weapons.Equip(-1);
+                gm.Inventory.Remove(stack.def, 1);
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// Ninth playtest: "the pistol's hold looks bad, the hand covers too much of the gun: make a realistic grip".
+        /// The handguns at the hip and aimed: how much of the gun's silhouette the hands hide, and of its top 3 cm (the
+        /// slide, its sights and ejection port), on flat-colour masks from the player's camera.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Viewmodel_PistolGrip_HandsLeaveTheSlideClear()
+        {
+            var failures = new List<string>();
+            foreach (var id in new[] { "glock", "deagle", "revolver" })
+            {
+                var stack = Give(id);
+                gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+                var rig = gm.Weapons.Rigged;
+                Assert.IsNotNull(rig, $"{id}: no rigged viewmodel");
+                foreach (bool aimed in new[] { false, true })
+                {
+                    gm.Weapons.DevForceAim = aimed;
+                    yield return new WaitForSeconds(aimed ? 1.2f : 0.9f);
+                    var main = Camera.main;
+                    string mode = aimed ? "aimed" : "hip";
+                    Capture($"rw3_grip_{id}_{mode}");
+                    Split(rig, out var gunRs, out var armRs);
+                    int w = ShotW, h = ShotH;
+                    var gunAlone = RenderMask(main, gunRs, new List<Renderer>());
+                    var both = RenderMask(main, gunRs, armRs);
+                    OrientLikeScreen(main, gunRs, gunAlone, both);
+                    SavePng(both, w, h, $"rw3_grip_{id}_{mode}_mask");
+                    int gunPx = 0, hid = 0, armPx = 0, top = -1;
+                    for (int i = 0; i < both.Length; i++)
+                    {
+                        if (both[i].g > 127) armPx++;
+                        if (gunAlone[i].r <= 127) continue;
+                        gunPx++;
+                        top = Mathf.Max(top, i / w);
+                        if (both[i].g > 127) hid++;
+                    }
+                    // the top 3 cm of the gun at the rear sight's distance: the slide (the revolver's top strap and barrel rib)
+                    float rz = Mathf.Max(0.05f, main.transform.InverseTransformPoint(rig.rearSightOnGun.position).z);
+                    float pxPerM = h * 0.5f / (rz * Mathf.Tan(main.fieldOfView * 0.5f * Mathf.Deg2Rad));
+                    int bottom = Mathf.Max(0, top - Mathf.RoundToInt(0.03f * pxPerM));
+                    int slidePx = 0, slideHid = 0;
+                    for (int y = bottom; y <= top && top >= 0; y++)
+                        for (int x = 0; x < w; x++)
+                        {
+                            int i = y * w + x;
+                            if (gunAlone[i].r <= 127) continue;
+                            slidePx++;
+                            if (both[i].g > 127) slideHid++;
+                        }
+                    float hidShare = gunPx > 0 ? (float)hid / gunPx : 1f, slideShare = slidePx > 0 ? (float)slideHid / slidePx : 1f;
+                    Debug.Log($"[Test] rw3 grip {id} {mode}: the hands hide {hidShare * 100f:0}% of the gun and {slideShare * 100f:0}% of its top 3 cm; gun {100f * gunPx / both.Length:0.0}% of the screen, arms {100f * armPx / both.Length:0.0}%; wrists R {rig.WristNow[0]:0} L {rig.WristNow[1]:0} deg");
+                    // a two-hand grip wraps the grip and the trigger guard, not the slide: the slide, its sights and its port show
+                    if (slideShare > 0.08f) failures.Add($"{id} {mode}: the hands cover {slideShare * 100f:0}% of the slide (limit 8%)");
+                    // at the hip, seen from above and to the left, the hands cover the grip and no more: the slide, the frame
+                    // and the trigger guard show (the package's hold hid 61% of the pistol, the support hand's knuckles
+                    // under the slide). Aimed, from straight behind, the grip under the slide is all hands on any real hold
+                    // (61-72% of the silhouette): only the slide's share is held there
+                    if (!aimed && hidShare > 0.55f) failures.Add($"{id} hip: the hands hide {hidShare * 100f:0}% of the gun (limit 55%)");
+                }
+                gm.Weapons.DevForceAim = false;
+                yield return new WaitForSeconds(0.3f);
+                gm.Weapons.Equip(-1);
+                gm.Inventory.Remove(stack.def, 1);
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// Ninth playtest: "the arm bugs out while walking with the pump" (the left forearm and a bent elbow in the lower left
+        /// of the screen; the right sleeve flicking once a second). Walking at the hip for three seconds, every frame: the
+        /// support hand stays on the fore-end, the left elbow and upper arm stay under the bottom edge of the screen, and no
+        /// elbow jumps more than its hand moved (a pose flipping between frames).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Viewmodel_PumpArmsWhileWalking()
+        {
+            var cam = Camera.main;
+            var camT = cam.transform;
+            var stack = Give("pump_shotgun");
+            gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
+            var rig = gm.Weapons.Rigged;
+            Assert.IsNotNull(rig, "pump: no rigged viewmodel");
+            yield return new WaitForSeconds(0.9f);
+            var failures = new List<string>();
+            var hand = rig.ArmBone(1, 3);
+            Assert.IsNotNull(hand, "pump: no arm bones");
+            var lens = gm.Weapons.Lens ? gm.Weapons.Lens.transform : camT;
+            // the support hand's place on the gun (in the lens's own unscaled space, against the front sight the clip carries)
+            Vector3 OnGun() => Quaternion.Inverse(Quaternion.Inverse(lens.rotation) * rig.sightOnGun.rotation) * (lens.InverseTransformPoint(hand.position) - lens.InverseTransformPoint(rig.sightOnGun.position));
+            Vector3 grip0 = OnGun();
+            gm.Weapons.DevWalk = 0.6f;                                    // walking pace (3.3 of 5.5 m/s)
+            float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanH = tanV * cam.aspect;
+            float Vy(Vector3 p) => p.z > 0.01f ? 0.5f + 0.5f * p.y / (p.z * tanV) : -1f;
+            float Vx(Vector3 p) => p.z > 0.01f ? 0.5f + 0.5f * p.x / (p.z * tanH) : 0.5f;
+            // first a second and a half the old way (the support shoulder where the package keeps it), to show the
+            // measure sees the defect, then three seconds as shipped
+            var shipped = rig.hipSupportShoulder;
+            rig.hipSupportShoulder = Vector3.zero;
+            float oldElbow = -9f;
+            for (float tw = Time.time; Time.time - tw < 1.5f;)
+            {
+                yield return null;
+                Vector3 el0 = camT.InverseTransformPoint(rig.ArmBone(1, 2).position);
+                if (Vx(el0) > 0f && Vx(el0) < 1f) oldElbow = Mathf.Max(oldElbow, Vy(el0));
+            }
+            rig.hipSupportShoulder = shipped;
+            Debug.Log($"[Test] pump walking with the package's support shoulder (before rework 3): the left elbow up to viewport y {F(oldElbow)}; hipSupportShoulder as built {V(shipped)}");
+            yield return new WaitForSeconds(0.3f);
+            int frames = 0, walking = 0;
+            float worstElbow = -9f, worstUpper = -9f, worstDrift = 0f, worstPop = 0f;
+            string popAt = "", elbowAt = "";
+            var lastE = new Vector3[2]; var lastW = new Vector3[2]; bool have = false;
+            float t0 = Time.time;
+            while (Time.time - t0 < 3f)
+            {
+                yield return null;
+                frames++;
+                if (rig.State == "Locomotion") walking++;
+                Vector3 el = camT.InverseTransformPoint(rig.ArmBone(1, 2).position), up = camT.InverseTransformPoint((rig.ArmBone(1, 1).position + rig.ArmBone(1, 2).position) * 0.5f);
+                // on screen means inside the left and right edges too; a joint below the bottom edge has a viewport y under 0
+                bool elOn = Vx(el) > 0f && Vx(el) < 1f, upOn = Vx(up) > 0f && Vx(up) < 1f;
+                if (elOn && Vy(el) > worstElbow) { worstElbow = Vy(el); elbowAt = $"frame {frames}, elbow at viewport ({F(Vx(el))}, {F(Vy(el))})"; }
+                if (upOn) worstUpper = Mathf.Max(worstUpper, Vy(up));
+                worstDrift = Mathf.Max(worstDrift, (OnGun() - grip0).magnitude);
+                for (int s = 0; s < 2; s++)
+                {
+                    Vector3 e = lens.InverseTransformPoint(rig.ArmBone(s, 2).position), wv = lens.InverseTransformPoint(rig.ArmBone(s, 3).position);
+                    if (have)
+                    {
+                        float pop = (e - lastE[s]).magnitude - (wv - lastW[s]).magnitude;
+                        if (pop > worstPop) { worstPop = pop; popAt = $"{(s == 0 ? "right" : "left")} elbow, frame {frames} (dt {Time.deltaTime * 1000f:0} ms): moved {F((e - lastE[s]).magnitude)} m, its hand {F((wv - lastW[s]).magnitude)} m"; }
+                    }
+                    lastE[s] = e; lastW[s] = wv;
+                }
+                have = true;
+            }
+            gm.Weapons.DevWalk = 0f;
+            Debug.Log($"[Test] pump walking: {frames} frames ({walking} in Locomotion); the left elbow's highest point on screen {(worstElbow > -9f ? elbowAt : "never on screen")}; the left upper arm's middle up to viewport y {F(worstUpper)}; " +
+                      $"the support hand drifted up to {worstDrift * 100f:0.0} cm on the gun; the widest elbow jump beyond its hand's move {worstPop * 100f:0.0} cm ({popAt}); support weight {rig.SupportWeight:0.00}; {rig.ArmsReport(camT)}");
+            Capture("rw3_pump_walk");
+            // the left elbow and upper arm under the bottom edge (a margin of 2% of the height: the sleeve has a thickness)
+            if (worstElbow > -0.02f) failures.Add($"the left elbow shows on screen while walking ({elbowAt})");
+            if (worstUpper > -0.02f) failures.Add($"the left upper arm shows on screen while walking (its middle at viewport y {F(worstUpper)})");
+            if (worstDrift > 0.02f) failures.Add($"the support hand slides {worstDrift * 100f:0.0} cm on the gun while walking (limit 2 cm)");
+            if (worstPop > 0.015f) failures.Add($"an elbow jumps {worstPop * 100f:0.0} cm more than its hand moved ({popAt})");
+            if (walking < frames * 0.8f) failures.Add($"the rig was in Locomotion only {walking} of {frames} frames");
+            gm.Weapons.Equip(-1);
+            gm.Inventory.Remove(stack.def, 1);
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
     }

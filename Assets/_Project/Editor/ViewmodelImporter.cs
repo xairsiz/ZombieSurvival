@@ -69,6 +69,9 @@ namespace ZS.EditorTools
             // (low, so the forearms rise steeply into view from below and leave it quickly; a little ahead of the eye, as the
             // rig's 50 cm arms are short for a body, so the aimed hands reach 40 cm out)
             public Vector3 shoulderR = new Vector3(0.16f, -0.34f, 0.04f), shoulderL = new Vector3(-0.16f, -0.34f, 0.04f);
+            // Rework 3 (WPN011): at the hip, the support shoulder moved (x out to its side, y up, z ahead, metres in the
+            // view's space) while the support hand holds its grip (RiggedViewModel.hipSupportShoulder; zero: the clip's)
+            public Vector3 hipSupportShoulder;
         }
 
         static Mat ArmMat(string color, string normal, string packed, string ao = null) => new Mat { baseMap = color, normal = normal, mask = packed, ao = ao, lift = true };
@@ -119,14 +122,22 @@ namespace ZS.EditorTools
         // (Aimed by the wrist, not by the plan's rear-sight eye relief of 0.28-0.38 m: on these rigs the rear sight sits
         // 11-20 cm ahead of the wrist, so that eye relief would bring the revolver's wrist to 10-13 cm from the eye,
         // inside the lens keep-out sphere of GUN2. The rear sights end up 0.41-0.50 m out.)
-        static readonly Vector3 HandgunGrip = new Vector3(0.10f, -0.13f, 0.27f);
-        static readonly Vector2 HandgunTurn = new Vector2(-6f, 3f);
+        // (rework 3, ninth playtest: "the pistol's iron sight is still crooked"): turned 6 degrees in and 3 up, the gun met
+        // the crosshair 95 cm out and its muzzle tipped up, so its sight line ran up across the view at a slant. Now level
+        // and 5 degrees in, a little lower and further out: the gun's left flank and the support hand's thumb along the
+        // frame show, and the hands sit lower in the view. (2 degrees in and nearer the middle, rw3c, showed the backs of
+        // both fists from behind, a lump under the gun.)
+        static readonly Vector3 HandgunGrip = new Vector3(0.11f, -0.15f, 0.30f);
+        static readonly Vector2 HandgunTurn = new Vector2(-5f, 0f);
         // (0.30 until round 2: the two-handed grip seen from 30 cm filled the lower middle under the sights, 28% of the
         // width, "when I aim, my hand covers half the gun"; at 36 cm it is a sixth smaller and the forearms drop away)
-        const float HandgunWrist = 0.36f;
-        // aimed, both hands 2.5 cm down the grip (RiggedViewModel.HandsDown): from behind the gun a high grip put the backs
-        // of the hands right under the slide and hid the frame (round 2, the lead's target: the slide fully visible)
-        const float HandgunHandsDown = 0.025f;
+        // (rework 3: 0.33, from 0.36: with the support hand beside the grip instead of a cupped lump under it, the gun can
+        // come a little nearer; the rear sights were 1.7-3.4% of the screen's width at 0.47-0.56 m)
+        const float HandgunWrist = 0.33f;
+        // aimed, both hands 3.5 cm down the grip (RiggedViewModel.HandsDown): from behind the gun a high grip put the backs
+        // of the hands right under the slide and hid the frame (round 2, the lead's target: the slide fully visible; 2.5 cm
+        // until rework 3)
+        const float HandgunHandsDown = 0.035f;
 
         static readonly Pack[] Packs =
         {
@@ -139,6 +150,10 @@ namespace ZS.EditorTools
                 // bore with the post's tip on the view axis, the eye sat low and the rear leaf hid the post; it only looked
                 // right while the post was mistaken for its protective ears, 5 mm higher
                 aimSights = true,
+                // (rework 3, ninth playtest: "iron sights look bad on the guns in general") aimed with the rear leaf 24 cm from
+                // the eye, the receiver cover behind it filled the lower middle of the view as a grey tube; 7 cm further
+                // out (31 cm, about where a stock puts the eye on this rifle)
+                adsPush = 0.07f,
                 clips = new Dictionary<string, string> { { "Idle", "AK_Idle" }, { "Walk", "AK_Walk" }, { "Run", "AK_Run" }, { "Fire", "AK_Shot" },
                                                          { "Reload", "AK_Reload" }, { "ReloadEmpty", "AK_Reload_full" }, { "Draw", "AK_Draw" } },
                 mats = new Dictionary<string, Mat>
@@ -233,6 +248,13 @@ namespace ZS.EditorTools
                 // aimed, the trigger hand sat 5-10 cm in front of the eye at the bottom of the view (master plan GUN2: no
                 // arm in view nearer than 10 cm; vt3)
                 adsPush = 0.06f,
+                // (rework 3, ninth playtest: "the arm bugs out while walking with the pump") the package's left shoulder
+                // sits 28 cm ahead of the eye at the hip: the upper arm and a bent elbow showed in the lower left of the
+                // view (elbow at 38% across, 13% up the screen). It goes 25 cm lower, 8 cm out and 6 cm ahead, so the arm
+                // rises nearly straight into view from the bottom edge to the fore-end; the hand, the gun and the aimed
+                // pose are the package's as before. (Its arms are short, 24 + 28 cm, for a hand 75 cm out: the shoulder
+                // can't go further back.)
+                hipSupportShoulder = new Vector3(0.08f, -0.25f, 0.06f),
                 // the package's reload loads four shells in one 6.8 s take; stretched over the game's loading it pushed
                 // all four in within a second for one missing shell ("it loads far too fast; as many as are missing, at
                 // the game's pace", sixth playtest). Cut where the hand comes back for the next shell (measured in
@@ -586,6 +608,40 @@ namespace ZS.EditorTools
             var top = runs.FirstOrDefault(r => r.toTop);
             kind = top.hi > top.lo ? $"notch, opening from {(hTop - top.lo) * 1000f:0.0} mm under the blade tops" : "solid (no clear line)";
             return Base(hTop);
+        }
+
+        /// <summary>A sight point moved sideways onto the middle of its own part (rework 3): the gun's points within
+        /// halfWidth sideways and halfLen along the bore of it, and no more than depth under its height, span the
+        /// part's top (both ears of a rear blade, the tip of a post); the point goes to the middle of that span.</summary>
+        static Vector3 CentreOnPart(List<Vector3> pts, Vector3 point, Vector3 bore, Vector3 up, Vector3 right, float halfWidth, float halfLen, float depth)
+        {
+            float px = Vector3.Dot(point, right), pa = Vector3.Dot(point, bore), ph = Vector3.Dot(point, up);
+            float lo = float.MaxValue, hi = float.MinValue;
+            int n = 0;
+            foreach (var q in pts)
+            {
+                float x = Vector3.Dot(q, right), a = Vector3.Dot(q, bore), h = Vector3.Dot(q, up);
+                if (Mathf.Abs(x - px) > halfWidth || Mathf.Abs(a - pa) > halfLen || h < ph - depth || h > ph + 0.001f) continue;
+                lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x); n++;
+            }
+            return n < 3 ? point : point + right * ((lo + hi) * 0.5f - px);
+        }
+
+        /// <summary>How far the rear sight blade's top line runs off square to the gun's up, degrees (positive: its right
+        /// end higher), read across the highest points of its two outer quarters (rework 3).</summary>
+        static float BladeRoll(List<Vector3> pts, Vector3 rear, Vector3 bore, Vector3 up, Vector3 right)
+        {
+            float pa = Vector3.Dot(rear, bore), px = Vector3.Dot(rear, right), ph = Vector3.Dot(rear, up);
+            var blade = pts.Where(q => Mathf.Abs(Vector3.Dot(q, bore) - pa) < 0.008f && Mathf.Abs(Vector3.Dot(q, right) - px) < 0.02f && Vector3.Dot(q, up) > ph - 0.0025f).ToList();
+            if (blade.Count < 6) return 0f;
+            float lo = blade.Min(q => Vector3.Dot(q, right)), hi = blade.Max(q => Vector3.Dot(q, right)), w = hi - lo;
+            if (w < 0.005f) return 0f;
+            var L = blade.Where(q => Vector3.Dot(q, right) < lo + w * 0.25f).ToList();
+            var R = blade.Where(q => Vector3.Dot(q, right) > hi - w * 0.25f).ToList();
+            if (L.Count == 0 || R.Count == 0) return 0f;
+            float hL = L.Max(q => Vector3.Dot(q, up)), hR = R.Max(q => Vector3.Dot(q, up));
+            float xL = L.Average(q => Vector3.Dot(q, right)), xR = R.Average(q => Vector3.Dot(q, right));
+            return Mathf.Atan2(hR - hL, xR - xL) * Mathf.Rad2Deg;
         }
 
         /// <summary>The gun's side profile on its plane of symmetry for the build log: along the bore every 6 mm, the
@@ -1057,13 +1113,39 @@ namespace ZS.EditorTools
                 // aimed along its bore, 5 degrees off its sight line, and its tall rear sight hid the front post)
                 var tris = GunTriangles(rig.transform, p.armsMaterial, body);
                 rearSight = RearSightPoint(pts, tris, bore, up, right, muzzlePos, frontSight, minA, len, len < 0.4f ? 0.45f : 0.75f, out rearKind);
+                // (rework 3, ninth playtest: "the pistol's iron sight is still crooked") both sights sat on the plane through
+                // the muzzle across the gun's side axis, and that axis comes from the slide's travel in the fire clip, a
+                // degree or two off the gun's own centre line: the line from the rear point to the front point ran beside
+                // the notch, and aimed, the front post stood behind the rear sight's right ear (rw3t2, 4x zoom on the
+                // picture: the post 4.7-6.0 px right of the rear sight's middle at 1280 on the three handguns, the notch
+                // empty). Each sight is centred on its own part: the middle of the rear blade's top, the middle of the
+                // post's tip.
+                Vector3 r0 = rearSight, f0 = frontSight;
+                rearSight = CentreOnPart(pts, rearSight, bore, up, right, 0.020f, 0.008f, 0.0025f);
+                frontSight = CentreOnPart(pts, frontSight, bore, up, right, 0.006f, 0.010f, 0.0015f);
+                Debug.Log($"[Viewmodel] {p.id}: sights centred on their parts: the rear point moved {Vector3.Dot(rearSight - r0, right) * 1000f:+0.0;-0.0} mm sideways, the front {Vector3.Dot(frontSight - f0, right) * 1000f:+0.0;-0.0} mm");
                 if (p.aimSights) Debug.Log($"[Viewmodel] {p.id}: side profile on the plane of symmetry (mm above the bore line):{SightProfile(tris, bore, up, right, muzzlePos, minA, maxA)}");
                 Vector3 line = (frontSight - rearSight).normalized;
                 sightToBore = Vector3.SignedAngle(bore, line, right);
                 if (Mathf.Abs(sightToBore) < 12f) aimDir = line;
                 else Debug.LogError($"[Viewmodel] {p.id}: the sight line runs {sightToBore:0} deg to the bore; aiming along the bore");
             }
-            var aimRot = Quaternion.LookRotation(aimDir, Vector3.ProjectOnPlane(up, aimDir));
+            // (rework 3, ninth playtest: "the pistol's iron sight is still crooked") aimed, the rear sight's top is level:
+            // the gun's "up" (its mirror plane) left the revolver's blade 3.1 degrees and the .50's 1.4 off level on the
+            // picture (4x zoom, rw3t2; the pistol's 0.0). The aim's up is taken square to the line across the blade's two
+            // outer quarters' tops (a few degrees at most; logged)
+            Vector3 aimUp = Vector3.ProjectOnPlane(up, aimDir).normalized;
+            if (rearKind.StartsWith("notch"))
+            {
+                float bladeRoll = BladeRoll(pts, rearSight, bore, up, right);
+                if (Mathf.Abs(bladeRoll) <= 5f)
+                {
+                    aimUp = Quaternion.AngleAxis(bladeRoll, aimDir) * aimUp;
+                    Debug.Log($"[Viewmodel] {p.id}: the rear blade's top runs {bladeRoll:+0.0;-0.0} deg across; aimed, the gun turns so it is level");
+                }
+                else Debug.LogWarning($"[Viewmodel] {p.id}: the rear blade's top reads {bladeRoll:0.0} deg across (over 5: not used)");
+            }
+            var aimRot = Quaternion.LookRotation(aimDir, aimUp);
 
             var model = go.AddComponent<WeaponModel>();
             model.kind = def.model;
@@ -1187,6 +1269,7 @@ namespace ZS.EditorTools
             vm.aimHandsDown = p.aimHandsDown >= 0f ? p.aimHandsDown : p.adsWrist > 0f ? HandgunHandsDown : 0f;   // the handguns: the slide clear of the hands aimed
             vm.bodyShoulderR = p.shoulderR;
             vm.bodyShoulderL = p.shoulderL;
+            vm.hipSupportShoulder = p.hipSupportShoulder;
             // the gun turns about the hand (the body bone sits in the grip), not the eye: a recoil or reload turn of
             // the rig about the camera swung the whole gun across the view
             vm.handPivot = go.transform.InverseTransformPoint(body.position);
