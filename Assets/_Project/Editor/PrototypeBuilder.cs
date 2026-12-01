@@ -120,8 +120,19 @@ namespace ZS.EditorTools
             // world builds stalled 29-36 minutes on the import of a riverside sign texture until the wait gave up
             var importMode = EditorSettings.refreshImportMode;
             EditorSettings.refreshImportMode = AssetDatabase.RefreshImportMode.InProcess;
+            // refreshImportMode covers only Refresh: the sign textures go through ImportAsset, and the riverside chapel
+            // sign still waited 38 minutes on a live import worker (rw3-build1). The same PNG imports in 0.16 s in a
+            // fresh editor (lead-probe1), so the wait is the worker's, not the file's: no worker processes during the build.
+            int workers = AssetDatabase.DesiredWorkerCount;
+            try { AssetDatabase.DesiredWorkerCount = 0; AssetDatabase.ForceToDesiredWorkerCount(); }
+            catch (Exception e) { Debug.LogWarning($"[Builder] could not stop the import workers: {e.Message}"); }
+            Debug.Log($"[Builder] import workers for the build: {AssetDatabase.DesiredWorkerCount} (was {workers})");
             try { BuildWorld(resetItems); }
-            finally { EditorSettings.refreshImportMode = importMode; }
+            finally
+            {
+                EditorSettings.refreshImportMode = importMode;
+                try { AssetDatabase.DesiredWorkerCount = workers; AssetDatabase.ForceToDesiredWorkerCount(); } catch (Exception) { }
+            }
         }
 
         static void BuildWorld(bool resetItems)
