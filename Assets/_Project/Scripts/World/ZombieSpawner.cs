@@ -45,6 +45,17 @@ namespace ZS
 
         static float GameHours => DayNightCycle.I ? DayNightCycle.I.Day * 24f + DayNightCycle.I.Hour : Time.time / 60f;
 
+        /// <summary>
+        /// Switched off, it stops filling too: switching a component off does not stop its coroutines, so the fill on
+        /// arrival (one zombie every two frames up to the area's population) went on after the spawner was off. Switched
+        /// on again, it fills its area as on arrival.
+        /// </summary>
+        void OnDisable()
+        {
+            StopAllCoroutines();
+            filledOnce = false;
+        }
+
         void Update()
         {
             if (Time.time < nextCheck) return;

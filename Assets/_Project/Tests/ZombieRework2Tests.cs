@@ -34,8 +34,11 @@ namespace ZS.Tests
             gm.Skills.ResetAll();
             if (DayNightCycle.I) { DayNightCycle.I.SetDay(1); DayNightCycle.I.SetHour(13f); }
             gm.Stats.GodMode = true;
+            // the spawners first, and their fill too: by now each has started filling its area (the whole population
+            // on arrival, one zombie every two frames), and switching a component off does not stop its coroutines,
+            // so without StopAllCoroutines some 30 zombies kept arriving after this point
+            StopSpawners();
             foreach (var z in Zombie.All.ToArray()) z.Despawn();
-            foreach (var s in Object.FindObjectsByType<ZombieSpawner>(FindObjectsSortMode.None)) s.enabled = false;
             PlayerGrab.ResetCounters();
             ZombieNoise.ClearHeat();
             yield return null;
@@ -644,9 +647,18 @@ namespace ZS.Tests
         /// Keeps a test's own zombies alone in the world: despawns every other live one (the dead stay where they lie),
         /// keeps the spawners off and the director quiet (no rush, no wave). Returns how many it removed.
         /// </summary>
+        static void StopSpawners()
+        {
+            foreach (var s in Object.FindObjectsByType<ZombieSpawner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                s.enabled = false;
+                s.StopAllCoroutines();
+            }
+        }
+
         static int Quiet(List<Zombie> keep)
         {
-            foreach (var s in Object.FindObjectsByType<ZombieSpawner>(FindObjectsSortMode.None)) s.enabled = false;
+            StopSpawners();
             if (ZombieDirector.I) ZombieDirector.I.enabled = false;
             int n = 0;
             foreach (var z in Zombie.All.ToArray())
