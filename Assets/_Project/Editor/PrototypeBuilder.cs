@@ -115,6 +115,17 @@ namespace ZS.EditorTools
 
         public static void Build(bool resetItems)
         {
+            // every import during the build runs in this process (MAP009, 2026-12-01): with the PC short of memory, an
+            // out-of-process import worker sat paged out (8 MB working set) while the editor waited on it, and three
+            // world builds stalled 29-36 minutes on the import of a riverside sign texture until the wait gave up
+            var importMode = EditorSettings.refreshImportMode;
+            EditorSettings.refreshImportMode = AssetDatabase.RefreshImportMode.InProcess;
+            try { BuildWorld(resetItems); }
+            finally { EditorSettings.refreshImportMode = importMode; }
+        }
+
+        static void BuildWorld(bool resetItems)
+        {
             var t0 = DateTime.Now;
             ProjectSetup.Apply();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
