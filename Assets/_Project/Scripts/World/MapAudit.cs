@@ -190,7 +190,7 @@ namespace ZS
             string s = Lower(path);
             return Any(s, "roadblock", "roadwork", "cone", "barrier", "heras", "barricade", "sandbag", "policetape", "police_tape", "tape", "roadclosed", "diversion",
                 "cordon", "checkpoint", "skip", "rubble", "burn", "debris", "litter", "bag", "luggage", "suitcase", "body", "corpse", "trolley", "wheelchair", "pallet",
-                "tyre", "tire", "zombie", "loot", "spawn", "pump_hose");
+                "tyre", "tire", "zombie", "loot", "spawn", "pump_hose", "chaptereight", "chapter_eight", "roadworks");
         }
 
         static Transform RootOf(Transform t)
@@ -465,8 +465,12 @@ namespace ZS
                         if (!carGrid.ContainsKey(Key(Mathf.FloorToInt(t.a.x / TriCell), Mathf.FloorToInt(t.a.z / TriCell)))
                             && !carGrid.ContainsKey(Key(Mathf.FloorToInt(t.b.x / TriCell), Mathf.FloorToInt(t.b.z / TriCell)))
                             && !carGrid.ContainsKey(Key(Mathf.FloorToInt(t.c.x / TriCell), Mathf.FloorToInt(t.c.z / TriCell)))) continue;
-                        samples.Add((t.a + t.b + t.c) / 3f);
-                        samples.Add(t.a); samples.Add(t.b); samples.Add(t.c);
+                        // 5 cm behind the face, inside the object: a wall whose face stands exactly on the asphalt's
+                        // edge (a bridge parapet over its own deck) is beside the road; a post in the road is in it
+                        var back = new Vector3(-t.n.x, 0f, -t.n.z);
+                        back = back.sqrMagnitude > 1e-6f ? back.normalized * 0.05f : Vector3.zero;
+                        samples.Add((t.a + t.b + t.c) / 3f + back);
+                        samples.Add(t.a + back); samples.Add(t.b + back); samples.Add(t.c + back);
                     }
                 }
                 else

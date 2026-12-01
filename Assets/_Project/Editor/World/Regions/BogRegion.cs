@@ -145,8 +145,11 @@ namespace ZS.EditorTools.World
             }
         }
 
-        /// <summary>True when a post of radius r at p keeps the verge clear of the access road's asphalt.</summary>
-        static bool ClearOfRoad(Vector2 p, float r) => PolyDist(p, Road, out _) >= RoadHalf + RoadVerge + r;
+        /// <summary>True when a post of radius r at p keeps the verge clear of the access road's asphalt and of the
+        /// open world's road, which runs 39 m into the pad over the access road's first stretch (build11: the first
+        /// lamp, 4.7 m off the access road's centre, stood on the A48's 9.5 m asphalt).</summary>
+        bool ClearOfRoad(Vector2 p, float r) => PolyDist(p, Road, out _) >= RoadHalf + RoadVerge + r
+            && !(WorldRoads.Roads.Count > 0 && WorldRoads.OnRoad(new Vector2(ctx.origin.x + p.x, ctx.origin.z + p.y), RoadVerge + r));
 
         public static readonly Vector2[] Pylons =
         {

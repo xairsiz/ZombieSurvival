@@ -193,6 +193,8 @@ namespace ZS.EditorTools.World
             // so the fourth stood 0.6 m from the centre line. Spots now come from the road's own line.)
             foreach (var (at, toRoad) in RoadSide(20f, 32f, RoadHalf + RoadVerge + 0.4f, 6f))
             {
+                if (!ClearOfRoad(at, 0.1f)) continue;   // on the A48 where it overlaps the access road
+
                 float yaw = Mathf.Atan2(toRoad.x, toRoad.y) * Mathf.Rad2Deg;
                 var lm = Frame(P(at.x, at.y), yaw);
                 LTube(g, "SteelDark", lm, Vector3.zero, new Vector3(0f, 6.5f, 0f), 0.08f, 8);
