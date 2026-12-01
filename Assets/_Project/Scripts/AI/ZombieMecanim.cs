@@ -42,8 +42,31 @@ namespace ZS
         [Tooltip("The fall clip falls backwards (the body turns to face the blow as it goes over)")] public bool fallsBackward = true;
         [Tooltip("The controller has the Feed (kneeling over a body) state")] public bool hasFeed;
 
+        [Header("Rework 2: a leg lost, it crawls (set by the importer)")]
+        [Tooltip("The controller has the Legless crawl states")] public bool hasLegless;
+        [Tooltip("Ground speed of the crawl clip, animation-skeleton m/s")] public float legCrawlReference = 0.43f;
+        [Tooltip("The bones that touch the ground once it crawls")] public Transform[] legGroundBones;
+
         public bool CanKnockdown => hasKnockdown && animator && animator.enabled && !crawling;
         public bool CanIdleAct => hasFeed && animator && !crawling;
+        public bool CanCrawl => hasLegless && animator && animator.enabled && !crawling;
+        public static readonly int LeglessId = Animator.StringToHash("Legless");
+        public static readonly int LegOffId = Animator.StringToHash("LegOff");
+
+        /// <summary>A leg is gone: from now on it plays the crawl (it collapses forward into it) and lies on the ground.</summary>
+        public void BeginCrawl()
+        {
+            if (!CanCrawl) return;
+            crawling = true;
+            crawlReference = legCrawlReference;
+            if (legGroundBones != null && legGroundBones.Length > 0) groundBones = legGroundBones;
+            groundClearance = 0.07f * Mathf.Max(0.5f, strideScale);
+            animator.ResetTrigger(AttackId);
+            animator.ResetTrigger(HitId);
+            animator.SetBool(LeglessId, true);
+            animator.SetTrigger(LegOffId);
+            foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>()) smr.updateWhenOffscreen = true;   // it lies outside its standing bounds
+        }
 
         public static readonly int SpeedId = Animator.StringToHash("Speed");
         public static readonly int MoveMulId = Animator.StringToHash("MoveMul");
@@ -56,7 +79,7 @@ namespace ZS
 
         NavMeshAgent agent;
         float lastAttack = -1f, lastStagger, jitter = 1f;
-        int lastDowns, lastBangs;
+        int lastDowns, lastBangs, lastVaults, lastBites;
         bool feedShown;
 
         /// <summary>The speed the Animator was last given (agent speed in animation-skeleton units).</summary>
@@ -182,7 +205,7 @@ namespace ZS
                 animator.ResetTrigger(HitId);
                 animator.SetTrigger(DownId);
             }
-            if (zombie.KnockedDown) { lastAttack = zombie.AttackAnim; lastStagger = zombie.StaggerAnim; lastBangs = zombie.Bangs; return; }
+            if (zombie.KnockedDown) { lastAttack = zombie.AttackAnim; lastStagger = zombie.StaggerAnim; lastBangs = zombie.Bangs; lastVaults = zombie.Vaults; lastBites = zombie.BitesMade; return; }
 
             // idle life: kneeling over a body, or beating on a wall (one attack clip per blow)
             if (hasFeed && zombie.Feeding != feedShown) { feedShown = zombie.Feeding; animator.SetBool(FeedId, feedShown); }
@@ -190,6 +213,17 @@ namespace ZS
             {
                 lastBangs = zombie.Bangs;
                 if (zombie.Banging && attackCount > 0)
+                {
+                    animator.SetInteger(AttackIndexId, Random.Range(0, attackCount));
+                    animator.SetTrigger(AttackId);
+                }
+            }
+
+            // rework 2: clambering over a fence and the bite at the end of a grab each play a blow
+            if (zombie.Vaults != lastVaults || zombie.BitesMade != lastBites)
+            {
+                lastVaults = zombie.Vaults; lastBites = zombie.BitesMade;
+                if (attackCount > 0)
                 {
                     animator.SetInteger(AttackIndexId, Random.Range(0, attackCount));
                     animator.SetTrigger(AttackId);

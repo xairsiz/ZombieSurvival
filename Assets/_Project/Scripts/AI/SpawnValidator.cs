@@ -123,9 +123,16 @@ namespace ZS
 
         public void OnRush() { if (enabled) blockedUntil = Mathf.Max(blockedUntil, Time.time + Random.Range(cooldownAfterRush.x, cooldownAfterRush.y)); }
 
+        /// <summary>
+        /// Rework 2 (RC28, ZOM1): the Hound is cut from Early Access. Its data stays (dormant) behind this switch, the
+        /// mirror of WorldRules `specials.hound` (default off); while it is off no spawner, rush or wave makes one.
+        /// </summary>
+        public static bool HoundEnabled = false;
+
         /// <summary>The variant to use: the asked-for one, or a walker if the budget is spent.</summary>
         public ZombieVariant Filter(ZombieVariant v)
         {
+            if (v == ZombieVariant.Hound && !HoundEnabled) return Refuse(v, "hounds are off (specials.hound)");
             if (!enabled || !IsSpecial(v)) return v;
             if (Time.time < blockedUntil) return Refuse(v, "cooling down after a rush");
             var d = ZombieDirector.I;

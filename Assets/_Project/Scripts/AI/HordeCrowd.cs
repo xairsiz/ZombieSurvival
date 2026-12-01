@@ -34,7 +34,13 @@ namespace ZS
             inst = go.AddComponent<HordeCrowd>();
         }
 
-        void Awake() { inst = this; }
+        void Awake()
+        {
+            inst = this;
+            // 100 agents on a 3 x 3 km navmesh: Unity's default of 100 search steps a frame left long paths pending for
+            // seconds (rework 2)
+            UnityEngine.AI.NavMesh.pathfindingIterationsPerFrame = Mathf.Max(UnityEngine.AI.NavMesh.pathfindingIterationsPerFrame, 1000);
+        }
         void OnDestroy() { if (inst == this) inst = null; }
 
         readonly List<Zombie> near = new List<Zombie>(256);
@@ -60,6 +66,15 @@ namespace ZS
             Vector3 player = gm && gm.Player ? gm.Player.transform.position : Vector3.zero;
             bool havePlayer = gm && gm.Player;
             var all = Zombie.All;
+            // the player's velocity, smoothed (zombies that lose sight of you head for where you were going)
+            if (havePlayer && Time.deltaTime > 1e-4f)
+            {
+                Vector3 v = (player - lastPlayer) / Time.deltaTime;
+                if (v.sqrMagnitude < 15f * 15f) PlayerVelocity = Vector3.Lerp(PlayerVelocity, v, 1f - Mathf.Exp(-8f * Time.deltaTime));
+                lastPlayer = player;
+            }
+            PlayerGrab.Tick();
+            if (Time.time >= nextGroups) { nextGroups = Time.time + 1f; Groups(); }
 
             // who is close enough to matter
             near.Clear();
@@ -87,8 +102,9 @@ namespace ZS
                 AssignSlots(player, havePlayer);
             }
             swingingNow = 0;
+            // holding you counts as swinging (rework 2): at most maxSwinging attack or hold you at once
             for (int i = 0; i < all.Count; i++)
-                if (all[i] && all[i].CurrentState == Zombie.State.Attack) swingingNow++;
+                if (all[i] && (all[i].CurrentState == Zombie.State.Attack || all[i].CurrentState == Zombie.State.Grab)) swingingNow++;
             grantedThisFrame = 0;
         }
 
@@ -102,6 +118,9 @@ namespace ZS
         /// </summary>
         float nextRing;
         int swingingNow, grantedThisFrame;
+        const int WaitDirs = 12;
+        readonly bool[] waitOpen = new bool[WaitDirs];
+        readonly List<float> occupied = new List<float>(32);
         readonly List<Zombie> ringCandidates = new List<Zombie>(64);
         bool[] slotOpen = new bool[8];
         Vector3[] slotPoint = new Vector3[8];
@@ -162,6 +181,14 @@ namespace ZS
                 return (a.transform.position - player).sqrMagnitude.CompareTo((b.transform.position - player).sqrMagnitude);
             });
             int held = 0, waiting = 0;
+            occupied.Clear();
+            // which directions of the waiting ring are open ground (12 bearings, once a pass)
+            for (int c = 0; c < WaitDirs; c++)
+            {
+                float a = c * 360f / WaitDirs * Mathf.Deg2Rad;
+                Vector3 w = centre + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r.waitRadius;
+                waitOpen[c] = !NavMesh.Raycast(centre, w, out _, NavMesh.AllAreas);
+            }
             foreach (var z in ringCandidates)
             {
                 Vector3 to = z.transform.position - centre; to.y = 0f;
@@ -178,13 +205,26 @@ namespace ZS
                 {
                     slotOwner[best] = z;
                     z.SetSlot(best, slotPoint[best], false);
+                    occupied.Add(best * 360f / n);
                     held++;
                 }
                 else
                 {
-                    // wait outside, drifting sideways a little, ready to step in
-                    float drift = Mathf.Sin(Time.time * 0.7f + (z.GetHashCode() & 1023) * 0.37f) * 0.35f;
-                    Vector3 dir = Quaternion.Euler(0f, drift * Mathf.Rad2Deg, 0f) * (to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward);
+                    // rework 2: wait where the ring is emptiest (open ground, near its own side), so a column coming
+                    // down a street spreads round the player instead of queueing behind the front rank
+                    float own = bearing * Mathf.Rad2Deg, pick = own, bestScore = float.MinValue;
+                    for (int c = 0; c < WaitDirs; c++)
+                    {
+                        if (!waitOpen[c]) continue;
+                        float a = c * 360f / WaitDirs;
+                        float gap = 180f;
+                        foreach (float o in occupied) gap = Mathf.Min(gap, Mathf.Abs(Mathf.DeltaAngle(a, o)));
+                        float score = Mathf.Min(gap, 60f) - 0.2f * Mathf.Abs(Mathf.DeltaAngle(a, own));
+                        if (score > bestScore) { bestScore = score; pick = a; }
+                    }
+                    occupied.Add(pick);
+                    float drift = Mathf.Sin(Time.time * 0.7f + (z.GetHashCode() & 1023) * 0.37f) * 8f;
+                    Vector3 dir = Quaternion.Euler(0f, pick + drift, 0f) * Vector3.forward;
                     Vector3 w = centre + dir * r.waitRadius;
                     if (NavMesh.Raycast(centre, w, out var wh, NavMesh.AllAreas)) w = wh.position;
                     z.SetSlot(-1, w, true);
@@ -243,7 +283,93 @@ namespace ZS
             }
         }
 
-        static bool Mobile(Zombie z) => z.CurrentState != Zombie.State.Attack && z.CurrentState != Zombie.State.Stagger && !z.Feeding;
+        static bool Mobile(Zombie z) => z.CurrentState != Zombie.State.Attack && z.CurrentState != Zombie.State.Stagger && z.CurrentState != Zombie.State.Grab
+                                        && z.CurrentState != Zombie.State.Thump && z.CurrentState != Zombie.State.Vault && z.CurrentState != Zombie.State.ThumpVehicle && !z.Feeding;
+
+        // ------------------------------------------------------------------ player motion, rally groups (rework 2)
+        /// <summary>The player's smoothed velocity (m/s).</summary>
+        public static Vector3 PlayerVelocity { get; private set; }
+        Vector3 lastPlayer;
+        float nextGroups;
+        /// <summary>Idle groups and their sizes last second (tests, debug).</summary>
+        public static int GroupCount { get; private set; }
+        public static int LargestGroup { get; private set; }
+
+        /// <summary>Group size: 20, ±50% per group (Project Zomboid's rally groups).</summary>
+        public static int GroupSize = 20;
+        public const float JoinRange = 20f, LeaderSpacing = 15f;
+        readonly Dictionary<Zombie, int> members = new Dictionary<Zombie, int>(64);
+        readonly List<Zombie> idle = new List<Zombie>(128);
+
+        static bool Idle(Zombie z) => z && !z.IsDead && !z.IsHunting && !z.Rushing
+                                      && (z.CurrentState == Zombie.State.Idle || z.CurrentState == Zombie.State.Wander);
+
+        /// <summary>
+        /// Once a second: idle zombies gather round leaders (Project Zomboid's rally groups: about 20, travelling up to
+        /// 20 m to join, leaders 15 m apart), so the dead stand in packs with empty streets between them; a leader's
+        /// drift towards noise takes its pack along. Not for the blind, crawlers or hounds (loners).
+        /// </summary>
+        void Groups()
+        {
+            var all = Zombie.All;
+            idle.Clear();
+            members.Clear();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var z = all[i];
+                if (!z) continue;
+                bool loner = z.blind || z.variant == ZombieVariant.Crawler || z.variant == ZombieVariant.Hound || z.isBoss;
+                if (!Idle(z) || loner) { z.Leader = null; continue; }
+                idle.Add(z);
+            }
+            // keep what holds: a leader still idle and near
+            foreach (var z in idle)
+            {
+                var l = z.Leader;
+                if (l && l != z && (!Idle(l) || l.Leader != l || (l.transform.position - z.transform.position).sqrMagnitude > 30f * 30f)) z.Leader = null;
+                if (z.Leader) members[z.Leader] = (members.TryGetValue(z.Leader, out int n) ? n : 0) + 1;
+            }
+            // the rest join the nearest leader with room, or lead their own
+            foreach (var z in idle)
+            {
+                if (z.Leader) continue;
+                Zombie best = null; float bd = JoinRange * JoinRange;
+                bool leaderNear = false;
+                foreach (var kv in members)
+                {
+                    var l = kv.Key;
+                    if (!l || l.Leader != l) continue;
+                    float d = (l.transform.position - z.transform.position).sqrMagnitude;
+                    if (d < LeaderSpacing * LeaderSpacing) leaderNear = true;
+                    int cap = Mathf.RoundToInt(GroupSize * (0.5f + ((l.GetHashCode() & 255) / 255f)));
+                    if (d < bd && kv.Value < cap) { bd = d; best = l; }
+                }
+                if (best) { z.Leader = best; members[best]++; }
+                else if (!leaderNear) { z.Leader = z; members[z] = 1; }
+            }
+            int groups = 0, largest = 0;
+            foreach (var kv in members) if (kv.Key && kv.Key.Leader == kv.Key && kv.Value > 1) { groups++; largest = Mathf.Max(largest, kv.Value); }
+            GroupCount = groups;
+            LargestGroup = largest;
+        }
+
+        /// <summary>
+        /// A zombie has spotted the player: the idle members of its group within 30 m come to look where it saw you
+        /// ("alert the leader, alert the group").
+        /// </summary>
+        public static void AlertGroup(Zombie spotter)
+        {
+            if (!spotter || !spotter.Leader) return;
+            var lead = spotter.Leader;
+            var all = Zombie.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var z = all[i];
+                if (!z || z == spotter || z.IsDead || (z.Leader != lead && z != lead)) continue;
+                if (!Idle(z) || (z.transform.position - spotter.transform.position).sqrMagnitude > 30f * 30f) continue;
+                z.Hear(spotter.LastKnown, 400f);
+            }
+        }
 
         static int Key(Vector3 p) => Pack(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.z / CellSize));
         static int Pack(int x, int z) => (x * 73856093) ^ (z * 19349663);
