@@ -9,6 +9,8 @@ All four models are from Poly Haven, which publishes every asset under **CC0** (
 | Baseball Bat | Enrique Martín | https://polyhaven.com/a/baseball_bat | CC0 | `SourceAssets/Rework2/melee/baseball_bat/` (same set; baseball_bat.glb) | the baseball bat |
 | Small Plastic Torch | Abiyyu Panggalih (Abiyyu_xyz) | https://polyhaven.com/a/small_plastic_torch | CC0 | `SourceAssets/Rework2/melee/small_plastic_torch/` (same set; small_plastic_torch.glb) | the torch (flashlight item) |
 
+Modified: the machete's, crowbar's and bat's colour maps were lifted into the art bible's range by `Tools/Blender/melee_albedo_fix.py` (bare steel from sRGB luma 62-71 to 158-168, the bat's wood from 46 to 110; the lifted maps are the `*_diff_2k_r2.png` files, the originals are kept beside them) before packing.
+
 Not used (downloaded, judged and deleted): Poly Haven "Vintage Flashlight" (Omar M. El-Safy, CC0): a lantern with a carrying bar, not a hand torch.
 
 The first-person arms are the existing gloved arms of Cransh's FPS pistol package (Sketchfab, CC BY 4.0, credited in `SourceAssets/Sketchfab/CREDITS.md`). The new melee and fists clips on them (`R2_Fists.fbx`, `R2_Melee1H.fbx`, `R2_Torch.fbx` in `SourceAssets/Sketchfab/ccransh_Pistol_fbx/source/`) are our own, made by `Tools/Blender/fists_arms.py` and `Tools/Blender/melee_arms.py`.

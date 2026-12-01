@@ -14,7 +14,13 @@ namespace ZS.EditorTools
     {
         public static void Batch()
         {
-            try { EditorApplication.Exit(ViewmodelImporter.RebuildMelee() > 0 ? 0 : 1); }
+            try
+            {
+                ViewmodelImporter.WristBreaches = 0;
+                int n = ViewmodelImporter.RebuildMelee();
+                // the straight-wrist rule is a build error (master plan MEL6)
+                EditorApplication.Exit(n > 0 && ViewmodelImporter.WristBreaches == 0 ? 0 : 1);
+            }
             catch (System.Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
         }
     }
@@ -70,6 +76,9 @@ namespace ZS.EditorTools
                             weapons = new[] { "fists" },
                             clips = new Dictionary<string, string> { { "Idle", "Idle" }, { "Walk", "Walk" }, { "Run", "Run" }, { "PunchL", "Jab" }, { "PunchR", "Cross" }, { "Hook", "Hook" }, { "Inspect", "Inspect" } } },
         };
+
+        /// <summary>Fists clips over the straight-wrist limits in the last melee build (MEL6).</summary>
+        public static int WristBreaches;
 
         /// <summary>The melee weapons' textured models (pickups, icons and the one in the fist), then their viewmodels.</summary>
         public static int RebuildMelee()
@@ -239,6 +248,17 @@ namespace ZS.EditorTools
             mv.clipNames = names.ToArray();
             mv.wristR = wr.ToArray();
             mv.wristL = wl.ToArray();
+            // the straight-wrist rule for the fists (master plan MEL6, X10): 15 degrees in the guard, 25 on any frame
+            if (mp.fists)
+                for (int i = 0; i < names.Count; i++)
+                {
+                    float worst = Mathf.Max(wr[i], wl[i]), limit = names[i] == "Idle" ? 15f : 25f;
+                    if (worst > limit)
+                    {
+                        WristBreaches++;
+                        Debug.LogError($"[Viewmodel] {def.id}: the {names[i]} clip bends a wrist {worst:0.0} degrees (limit {limit:0}, MEL6)");
+                    }
+                }
             clips["Idle"].SampleAnimation(rig, 0f);
             ModelBuilder.SetLayerRecursive(go, Layers.Default);
             Debug.Log($"[Viewmodel] {def.id}: gloved arms ({mp.id}), turned {yaw:0} deg; held: {held}; clips {string.Join(", ", clips.Select(c => $"{c.Key} {c.Value.length:0.00}s"))}" +

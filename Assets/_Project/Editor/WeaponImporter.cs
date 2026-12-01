@@ -143,7 +143,10 @@ namespace ZS.EditorTools
             if (!File.Exists(src)) return null;
             PrototypeBuilder.EnsureFolder(ArtDir);
             string to = AssetPathFor(file);
-            if (!File.Exists(to)) { File.Copy(src, to); AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceSynchronousImport); }
+            // copied again when the source is newer (melee stream: the melee GLBs were re-packed with lifted colour
+            // maps and the old copies stayed in Assets)
+            if (!File.Exists(to) || File.GetLastWriteTimeUtc(src) > File.GetLastWriteTimeUtc(to))
+            { File.Copy(src, to, true); AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceSynchronousImport); }
             var go = AssetDatabase.LoadAssetAtPath<GameObject>(to);
             if (!go) Debug.LogWarning("[Weapons] glTFast did not import " + to);
             return go;

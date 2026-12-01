@@ -738,6 +738,8 @@ namespace ZS
                 lastSwingAt = Time.time;
                 punchSide = 0;                            // the right hand: the next light punch is the jab
                 meleeVm.Hook(swingDuration, swingHitFrac);
+                // the swing lead (MEL9): the view leans 1.5 degrees into the hook's wind-up, the hit swings it back
+                if (viewKick) viewKick.Kick(0f, -1.5f);
                 AudioFX.Play2D("swing", 0.6f, 1.05f);
                 return;
             }
@@ -757,6 +759,8 @@ namespace ZS
                 if (meleeVm) meleeVm.StopInspect();
                 rigged.Punch(punchSide == 1, swingDuration, Mathf.Clamp01(w.hitTime / Mathf.Max(0.01f, w.swingTime)));
             }
+            // the swing lead (MEL9): the view leads the swing's way, 0.6 degrees (the cross 1.0); traces use the pivot
+            if (viewKick) viewKick.Kick(0f, (punchSide == 1 ? -1f : 1f) * (w.weaponClass == WeaponClass.Unarmed && punchSide == 0 ? 1.0f : 0.6f));
             AudioFX.Play2D("swing", 0.5f, w.weaponClass == WeaponClass.Unarmed ? 1.3f : 0.9f);
         }
 
