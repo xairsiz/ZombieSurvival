@@ -314,6 +314,9 @@ namespace ZS.EditorTools.World
 
         void Bollard(Transform parent, Vector3 pos)
         {
+            // rework 2 (MAP008): the street kit's cast-iron bollard (no random draw, so nothing after it moves)
+            var kit = StreetKit.Has("BollardCannon") ? StreetKit.Place(parent, "BollardCannon", Vector3.zero, 0f, "Bollard") : null;
+            if (kit) { kit.transform.position = pos; return; }
             var mb = new MB();
             mb.Tube(Vector3.zero, 0.11f, 0.09f, 0.85f, 10, false);
             mb.Tube(new Vector3(0f, 0.85f, 0f), 0.11f, 0.05f, 0.12f, 10, true);
@@ -323,10 +326,21 @@ namespace ZS.EditorTools.World
 
         void WheelieBin(Transform parent, Vector3 pos, float yaw, bool tipped)
         {
+            // rework 2 (MAP008): the street kit's wheelie bin in the same three colours; the colour draw is kept, so
+            // the random stream after it is unchanged
+            int colour = C.rng.Next(3);
+            var kitName = new[] { "WheelieBin_Green", "WheelieBin", "WheelieBin_Blue" }[colour];
+            var kit = StreetKit.Has(kitName) ? StreetKit.Place(parent, kitName, Vector3.zero, 0f, "WheelieBin", tipped ? "none" : null) : null;
+            if (kit)
+            {
+                kit.transform.position = pos + (tipped ? Vector3.up * 0.32f : Vector3.zero);
+                kit.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * (tipped ? Quaternion.Euler(-88f, 0f, 0f) : Quaternion.identity);
+                return;
+            }
             var n = BuildKit.Node(parent, "WheelieBin", Vector3.zero).transform;
             n.position = pos; n.rotation = Quaternion.Euler(0f, yaw, 0f) * (tipped ? Quaternion.Euler(-88f, 0f, 0f) : Quaternion.identity);
             if (tipped) n.position += Vector3.up * 0.32f;
-            var col = new[] { "binGreen", "binBlack", "binBlue" }[C.rng.Next(3)];
+            var col = new[] { "binGreen", "binBlack", "binBlue" }[colour];
             var body = new MB();
             body.Box(new Vector3(0f, 0.52f, 0f), new Vector3(0.58f, 0.96f, 0.7f));
             Emit(n, "BinBody", body, mats[col], Vector3.zero, false);
@@ -366,6 +380,16 @@ namespace ZS.EditorTools.World
         {
             var n = BuildKit.Node(parent, "BusShelter", Vector3.zero).transform;
             n.position = G(c.x, c.y, 0.185f); n.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // rework 2 (MAP008): the street kit's glass shelter (its back is on -Z, open to +Z, as this one was)
+            if (StreetKit.Has("BusShelter") && StreetKit.Place(n, "BusShelter", Vector3.zero, 0f, "Kit_BusShelter"))
+            {
+                for (int i = 0; i < 18; i++) Part(n, "GlassBit", Box(new Vector3(C.R(0.03f, 0.1f), 0.005f, C.R(0.03f, 0.08f))), mats["glass"], new Vector3(1.6f + C.R(-0.5f, 0.6f), 0.004f, C.R(-0.6f, 0.6f)), new Vector3(0, C.R(0, 180), 0), false);
+                var tt2 = Sign("Timetable", "BWS / BUS 21A", new Color(0.9f, 0.9f, 0.86f), new Color(0.1f, 0.12f, 0.2f), 0.8f, true, "Treforys - Abertawe - every 30 min");
+                SignBoard(n, new Vector3(0.9f, 1.5f, -0.64f), 0.5f, 0.62f, tt2, mats["galvanised"], 0.01f);
+                var poster2 = Sign("PosterEvac", "EVACUATION", new Color(0.92f, 0.9f, 0.3f), new Color(0.1f, 0.1f, 0.1f), 0.7f, true, "Capel Seion - buses 4pm - bring ID");
+                SignBoard(n, new Vector3(-0.6f, 1.4f, -0.64f), 0.42f, 0.6f, poster2, mats["paperWhite"], 0.005f);
+                return;
+            }
             var frame = new MB();
             foreach (float x in new[] { -1.6f, 1.6f }) foreach (float z in new[] { -0.65f, 0.65f }) frame.Box(new Vector3(x, 1.2f, z), new Vector3(0.07f, 2.4f, 0.07f));
             frame.Box(new Vector3(0f, 2.42f, 0f), new Vector3(3.4f, 0.08f, 1.5f));

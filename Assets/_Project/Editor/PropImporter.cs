@@ -18,7 +18,21 @@ namespace ZS.EditorTools
         const string SourceDir = "SourceAssets/Props";
         const string ArtDir = "Assets/_Project/Art/Props/Blender";
 
-        public static bool Available(string name) => File.Exists(Path.Combine(SourceDir, $"Prop_{name}.fbx"));
+        /// <summary>
+        /// Rework 2 (MAP008): the old ART002 props are superseded by the street kit's real models (research WLD3:
+        /// "retire the chunky props; replace the Royal Mail plate and the K6 kiosk"). Every caller - Morriston and
+        /// the four sections - asks for the old names and gets the kit model when it exists.
+        /// </summary>
+        static readonly Dictionary<string, string> KitFor = new Dictionary<string, string>
+        {
+            { "Traffic_Cone", "Cone" }, { "PostBox_Pillar", "PillarBox" }, { "PhoneBox_K6", "Kiosk" }, { "Bench_Park", "BenchUK" },
+            { "Skip", "Skip" }, { "BinBags", "BinBag" }, { "Barrier_Jersey", "ConcreteBarrier" }, { "Barricade_Planks", "PlankBarricade" },
+            { "Barrier_Police", "CrowdBarrier" }, { "Fence_Heras", "HerasPanel" }, { "Sandbag_Wall", "SandbagWall" },
+            { "Rubble_Pile", "RubblePile" }, { "Sign_RoadClosed", "RoadClosedBoard" }, { "Pallet_Stack", "Pallet" },
+        };
+
+        public static bool Available(string name) =>
+            (KitFor.TryGetValue(name, out var kit) && World.StreetKit.Has(kit)) || File.Exists(Path.Combine(SourceDir, $"Prop_{name}.fbx"));
 
         static GameObject Import(string name)
         {
@@ -98,6 +112,26 @@ namespace ZS.EditorTools
         /// </summary>
         public static bool Place(Transform parent, string name, Vector3 pos, float yaw, bool collider = true)
         {
+            if (KitFor.TryGetValue(name, out var kit) && World.StreetKit.Has(kit))
+            {
+                // a pallet stack stays a stack; everything else is one kit model in the old one's place
+                if (name == "Pallet_Stack")
+                {
+                    var stack = new GameObject(name).transform;
+                    stack.SetParent(parent, false);
+                    stack.localPosition = pos;
+                    stack.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                    for (int i = 0; i < 4; i++) World.StreetKit.Place(stack, kit, new Vector3(0f, 0.145f * i, 0f), (i * 37) % 9 - 4, kit, "none");
+                    if (collider)
+                    {
+                        var bc = stack.gameObject.AddComponent<BoxCollider>();
+                        bc.center = new Vector3(0f, 0.29f, 0f);
+                        bc.size = new Vector3(1.2f, 0.58f, 0.8f);
+                    }
+                    return true;
+                }
+                return World.StreetKit.Place(parent, kit, pos, yaw, name, collider ? null : "none") != null;
+            }
             var asset = Import(name);
             if (!asset) return false;
             var go = (GameObject)Object.Instantiate(asset);

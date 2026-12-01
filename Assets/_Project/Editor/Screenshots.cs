@@ -79,6 +79,11 @@ namespace ZS.EditorTools
             }
             var wb = GameObject.Find("Workbench");
             if (wb) Shot("16_workbench", wb.transform.position + wb.transform.forward * 2.6f + Vector3.up * 1.7f, wb.transform.position + Vector3.up * 0.9f, 60);
+            // rework 2 (MAP008): street-level views of the street kit and the set dressing, from the spots the
+            // dressing pass marked (high street, terraces, main road, gutter, bags, poles and wires, shelter, pillar
+            // box, signs, scaffolding, one of each story)
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                if (t.name.StartsWith("PhotoSpot_")) Shot(t.name.Substring("PhotoSpot_".Length), t.position, t.position + t.forward * 10f, 68);
             // the open world round the town: overview, tile transitions, roads into the sections, river and sea (W*.png)
             World.WorldBuilder.Photos();
             Gallery();

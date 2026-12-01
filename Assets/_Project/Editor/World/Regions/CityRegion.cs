@@ -73,6 +73,15 @@ namespace ZS.EditorTools.World
             BuildCheckpoint();
             BuildIncidents();
             BuildStreetDressing();
+            // rework 2 (MAP008): the shared street layer on every street: leaf drifts and silt in the gutters,
+            // litter and posters, bag piles, the odd quiet story (decals and collider-free props only)
+            var dressing = new List<StreetDressing.Street>();
+            foreach (var r in EW)
+                dressing.Add(new StreetDressing.Street { a = new Vector2(O.x + r.x0, O.z + r.z), b = new Vector2(O.x + r.x1, O.z + r.z), width = r.w, pave = Pave, shops = true });
+            foreach (var r in NS)
+                dressing.Add(new StreetDressing.Street { a = new Vector2(O.x + r.x, O.z + r.z0), b = new Vector2(O.x + r.x, O.z + r.z1), width = r.w, pave = Pave, shops = true });
+            // (the city stands on a pad above the terrain: the dressing takes the floor at street level G)
+            StreetDressing.Dress(props, dressing, 1846, $"{ctx.genDir}/Meshes/Dressing/City.asset", G);
             BuildGameplay();
             BuildGrade();
 

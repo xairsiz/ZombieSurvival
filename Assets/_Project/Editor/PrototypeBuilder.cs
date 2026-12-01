@@ -542,6 +542,15 @@ namespace ZS.EditorTools
 
         static void Combine(Transform root, float cell, string name, Transform exclude = null)
         {
+            // rework 2 (MAP008): a street-kit model merged into a building keeps only its near detail level; its far
+            // copy (_LOD1) would otherwise be merged on top of it and z-fight, and its LOD group would point at nothing
+            foreach (var lodMf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (!lodMf || (exclude && lodMf.transform.IsChildOf(exclude)) || !lodMf.name.EndsWith("_LOD1")) continue;
+                var lg = lodMf.transform.parent ? lodMf.transform.parent.GetComponent<LODGroup>() : null;
+                if (lg) Object.DestroyImmediate(lg);
+                Object.DestroyImmediate(lodMf.gameObject);
+            }
             var groups = new Dictionary<(int, int, Material, ShadowCastingMode), List<CombineInstance>>();
             var used = new List<MeshFilter>();
             var temp = new List<Mesh>();

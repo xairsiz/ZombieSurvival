@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using ZS.EditorTools.World;
 
 namespace ZS.EditorTools
 {
@@ -10,7 +11,7 @@ namespace ZS.EditorTools
     /// normal Unity Terrain. After generation the scene is the source of truth: move/duplicate/delete things
     /// with the mouse, drag more prefabs from Assets/_Project/Prefabs.
     /// </summary>
-    public static class MorristonBuilder
+    public static partial class MorristonBuilder
     {
         public const float OsmLat = 51.66537f;
         public const float Limit = 490f;
@@ -43,6 +44,8 @@ namespace ZS.EditorTools
             ctx = context;
             placed.Clear(); noBuild.Clear(); houses.Clear(); PL.Clear(); houseObjs.Clear(); doorways.Clear(); safehouse = null;
             GraffitiKit.Bake(PrefabBaker.GenDir);
+            World.StreetKit.Reset();
+            World.DecalKit.Reset();
             SpawnPoints = new List<Transform>();
             Regions = new List<RegionZone>();
             P = new Dictionary<string, GameObject>();
@@ -91,6 +94,9 @@ namespace ZS.EditorTools
             PlaceStreetProps();
             PlaceSpecialAreas();
             PlaceNature();
+            // rework 2 (MAP008): litter, leaves, drains, posters, bags and stories along every street (own random
+            // stream, so the grass, spawners and everything after it stay where they were)
+            DressStreets();
             tb.PlantGrass(PrefabBaker.GenDir, p => InBuilding(p, 0.8f));
             PlaceSpawnersAndRegions();
             MapBorder(world);
@@ -232,6 +238,27 @@ namespace ZS.EditorTools
             return p;
         }
 
+        /// <summary>
+        /// A street-kit prop (rework 2, Tools/Blender/street_kit.py) baked as its own prefab, unmerged so its LOD group
+        /// and baked material survive. extra gets the placed model (loot containers go on it). Falls back to the old
+        /// builder - with an error in the log - when the kit model is missing.
+        /// </summary>
+        static GameObject BakeStreet(string name, string kit, System.Action<Transform> fallback, string list = null, System.Action<GameObject> extra = null)
+        {
+            if (!World.StreetKit.Has(kit))
+            {
+                Debug.LogError($"[Morriston] street kit model {kit} missing: {name} falls back to the old box-built prop");
+                return fallback != null ? BakeProp(name, fallback, list) : null;
+            }
+            var p = BakeOne("Props", name, t =>
+            {
+                var go = World.StreetKit.Place(t, kit, Vector3.zero, 0f, "Kit_" + kit);
+                if (go) extra?.Invoke(go);
+            }, false);
+            if (list != null) AddTo(list, p);
+            return p;
+        }
+
         static GameObject BakeProp(string name, System.Action<Transform> build, string list = null)
         {
             var p = BakeOne("Props", name, t =>
@@ -274,12 +301,14 @@ namespace ZS.EditorTools
                 BakeProp("PoliceCar", t => Props.Car(ctx, t, Vector3.zero, 0, Color.white, false, true, true), "police");
                 BakeProp("PoliceCar_Wrecked", t => Props.Car(ctx, t, Vector3.zero, 0, Color.white, true, true, true), "police");
             }
-            BakeProp("LitterBin_1", t => Props.LitterBin(ctx, t, Vector3.zero, true), "litter");
-            BakeProp("LitterBin_2", t => Props.LitterBin(ctx, t, Vector3.zero, false), "litter");
-            // the Blender skip lies along X, the old one along Z: turned 90 degrees; it keeps the skip's loot
+            // rework 2 (MAP008): the street furniture is the street kit's real models; the box-built props only stand
+            // in when a kit model is missing (and that is logged as an error)
+            BakeStreet("LitterBin_1", "LitterBin", t => Props.LitterBin(ctx, t, Vector3.zero, true), "litter", go => BuildKit.Container(ctx, go, "lt_car", "Litter Bin", 0, 1, null, 0.5f));
+            BakeStreet("LitterBin_2", "LitterBin", t => Props.LitterBin(ctx, t, Vector3.zero, false), "litter");
+            // the skip keeps its loot; one in three is empty, waiting for the builders who never came back
             for (int i = 0; i < 3; i++)
-                BakeKitProp($"Skip_{i + 1}", "Skip", t => Props.Skip(ctx, t, Vector3.zero, 0), "skip", 90f,
-                    t => BuildKit.Container(ctx, t.GetChild(0).gameObject, "lt_hardware", "Skip", 1, 3, null, 0.2f));
+                BakeStreet($"Skip_{i + 1}", i == 2 ? "SkipEmpty" : "Skip", t => Props.Skip(ctx, t, Vector3.zero, 0), "skip",
+                    go => BuildKit.Container(ctx, go, "lt_hardware", "Skip", 1, 3, null, 0.2f));
             BakeProp("Dumpster", t => Props.Dumpster(ctx, t, Vector3.zero, 0));
             for (int i = 0; i < 3; i++) BakeProp($"Shed_{i + 1}", t => UrbanKit.Shed(t, ctx, Vector3.zero, 0), "shed");
             for (int i = 0; i < 3; i++) BakeProp($"RaisedBed_{i + 1}", t => UrbanKit.RaisedBed(t, ctx, Vector3.zero, 0, 2.6f + i * 0.8f), "bed");
@@ -287,13 +316,24 @@ namespace ZS.EditorTools
             // the box-built ones only when the car importer has no real model (vehicles remaster)
             if (!P.ContainsKey("FireEngine")) BakeProp("FireEngine", t => Props.FireEngine(ctx, t, Vector3.zero, 0));
             if (!P.ContainsKey("MilitaryTruck")) BakeProp("MilitaryTruck", t => Props.MilitaryTruck(ctx, t, Vector3.zero, 0));
-            BakeProp("StreetLamp", t => Props.StreetLamp(t, Vector3.zero, 0));
-            for (int i = 0; i < 5; i++) BakeProp($"WheelieBin_{i + 1}", t => Props.WheelieBin(ctx, t, Vector3.zero, 0), "bin");
-            BakeKitProp("PhoneBox", "PhoneBox_K6", t => Props.PhoneBox(t, Vector3.zero, 0));
-            BakeKitProp("PostBox", "PostBox_Pillar", t => Props.PostBox(t, Vector3.zero, 0));
-            BakeProp("BusStop", t => Props.BusStop(t, Vector3.zero, 0));
+            BakeStreet("StreetLamp", "LampColumn", t => Props.StreetLamp(t, Vector3.zero, 0));
+            // Swansea collects black, green and pink bags, so wheelie bins are the minority (research W6); the few
+            // there are come in the council's colours, one with its lid hanging open
+            string[] binKits = { "WheelieBin", "WheelieBin_Green", "WheelieBin_Blue", "WheelieBin_Brown", "WheelieBinOpen" };
+            for (int i = 0; i < 5; i++)
+                BakeStreet($"WheelieBin_{i + 1}", binKits[i], t => Props.WheelieBin(ctx, t, Vector3.zero, 0), "bin",
+                    go => BuildKit.Container(ctx, go, i % 2 == 0 ? "lt_car" : "lt_kitchen", "Wheelie Bin", 0, 2, null, 0.4f));
+            // no K6 phone box (BT's registered design): a generic modern kiosk when the kit has one
+            if (StreetKit.Has("Kiosk")) BakeStreet("PhoneBox", "Kiosk", null);
+            BakeStreet("PostBox", "PillarBox", t => Props.PostBox(t, Vector3.zero, 0));
+            BakeStreet("BusStop", "BusShelter", t => Props.BusStop(t, Vector3.zero, 0));
+            BakeStreet("BollardCannon", "BollardCannon", null, "bollard");
+            BakeStreet("BollardSteel", "BollardSteel", null, "bollardSteel");
+            BakeStreet("Gully", "Gully", null);
+            BakeStreet("Pallet", "Pallet", null, "pallet");
             // bin bags and rubble: one Blender model each, baked in four turns so neighbouring piles differ
-            for (int i = 0; i < 4; i++) { int k = i; BakeKitProp($"TrashBags_{i + 1}", "BinBags", t => Props.TrashPile(ctx, t, Vector3.zero), "trash", k * 90f + 20f); }
+            // rework 2: piles of the kit's sacks (black, green and pink), merged into one mesh each
+            for (int i = 0; i < 4; i++) BakeProp($"TrashBags_{i + 1}", t => Props.TrashPile(ctx, t, Vector3.zero), "trash");
             for (int i = 0; i < 3; i++) { int k = i; BakeKitProp($"Rubble_{i + 1}", "Rubble_Pile", t => Props.Rubble(ctx, t, Vector3.zero, ctx.R(0.8f, 1.4f)), "rubble", k * 120f); }
             BakeKitProp("Barricade", "Barricade_Planks", t => Props.WoodBarricade(ctx, t, Vector3.zero, 0, 3f));
             BakeKitProp("PoliceBarrier", "Barrier_Police", t => Props.PoliceBarrier(t, Vector3.zero, 0));
@@ -303,13 +343,15 @@ namespace ZS.EditorTools
                 BakeOne("Props", "Sandbags", t => { PropImporter.Place(t, "Sandbag_Wall", new Vector3(-1.15f, 0, 0), 0f); PropImporter.Place(t, "Sandbag_Wall", new Vector3(1.15f, 0, 0), 180f); }, false);
             else BakeProp("Sandbags", t => Props.Sandbags(t, Vector3.zero, 0, 4f));
             // new survival-map props (MAP005 dressing); no box-built fallback, so their placement checks P first
-            BakeKitProp("TrafficCone", "Traffic_Cone", null);
+            if (StreetKit.Has("Cone")) BakeStreet("TrafficCone", "Cone", null);
+            else BakeKitProp("TrafficCone", "Traffic_Cone", null);
             BakeKitProp("SignRoadClosed", "Sign_RoadClosed", null);
             BakeKitProp("HerasFence", "Fence_Heras", null);
             BakeKitProp("RazorWire", "Razor_Wire", null);
             BakeKitProp("PalletStack", "Pallet_Stack", null);
             BakeProp("SmokeColumn", t => Props.Smoke(ctx, t, Vector3.zero));
-            BakeKitProp("Bench", "Bench_Park", t => Props.Bench(t, Vector3.zero, 0));
+            if (StreetKit.Has("BenchUK")) BakeStreet("Bench", "BenchUK", t => Props.Bench(t, Vector3.zero, 0));
+            else BakeKitProp("Bench", "Bench_Park", t => Props.Bench(t, Vector3.zero, 0));
             // crafting stations: also what the Workbench / Workshop kits place
             var bench = BakeProp("Workbench", t => Props.Workbench(t, Vector3.zero, 0));
             var shop = BakeProp("GunsmithWorkshop", t => Props.Workshop(t, Vector3.zero, 0));
@@ -675,7 +717,7 @@ namespace ZS.EditorTools
                 string id = (name ?? $"Building_{++unnamed}").Replace("'", "").Replace(".", "").Replace(",", "").Replace(" ", "_");
                 System.Action<Transform> build;
                 if (name != null && name.Contains("Tabernacle"))
-                    build = t => UrbanKit.Chapel(t, ctx, width, depth, "TABERNACLE", true);
+                    build = t => UrbanKit.Chapel(t, ctx, width, depth, ShortName(name), true);
                 else if (name == "Saint John")
                     build = t => UrbanKit.Church(t, ctx, width, depth);
                 else if (am == "place_of_worship" || b == "church" || b == "chapel")
@@ -710,12 +752,45 @@ namespace ZS.EditorTools
             }
         }
 
+        // WLD4 (IP and real-place scrub): OSM names are real businesses, chapels and churches. They stay the objects'
+        // names (the menu and the photos find "Tabernacle" by name) but never reach a fascia, a plaque or the HUD:
+        // each gets an invented name here. Chapel names are the usual biblical ones; Welsh wording is left to the
+        // fluent-speaker check.
+        static readonly (string osm, string sign, string label)[] Invented =
+        {
+            ("Tabernacle", "BETHEL 1872", "Bethel Chapel"),
+            ("Bethania", "HERMON", "Hermon Chapel"),
+            ("Seion Newydd", "SALEM", "Salem Chapel"),
+            ("St Davids", "ST CADOC", "St Cadoc's Church"),
+            ("Cornerstone", "GOSPEL HALL", "Gospel Hall"),
+            ("Salvation Army", "MISSION HALL", "Mission Hall"),
+            ("Matalan", "VALLEY OUTLET", "Valley Outlet"),
+            ("Iceland", "FROSTFARE", "Frostfare"),
+            ("Spar", "TAWE LOCAL", "Tawe Local"),
+            ("Lloyds", "CAMBRIAN BANK", "Cambrian Bank"),
+            ("Bingo", "BINGO", "Bingo Hall"),
+            ("Jobcentre", "JOB CENTRE", "Job Centre"),
+            ("Kebab", "KEBAB & PIZZA", "Kebab House"),
+            ("Late Shop", "LATE SHOP", "Late Shop"),
+            ("Grooming", "DOG GROOMING", "Dog Groomer"),
+            ("Post Office", "POST OFFICE", "Post Office"),
+            ("Housing Office", "HOUSING OFFICE", "Housing Office"),
+        };
+
         static string ShortName(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            var n = name.ToUpperInvariant().Replace(", MORRISTON", "").Replace(".", "").Replace("'", "");
-            if (n.Length > 16) n = n.Split(' ')[0];
-            return n;
+            foreach (var (osm, sign, _) in Invented) if (name.Contains(osm)) return sign;
+            // any other named place: a blank fascia or plaque, never the real name
+            return null;
+        }
+
+        /// <summary>The invented name the HUD shows for a real OSM place.</summary>
+        static string Label(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            foreach (var (osm, _, label) in Invented) if (name.Contains(osm)) return label;
+            return name;
         }
 
         // =====================================================================================
@@ -867,8 +942,10 @@ namespace ZS.EditorTools
             }
             // wheelie bins in front of houses
             // (a few tries along the frontage, never on the doorstep)
+            // rework 2: Swansea's kerbside is bags, not wheelie bins (research W6: 0-1 bins per 100 m); about one house
+            // in nine keeps one out front
             foreach (var h in houses)
-                if (ctx.Chance(0.42f))
+                if (ctx.Chance(0.12f))
                 {
                     Vector2 toRoad = (h.front - h.fp.c).normalized;
                     for (int tryBin = 0; tryBin < 5; tryBin++)
@@ -889,6 +966,7 @@ namespace ZS.EditorTools
                     Vector2 dir = (r.pts[i + 1] - r.pts[i]).normalized, nrm = new Vector2(-dir.y, dir.x);
                     int side = k % 2 == 0 ? 1 : -1;
                     string what = (k % 4) switch { 0 => "PhoneBox", 1 => "PostBox", 2 => "BusStop", _ => "Bench" };
+                    if (!P.ContainsKey(what) || !P[what]) what = "Bench";
                     // the bus stop's back panel is 3.3 m long: it stands nearer the kerb so the pavement behind it stays
                     // walkable, and no piece of furniture goes in front of a door (the next spot gets it instead)
                     float half = what == "BusStop" ? 1.8f : what == "Bench" ? 1.0f : what == "PhoneBox" ? 0.6f : 0.35f;
@@ -1314,7 +1392,7 @@ namespace ZS.EditorTools
             if (tab != null)
             {
                 var tc = TerrainBuilder.Bounds(tab.pts).center;
-                AddRegion("Tabernacle Chapel", tc, 35f, 3, "The congregation never left. They cannot see you, but they can hear you.");
+                AddRegion(Label(tab.Name), tc, 35f, 3, "The congregation never left. They cannot see you, but they can hear you.");
                 var ts = AddSpawner(tc, 24f, 6);
                 ts.blindWeight = 1.6f; ts.walkerWeight = 0.5f;       // the chapel belongs to the blind ones: go quietly
             }
@@ -1344,7 +1422,7 @@ namespace ZS.EditorTools
             foreach (var name in new[] { "Bethania Chapel", "Matalan", "Iceland", "Castle Bingo" })
             {
                 var w = osm.ways.FirstOrDefault(x => x.Name == name);
-                if (w != null) AddRegion(name, TerrainBuilder.Bounds(w.pts).center, 30f, 2,
+                if (w != null) AddRegion(Label(name), TerrainBuilder.Bounds(w.pts).center, 30f, 2,
                     name == "Bethania Chapel" ? "The pews are full again. Nobody is singing." :
                     name == "Castle Bingo" ? "Eyes down. Nobody is calling the numbers now." :
                     "The shelves went first. Then the people who emptied them.");

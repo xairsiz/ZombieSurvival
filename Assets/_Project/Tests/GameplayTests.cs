@@ -1849,7 +1849,14 @@ namespace ZS.Tests
             bool OnRoad(Vector3 at)
             {
                 foreach (var h in Physics.RaycastAll(at + Vector3.up * 6f, Vector3.down, 14f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
-                    if (h.collider is MeshCollider && h.collider.transform.IsChildOf(roads.transform)) return true;
+                {
+                    if (!(h.collider is MeshCollider) || !h.collider.transform.IsChildOf(roads.transform)) continue;
+                    // the raised pavements and kerbs (rework 2, MAP008) are in the Roads group too, in their "Ground_"
+                    // materials: only the carriageway counts as road (with the pavement counted, no lamp could pass)
+                    var mr = h.collider.GetComponent<MeshRenderer>();
+                    if (h.collider.name.StartsWith("Ground_") || (mr && mr.sharedMaterial && mr.sharedMaterial.name.StartsWith("Ground_"))) continue;
+                    return true;
+                }
                 return false;
             }
             // lamps reach over the road
@@ -1949,6 +1956,65 @@ namespace ZS.Tests
             yield return new WaitForSeconds(2.5f);
             Assert.IsTrue(body.Ragdolled, "the body should be a ragdoll");
             Capture("map_dead_body");
+        }
+
+        [UnityTest]
+        public IEnumerator StreetKit_RealModels_AndDressingDensity()
+        {
+            // eighth playtest (MAP008): "the models around still look like silly Unity polys" - a flat red postbox,
+            // primitive bins and bollards, bare pavements, empty streets. Every piece of street furniture must be a
+            // textured kit model, and the dressing must reach the research's density (per 100 m of street).
+            yield return null;
+            // the world's own group (a section has a "Props" node of its own, which Find("Props") returned first)
+            var props = GameObject.Find("/World/Props");
+            Assert.IsNotNull(props, "no World/Props group");
+            int furniture = 0, textured = 0;
+            var flat = new List<string>();
+            string[] kinds = { "StreetLamp", "PostBox", "LitterBin", "WheelieBin", "BusStop", "Bench", "Skip", "BinBag", "Gully", "Bollard", "TrafficCone" };
+            foreach (var r in props.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                // street furniture only: walk up to the named root
+                Transform t = r.transform; string kind = null;
+                for (int up = 0; up < 4 && t && kind == null; up++, t = t.parent)
+                    foreach (var k in kinds) if (t.name.StartsWith(k)) { kind = k; break; }
+                if (kind == null) continue;
+                furniture++;
+                var m = r.sharedMaterial;
+                if (m && m.mainTexture) textured++;
+                else if (flat.Count < 10) flat.Add($"{kind}/{r.name} ({(m ? m.name : "no material")})");
+            }
+            Debug.Log($"[Test] street furniture renderers {furniture}, textured {textured}; flat: {string.Join(", ", flat)}");
+            Assert.Greater(furniture, 300, "expected the street kit on the map");
+            Assert.GreaterOrEqual(textured, furniture * 0.98f, "street furniture must be textured models, not flat-coloured boxes");
+
+            // the dressing layer: decals in batched meshes, Swansea's bags, drains, poles, stories
+            int Count(string prefix) { int n = 0; foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (t.name.StartsWith(prefix)) n++; return n; }
+            int decalMeshes = Count("Dress_"), bags = Count("BinBag"), gullies = Count("Gully"), bodies = Count("CoveredBody");
+            int poles = Count("TelegraphPole"), wheelies = Count("WheelieBin");
+            Debug.Log($"[Test] dressing: decal meshes {decalMeshes}, bags {bags}, gullies {gullies}, covered bodies {bodies}, telegraph poles {poles}, wheelie bins {wheelies}");
+            Assert.Greater(decalMeshes, 40, "litter, leaves, stains and posters should be laid along the streets");
+            Assert.Greater(bags, 150, "Swansea's kerbside is bags: expected bag piles along the terraces");
+            Assert.Greater(gullies, 60, "a drain gully every 20-28 m of kerb");
+            Assert.Greater(bodies, 3, "covered bodies tell the outbreak's story");
+            Assert.Greater(poles, 10, "telegraph poles and drop wires on the terraced streets");
+            Assert.Less(wheelies, bags, "bags, not wheelie bins (research W6)");
+
+            // no kit prop of the dressing stands in a doorway: the spot just outside every front door is clear
+            int doors = 0, blocked = 0;
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (t.name != "DoorMarker" || !t.parent) continue;
+                doors++;
+                Vector3 outside = t.position + t.parent.forward * 1.2f + Vector3.up * 0.5f;
+                foreach (var c in Physics.OverlapSphere(outside, 0.35f, Layers.WorldMask, QueryTriggerInteraction.Ignore))
+                {
+                    Transform p = c.transform; bool dressing = false;
+                    for (int up = 0; up < 5 && p; up++, p = p.parent) if (p.name == "Dressing") dressing = true;
+                    if (dressing) { blocked++; if (blocked <= 5) Debug.Log($"[Test] dressing at a door: {c.name} by {t.parent.name}"); break; }
+                }
+            }
+            Debug.Log($"[Test] doors {doors}, dressing in front of one {blocked}");
+            Assert.AreEqual(0, blocked, "street dressing must keep every doorway clear");
         }
 
         [UnityTest]

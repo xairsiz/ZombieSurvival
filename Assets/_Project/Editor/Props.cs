@@ -3,9 +3,20 @@ using static ZS.EditorTools.BuildKit;
 
 namespace ZS.EditorTools
 {
-    /// <summary>Street furniture, vehicles, vegetation and other small props.</summary>
+    /// <summary>
+    /// Street furniture, vehicles, vegetation and other small props. Rework 2 (MAP008): every street-furniture
+    /// builder places the street kit's real model first (World.StreetKit, made by Tools/Blender/street_kit.py); the
+    /// box-built version below it only stands in when the kit model is missing, and that is logged as an error.
+    /// </summary>
     public static class Props
     {
+        /// <summary>The kit model named kit at pos (or null when the kit lacks it).</summary>
+        static GameObject Kit(Transform parent, string kit, Vector3 pos, float yaw, string name)
+        {
+            if (!World.StreetKit.Has(kit)) { Debug.LogError($"[Props] street kit model {kit} missing: {name} is box-built"); return null; }
+            return World.StreetKit.Place(parent, kit, pos, yaw, name);
+        }
+
         static Transform Root(Transform parent, string name, Vector3 localPos, float yaw)
         {
             var go = new GameObject(name);
@@ -125,6 +136,7 @@ namespace ZS.EditorTools
         // ---------------------------------------------------------------- street furniture
         public static void StreetLamp(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "LampColumn", pos, yaw, "StreetLamp")) return;
             var root = Root(parent, "StreetLamp", pos, yaw);
             Color pole = new Color(0.25f, 0.27f, 0.3f);
             ModelBuilder.Cyl(root, "Pole", new Vector3(0, 2.6f, 0), 0.08f, 5.2f, pole);
@@ -138,6 +150,7 @@ namespace ZS.EditorTools
 
         public static void Bench(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "BenchUK", pos, yaw, "Bench")) return;
             var root = Root(parent, "Bench", pos, yaw);
             Deco(root, "Seat", new Vector3(0, 0.45f, 0), new Vector3(1.8f, 0.08f, 0.45f), Wood, 0.03f);
             Deco(root, "Back", new Vector3(0, 0.8f, -0.22f), new Vector3(1.8f, 0.35f, 0.06f), Wood, 0.03f, new Vector3(-10, 0, 0));
@@ -213,6 +226,8 @@ namespace ZS.EditorTools
 
         public static void TrashCan(BuildCtx ctx, Transform parent, Vector3 pos)
         {
+            var kit = Kit(parent, "Dustbin", pos, ctx.R(0, 360), "TrashCan");
+            if (kit) { Container(ctx, kit, "lt_car", "Dustbin", 1, 1, new Vector3(0, 0.6f, 0.6f), 0.45f); return; }
             var root = Root(parent, "TrashCan", pos, ctx.R(0, 360));
             ModelBuilder.Cyl(root, "Can", new Vector3(0, 0.45f, 0), 0.3f, 0.9f, new Color(0.35f, 0.45f, 0.38f));
             ModelBuilder.Cyl(root, "Lid", new Vector3(0, 0.92f, 0), 0.33f, 0.06f, new Color(0.3f, 0.38f, 0.32f));
@@ -222,6 +237,8 @@ namespace ZS.EditorTools
 
         public static void Dumpster(BuildCtx ctx, Transform parent, Vector3 pos, float yaw)
         {
+            var kit = Kit(parent, "EuroBin", pos, yaw, "Dumpster");
+            if (kit) { Container(ctx, kit, "lt_house", "Commercial Bin", 1, 2, new Vector3(0, 0.6f, 1.0f), 0.3f); return; }
             var root = Root(parent, "Dumpster", pos, yaw);
             Color c = new Color(0.25f, 0.45f, 0.35f);
             Solid(root, "Body", new Vector3(0, 0.7f, 0), new Vector3(2.0f, 1.3f, 1.2f), c, 0.06f);
@@ -240,6 +257,8 @@ namespace ZS.EditorTools
 
         public static GameObject Crate(BuildCtx ctx, Transform parent, Vector3 pos, float yaw, Color c, float size = 0.8f)
         {
+            var kit = Kit(parent, "Crate", pos, yaw, "Crate");
+            if (kit) return kit;
             var root = Root(parent, "Crate", pos, yaw);
             Solid(root, "Box", new Vector3(0, size * 0.5f, 0), Vector3.one * size, c, 0.04f);
             Deco(root, "Slat", new Vector3(0, size * 0.5f, size * 0.5f + 0.01f), new Vector3(size * 0.9f, 0.08f, 0.03f), c * 0.8f, 0.01f);
@@ -250,6 +269,7 @@ namespace ZS.EditorTools
 
         public static void Barrel(BuildCtx ctx, Transform parent, Vector3 pos)
         {
+            if (Kit(parent, "Barrel", pos, ctx.R(0, 360), "Barrel")) return;
             var root = Root(parent, "Barrel", pos, ctx.R(0, 360));
             var cols = new[] { new Color(0.65f, 0.25f, 0.18f), new Color(0.25f, 0.4f, 0.6f), new Color(0.8f, 0.65f, 0.2f), new Color(0.35f, 0.4f, 0.3f) };
             var c = ctx.Pick(cols);
@@ -269,6 +289,14 @@ namespace ZS.EditorTools
 
         public static void Sandbags(Transform parent, Vector3 pos, float yaw, float length, int layers = 3)
         {
+            if (World.StreetKit.Has("SandbagWall"))
+            {
+                // 2.4 m sandbag walls end to end along the run
+                var run = Root(parent, "Sandbags", pos, yaw);
+                int n = Mathf.Max(1, Mathf.RoundToInt(length / 2.3f));
+                for (int i = 0; i < n; i++) World.StreetKit.Place(run, "SandbagWall", new Vector3(-length * 0.5f + (i + 0.5f) * length / n, 0, 0), i % 2 == 0 ? 0f : 180f, "SandbagWall");
+                return;
+            }
             var root = Root(parent, "Sandbags", pos, yaw);
             Color sand = new Color(0.72f, 0.64f, 0.46f);
             int per = Mathf.Max(1, Mathf.RoundToInt(length / 0.62f));
@@ -285,6 +313,7 @@ namespace ZS.EditorTools
 
         public static void Barrier(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "ConcreteBarrier", pos, yaw, "JerseyBarrier")) return;
             var root = Root(parent, "JerseyBarrier", pos, yaw);
             Deco(root, "Base", new Vector3(0, 0.22f, 0), new Vector3(0.62f, 0.44f, 2.6f), Concrete, 0.05f);
             Deco(root, "Top", new Vector3(0, 0.66f, 0), new Vector3(0.3f, 0.46f, 2.6f), Concrete, 0.05f);
@@ -297,6 +326,24 @@ namespace ZS.EditorTools
             Vector3 d = b - a; d.y = 0;
             float len = d.magnitude;
             if (len < 0.5f) return;
+            // the kit's panels along the run: close-board timber for gardens and allotments, site fencing round
+            // yards; each panel sits on the ground under its own centre
+            string panel = picket ? "FencePanel" : "HerasPanel";
+            if (World.StreetKit.Has(panel))
+            {
+                float pw = picket ? 1.93f : 3.5f;
+                int n = Mathf.Max(1, Mathf.RoundToInt(len / pw));
+                float yawRun = Quaternion.LookRotation(d).eulerAngles.y + 90f;
+                var run = new GameObject(picket ? "PicketFence" : "Fence").transform;
+                run.SetParent(parent, false);
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 p = a + d * ((i + 0.5f) / n);
+                    p.y = a.y + (b.y - a.y) * ((i + 0.5f) / n);
+                    World.StreetKit.Place(run, panel, p, yawRun, panel);
+                }
+                return;
+            }
             var root = Root(parent, picket ? "PicketFence" : "Fence", a, Quaternion.LookRotation(d).eulerAngles.y);
             int posts = Mathf.CeilToInt(len / 2.5f);
             for (int i = 0; i <= posts; i++)
@@ -324,6 +371,7 @@ namespace ZS.EditorTools
 
         public static void PowerPole(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "TelegraphPole", pos, yaw, "PowerPole")) return;
             var root = Root(parent, "PowerPole", pos, yaw);
             ModelBuilder.Cyl(root, "Pole", new Vector3(0, 4.5f, 0), 0.13f, 9f, DarkWood);
             Deco(root, "Cross", new Vector3(0, 8.4f, 0), new Vector3(2.2f, 0.14f, 0.14f), DarkWood, 0.03f);
@@ -437,6 +485,7 @@ namespace ZS.EditorTools
 
         public static void PhoneBox(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "Kiosk", pos, yaw, "PhoneBox")) return;
             var root = Root(parent, "PhoneBox", pos, yaw);
             Deco(root, "Base", new Vector3(0, 0.08f, 0), new Vector3(1.05f, 0.16f, 1.05f), PostRed * 0.9f, 0.03f);
             Deco(root, "Body", new Vector3(0, 1.3f, 0), new Vector3(0.95f, 2.3f, 0.95f), PostRed, 0.05f);
@@ -454,6 +503,7 @@ namespace ZS.EditorTools
 
         public static void PostBox(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "PillarBox", pos, yaw, "PostBox")) return;
             var root = Root(parent, "PostBox", pos, yaw);
             ModelBuilder.Cyl(root, "Pillar", new Vector3(0, 0.7f, 0), 0.24f, 1.4f, PostRed, default, 1f, 0.3f);
             ModelBuilder.Sphere(root, "Cap", new Vector3(0, 1.42f, 0), new Vector3(0.52f, 0.2f, 0.52f), PostRed);
@@ -464,6 +514,8 @@ namespace ZS.EditorTools
         /// <summary>Black cast-iron style street litter bin (UK high street).</summary>
         public static void LitterBin(BuildCtx ctx, Transform parent, Vector3 pos, bool searchable)
         {
+            var kit = Kit(parent, "LitterBin", pos, ctx.R(0, 360), "LitterBin");
+            if (kit) { if (searchable) Container(ctx, kit, "lt_car", "Litter Bin", 0, 1, null, 0.5f); return; }
             var root = Root(parent, "LitterBin", pos, ctx.R(0, 360));
             Color iron = new Color(0.1f, 0.1f, 0.11f), gold = new Color(0.7f, 0.58f, 0.22f);
             ModelBuilder.Cyl(root, "CleanCan", new Vector3(0, 0.5f, 0), 0.27f, 1.0f, iron);
@@ -477,6 +529,8 @@ namespace ZS.EditorTools
         /// <summary>Builder's skip: a big open steel tub, usually full of rubble. Good for scrap and planks.</summary>
         public static void Skip(BuildCtx ctx, Transform parent, Vector3 pos, float yaw)
         {
+            var kit = Kit(parent, "Skip", pos, yaw, "Skip");
+            if (kit) { Container(ctx, kit, "lt_hardware", "Skip", 1, 3, null, 0.2f); return; }
             var root = Root(parent, "Skip", pos, yaw);
             Color c = ctx.Pick(new[] { new Color(0.85f, 0.62f, 0.1f), new Color(0.25f, 0.4f, 0.6f), new Color(0.55f, 0.56f, 0.58f) });
             Solid(root, "RustyFloor", new Vector3(0, 0.2f, 0), new Vector3(1.6f, 0.2f, 2.6f), c * 0.8f, 0.03f);
@@ -491,6 +545,8 @@ namespace ZS.EditorTools
 
         public static void WheelieBin(BuildCtx ctx, Transform parent, Vector3 pos, float yaw)
         {
+            var kit = Kit(parent, ctx.Pick(new[] { "WheelieBin", "WheelieBin", "WheelieBin_Green", "WheelieBin_Blue", "WheelieBinOpen" }), pos, yaw + ctx.R(-15f, 15f), "WheelieBin");
+            if (kit) { Container(ctx, kit, ctx.Chance(0.5f) ? "lt_car" : "lt_kitchen", "Wheelie Bin", 0, 2, null, 0.4f); return; }
             var root = Root(parent, "WheelieBin", pos, yaw + ctx.R(-15f, 15f));
             var col = ctx.Pick(new[] { new Color(0.15f, 0.25f, 0.18f), new Color(0.12f, 0.12f, 0.13f), new Color(0.2f, 0.3f, 0.5f), new Color(0.45f, 0.3f, 0.2f) });
             Deco(root, "Bin", new Vector3(0, 0.52f, 0), new Vector3(0.58f, 1.0f, 0.7f), col, 0.05f);
@@ -503,6 +559,7 @@ namespace ZS.EditorTools
 
         public static void BusStop(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "BusShelter", pos, yaw, "BusStop")) return;
             var root = Root(parent, "BusStop", pos, yaw);
             Color frame = new Color(0.2f, 0.22f, 0.25f);
             foreach (var x in new[] { -1.6f, 1.6f })
@@ -518,6 +575,19 @@ namespace ZS.EditorTools
         // ================================================================ apocalypse dressing
         public static void TrashPile(BuildCtx ctx, Transform parent, Vector3 pos)
         {
+            if (World.StreetKit.Has("BinBag"))
+            {
+                // Swansea's sacks: mostly black, some green and pink recycling, one split
+                var pile = Root(parent, "TrashBags", pos, ctx.R(0, 360));
+                int count = ctx.Ri(3, 6);
+                string[] kinds = { "BinBag", "BinBag", "BinBag", "BinBagGreen", "BinBagPink" };
+                for (int i = 0; i < count; i++)
+                {
+                    var bag = World.StreetKit.Place(pile, ctx.Pick(kinds), new Vector3(ctx.R(-0.55f, 0.55f), 0f, ctx.R(-0.4f, 0.4f)), ctx.R(0, 360), "BinBag");
+                    if (bag && i >= 3) bag.transform.localPosition += Vector3.up * 0.22f;
+                }
+                return;
+            }
             var root = Root(parent, "TrashBags", pos, ctx.R(0, 360));
             int n = ctx.Ri(3, 7);
             for (int i = 0; i < n; i++)
@@ -532,6 +602,8 @@ namespace ZS.EditorTools
 
         public static void Rubble(BuildCtx ctx, Transform parent, Vector3 pos, float size = 1f)
         {
+            var kit = Kit(parent, "RubblePile", pos, ctx.R(0, 360), "Rubble");
+            if (kit) { kit.transform.localScale = Vector3.one * Mathf.Clamp(size, 0.7f, 1.5f); return; }
             var root = Root(parent, "Rubble", pos, ctx.R(0, 360));
             for (int i = 0; i < 8; i++)
             {
@@ -544,6 +616,7 @@ namespace ZS.EditorTools
 
         public static void WoodBarricade(BuildCtx ctx, Transform parent, Vector3 pos, float yaw, float len)
         {
+            if (Kit(parent, "PlankBarricade", pos, yaw, "Barricade")) return;
             var root = Root(parent, "Barricade", pos, yaw);
             foreach (var x in new[] { -len * 0.45f, len * 0.45f })
                 Deco(root, "Leg", new Vector3(x, 0.55f, 0), new Vector3(0.12f, 1.1f, 0.12f), UrbanKit.Boards * 0.8f, 0.02f, new Vector3(0, 0, ctx.R(-8, 8)));
@@ -555,6 +628,7 @@ namespace ZS.EditorTools
 
         public static void PoliceBarrier(Transform parent, Vector3 pos, float yaw)
         {
+            if (Kit(parent, "CrowdBarrier", pos, yaw, "PoliceBarrier")) return;
             var root = Root(parent, "PoliceBarrier", pos, yaw);
             foreach (var x in new[] { -0.95f, 0.95f })
                 Deco(root, "Foot", new Vector3(x, 0.45f, 0), new Vector3(0.06f, 0.9f, 0.5f), new Color(0.15f, 0.25f, 0.6f), 0.02f);
