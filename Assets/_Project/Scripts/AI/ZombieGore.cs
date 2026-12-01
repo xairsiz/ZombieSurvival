@@ -164,6 +164,8 @@ namespace ZS
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = mode == ParticleSystemRenderMode.Mesh;
             if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.02f; r.lengthScale = 1.2f; }
+            // never a screen-filling blot at arm's length (melee stream, eighth playtest's white smear on a melee hit)
+            if (mode != ParticleSystemRenderMode.Mesh) r.maxParticleSize = 0.06f;
             r.sortingFudge = 0f;
             ps.Play();
             return ps;
@@ -194,6 +196,9 @@ namespace ZS
         public void Mist(Vector3 pos, Vector3 dir, float size, int count = 4)
         {
             if (Reduced) count = 1;
+            // the puff flies back towards the hitter: at arm's length (a melee blow) it went into the camera (melee stream)
+            var eye = Camera.main;
+            if (eye && (eye.transform.position - pos).sqrMagnitude < 2.5f * 2.5f) return;
             var ep = new ParticleSystem.EmitParams();
             for (int i = 0; i < count; i++)
             {

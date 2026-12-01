@@ -424,9 +424,10 @@ namespace ZS.Tests
                 gm.Weapons.Equip(gm.Inventory.IndexOf(stack));
                 var rig = gm.Weapons.Rigged;
                 Assert.IsNotNull(rig, $"{id} should be held by the gloved arms");
-                // one hand on the weapon, the left arm folded away: the swing turns the whole rig and lifted the parked
-                // left hand into view ("the left arm rises for no reason", sixth playtest)
-                Assert.Greater(rig.foldAway.Length, 1, $"{id}: the left arm and hand should be folded away");
+                // rework 2 (melee stream, eighth playtest: "you still haven't raised the left arm"): both arms show, the
+                // left fist guarding; the swing is the rig's own clip, so nothing is folded away any more (this check
+                // used to require the left arm folded away; MeleeTests checks the left fist stays on screen)
+                Assert.AreEqual(0, rig.foldAway.Length, $"{id}: no arm should be folded away");
                 yield return new WaitForSeconds(0.6f);
                 foreach (var n in new[] { "ArmR", "ArmL", "ArmRHand", "ArmLHand" })
                 {
@@ -452,7 +453,7 @@ namespace ZS.Tests
                 Capture($"viewmodel_{id}_idle");
                 gm.Weapons.StartSwing();
                 yield return new WaitForSeconds(stack.Weapon.swingTime * 0.4f);
-                foreach (var f in rig.foldAway) Assert.AreEqual(Vector3.zero, f.localScale, $"{id}: {f.name} should stay folded through the swing");
+                Assert.IsTrue(rig.State.StartsWith("Punch"), $"{id}: the swing should play the rig's swing clip (state {rig.State})");
                 Capture($"viewmodel_{id}_swing");
                 yield return new WaitForSeconds(stack.Weapon.swingTime + 0.4f);
                 gm.Weapons.Equip(-1);

@@ -123,6 +123,9 @@ namespace ZS
             r.renderMode = stretch ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
             r.velocityScale = stretch ? 0.035f : 0f;
             r.lengthScale = stretch ? 1.2f : 1f;
+            // never a screen-filling blot (melee stream, eighth playtest: a pale glow over half the view on a machete
+            // hit): a puff at arm's length drew up to half the view's height (Unity's default limit, 0.5)
+            r.maxParticleSize = 0.06f;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             r.sortMode = ParticleSystemSortMode.Distance;
@@ -136,6 +139,9 @@ namespace ZS
         void Spray(Vector3 at, Vector3 dir, float speed, float spread, int mist, int drops, float mistSize, float dropSize)
         {
             dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.up;
+            // at arm's length (a melee kill's gore) a few puffs read; dozens fogged a tenth of the view (melee stream)
+            var eye = Camera.main;
+            if (eye && (eye.transform.position - at).sqrMagnitude < 2.5f * 2.5f) { mist = Mathf.Min(mist, 3); drops = Mathf.Min(drops, 10); }
             var ep = new ParticleSystem.EmitParams();
             for (int i = 0; i < mist && bloodMist; i++)
             {
@@ -279,8 +285,11 @@ namespace ZS
             if (bloodMist)
             {
                 // a puff back out of the entry wound towards the shooter (it reads at range), a heavier spray out of the
-                // far side along the shot, drops that fly on and fall
-                Spray(point, -dir * 0.8f + Vector3.up * 0.2f, 1.6f, 0.5f, heavy ? 6 : 4, heavy ? 4 : 2, heavy ? 0.16f : 0.12f, 0.02f);
+                // far side along the shot, drops that fly on and fall. Not at arm's length (a melee blow): the puff flew
+                // into the camera and covered two thirds of the view (melee stream, eighth playtest's white smear)
+                var eye = Camera.main;
+                if (!eye || (eye.transform.position - point).sqrMagnitude > 2.5f * 2.5f)
+                    Spray(point, -dir * 0.8f + Vector3.up * 0.2f, 1.6f, 0.5f, heavy ? 6 : 4, heavy ? 4 : 2, heavy ? 0.16f : 0.12f, 0.02f);
                 Spray(point + dir * 0.15f, dir + Vector3.up * 0.15f, heavy ? 5.5f : 4.2f, 0.35f, heavy ? 10 : 6, heavy ? 22 : 12, heavy ? 0.2f : 0.15f, 0.028f);
             }
             else
