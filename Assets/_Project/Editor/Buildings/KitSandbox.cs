@@ -199,6 +199,8 @@ namespace ZS.EditorTools
             Warehouse = Place("Warehouse_A", new Vector3(-8f, Y(-8f), 60f), 180f, r => UrbanKit.Warehouse(r, ctx, 16f, 22f, "UNIT 1", new Color(0.42f, 0.48f, 0.54f)));
             Petrol = Place("PetrolStation", new Vector3(30f, Y(30f), 62f), 180f, r => UrbanKit.PetrolStation(r, ctx));
             Turned = Place("Terrace_Turned", new Vector3(62f, Y(62f), 55f), 205f, r => UrbanKit.TerraceHouse(r, ctx, UrbanKit.Renders[3], UrbanKit.Stone, false, false, 0, 1));
+            // rework 3b: the safehouse (where the game starts) as the map bakes it, so the audit sees its interior here
+            Safehouse = Place("Safehouse", new Vector3(-70f, Y(-70f), 55f), 180f, r => UrbanKit.TerraceHouse(r, ctx, UrbanKit.Renders[7], UrbanKit.Stone, true, false, UrbanKit.SafehouseStyle, 2));
             // shipping containers by the unit: two side by side, one stacked, turned a little (as the map stacks them)
             var cc = new[] { new Color(0.55f, 0.25f, 0.2f), new Color(0.25f, 0.4f, 0.55f), new Color(0.62f, 0.5f, 0.18f) };
             for (int i = 0; i < 3; i++)
@@ -213,7 +215,7 @@ namespace ZS.EditorTools
             if (Pub) LogLods(Pub);
         }
 
-        public static Transform PlainChapel, Store, Kiosk, FireStation, Warehouse, Petrol, Turned, Containers;
+        public static Transform PlainChapel, Store, Kiosk, FireStation, Warehouse, Petrol, Turned, Containers, Safehouse;
 
         // ---------------------------------------------------------------------------------------------- photos
         public static void Photos()

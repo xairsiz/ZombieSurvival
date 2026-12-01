@@ -38,6 +38,13 @@ namespace ZS
             public readonly Dictionary<string, int> blockedBy = new Dictionary<string, int>();
             public readonly Dictionary<string, int> invisibleBy = new Dictionary<string, int>();
             public int collidersFaceChecked, collidersInvisible;
+            /// <summary>Rework 3b: thin sheets hung on the interiors' walls, and those not on a wall at every corner.</summary>
+            public int panels, panelsOffWall;
+            public readonly Dictionary<string, int> panelsOffBy = new Dictionary<string, int>();
+            /// <summary>The first flagged sheets, for photos: the sheet's middle, the way to its room and the free room there.</summary>
+            public readonly List<(Vector3 at, Vector3 room, float free)> panelSpots = new List<(Vector3, Vector3, float)>();
+            /// <summary>Meshes the flat-face check could not read, by mesh name (an imported model without Read/Write).</summary>
+            public readonly Dictionary<string, int> unreadableBy = new Dictionary<string, int>();
             public readonly List<string> notes = new List<string>();
             public int noteLimit = 60;
             readonly Dictionary<string, int> perKind = new Dictionary<string, int>();
@@ -81,6 +88,42 @@ namespace ZS
                     sb.Append("; blocked doors by building type:");
                     foreach (var kv in blockedBy) sb.Append($" {kv.Key} {kv.Value}");
                 }
+                sb.Append($"; panels hung on interior walls {panels}, off the wall or over an opening {panelsOffWall}");
+                if (panelsOffBy.Count > 0)
+                {
+                    sb.Append(" (by part:");
+                    foreach (var kv in panelsOffBy) sb.Append($" {kv.Key} {kv.Value}");
+                    sb.Append(")");
+                }
+                return sb.ToString();
+            }
+
+            /// <summary>Flat faces on buildings summed by the part they belong to (the holder's name: Locker, Fridge...).</summary>
+            public string FlatKinds()
+            {
+                var kinds = new Dictionary<string, int>();
+                foreach (var kv in flatBy)
+                {
+                    if (kv.Key.StartsWith("(not a building)")) continue;
+                    var path = kv.Key.Substring(0, kv.Key.LastIndexOf(" [") > 0 ? kv.Key.LastIndexOf(" [") : kv.Key.Length).Split('/');
+                    string k = path.Length >= 2 && path[path.Length - 1] == "_Combined" ? path[path.Length - 2] : path[path.Length - 1];
+                    kinds.TryGetValue(k, out int n);
+                    kinds[k] = n + kv.Value;
+                }
+                var keys = new List<string>(kinds.Keys);
+                keys.Sort((a, b) => kinds[b].CompareTo(kinds[a]));
+                var sb = new StringBuilder();
+                for (int i = 0; i < keys.Count && i < 30; i++) sb.Append($" {keys[i]} {kinds[keys[i]]};");
+                return sb.ToString();
+            }
+
+            /// <summary>The meshes the flat-face check skipped as unreadable, most common first.</summary>
+            public string UnreadableList()
+            {
+                var keys = new List<string>(unreadableBy.Keys);
+                keys.Sort((a, b) => unreadableBy[b].CompareTo(unreadableBy[a]));
+                var sb = new StringBuilder();
+                for (int i = 0; i < keys.Count && i < 25; i++) sb.Append($" {keys[i]} {unreadableBy[keys[i]]};");
                 return sb.ToString();
             }
 
@@ -122,6 +165,20 @@ namespace ZS
             go.AddComponent<AuditMarker>();
             return go;
         }
+
+        /// <summary>A merged world material that picks its photo surface per vertex (ZS/Toon: vertex colour + layer array,
+        /// alpha = layer); glossy twins (glass, mirrors: smoothness 0.5 and up) are left out.</summary>
+        static bool IsLayeredByVertex(Material m)
+        {
+            if (!m || !m.HasProperty("_UseVertexColor") || !m.HasProperty("_HasDetail")) return false;
+            if (m.GetFloat("_UseVertexColor") < 0.5f || m.GetFloat("_HasDetail") < 0.5f) return false;
+            if (m.HasProperty("_Smoothness") && m.GetFloat("_Smoothness") >= 0.5f) return false;
+            if (m.HasProperty("_SpecStrength") && m.GetFloat("_SpecStrength") >= 0.5f) return false;
+            return m.renderQueue < 2450;
+        }
+
+        /// <summary>A vertex with no surface layer (alpha 1) and a colour that isn't near black.</summary>
+        static bool FlatVertex(Color c) => c.a > 0.99f && (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) >= 0.05f;
 
         static bool ProbeWorthy(Renderer r)
         {
@@ -245,6 +302,10 @@ namespace ZS
                     }
                 }
                 Colliders(kitBuildings, footprints, roots, grid, rep);
+                // the door and board probes would hold a sheet up by its own mesh: the panels make their own
+                probes.Clear();
+                Physics.SyncTransforms();
+                WallPanels(kitBuildings, rep);
             }
             finally
             {
@@ -292,21 +353,35 @@ namespace ZS
                 if (!r || !r.enabled) continue;
                 var mats = r.sharedMaterials;
                 bool any = false;
-                foreach (var m in mats) if (IsFlat(m)) { any = true; break; }
+                foreach (var m in mats) if (IsFlat(m) || IsLayeredByVertex(m)) { any = true; break; }
                 if (!any) continue;
                 var mf = r.GetComponent<MeshFilter>();
                 var mesh = mf ? mf.sharedMesh : null;
                 if (!mesh) continue;
-                if (!mesh.isReadable) { rep.unreadable++; continue; }
+                if (!mesh.isReadable)
+                {
+                    rep.unreadable++;
+                    rep.unreadableBy.TryGetValue(mesh.name, out int u);
+                    rep.unreadableBy[mesh.name] = u + 1;
+                    continue;
+                }
                 var v = mesh.vertices;
+                Color[] col = null;
                 var l2w = r.transform.localToWorldMatrix;
                 for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
                 {
-                    if (!IsFlat(mats[s])) continue;
+                    bool flatMat = IsFlat(mats[s]), byVertex = !flatMat && IsLayeredByVertex(mats[s]) && NearLevel(r);
+                    if (!flatMat && !byVertex) continue;
+                    if (byVertex && col == null) { col = mesh.colors; if (col == null || col.Length != v.Length) { col = null; continue; } }
                     var tri = mesh.GetTriangles(s);
                     int big = 0;
                     for (int i = 0; i + 2 < tri.Length; i += 3)
                     {
+                        // tenth playtest (the yellow notice in a shop's staff room): the kit and the interiors are merged into
+                        // one layered material, and a part with no surface layer (DetailRules None: vertex alpha 1) draws
+                        // its vertex colour flat. Count those faces unless they are dark (backings, glass, screens read as
+                        // shadow): linear luma under 0.05, about sRGB 0.25
+                        if (byVertex && !(FlatVertex(col[tri[i]]) && FlatVertex(col[tri[i + 1]]) && FlatVertex(col[tri[i + 2]]))) continue;
                         Vector3 a = l2w.MultiplyPoint3x4(v[tri[i]]), b = l2w.MultiplyPoint3x4(v[tri[i + 1]]), c = l2w.MultiplyPoint3x4(v[tri[i + 2]]);
                         if (Vector3.Cross(b - a, c - a).magnitude * 0.5f >= FlatTriangle) big++;
                     }
@@ -561,6 +636,132 @@ namespace ZS
                     }
                 }
             }
+        }
+
+        // ------------------------------------------------------------------ sheets hung on the interiors' walls
+        /// <summary>
+        /// Rework 3b (tenth playtest: a yellow panel in front of a barber's back window). Every piece of an enterable
+        /// kit building's furniture that is one thin upright sheet (a notice, poster, map, picture, mirror or menu: at
+        /// most 4.5 cm deep along its thinnest axis, at least 0.3 m along the other two, upright, its middle at least
+        /// 1 m above the building's floor) must have something drawn within 2 cm behind its middle and behind each corner
+        /// (3 cm in): the wall, or the board it is printed on. A sheet over a window or a door, or standing off the
+        /// wall, is counted. The piece's own meshes are not probes while it is checked, so it never holds itself up.
+        /// Merged meshes are read as they are drawn (each furniture piece keeps its own merged mesh and its transform).
+        /// </summary>
+        static void WallPanels(List<Transform> kitBuildings, Report rep)
+        {
+            const int mask = 1 << ProbeLayer;
+            foreach (var b in kitBuildings)
+            {
+                var fur = b.Find("Furniture");
+                if (!fur || fur.childCount == 0) continue;
+                var sheets = new List<(Transform piece, Sheet s)>();
+                foreach (Transform piece in fur)
+                    if (piece.gameObject.activeInHierarchy && SheetOf(piece, out var s) && s.centre.y - b.position.y >= 1f) sheets.Add((piece, s));
+                if (sheets.Count == 0) continue;
+                var probes = new Probes();
+                try
+                {
+                    foreach (var r in b.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        if (!IsLod0(r, b)) continue;
+                        foreach (var (_, s) in sheets)
+                            if (r.bounds.Intersects(new Bounds(s.centre, Vector3.one * (s.hl * 2f + 0.2f)))) { probes.Add(r); break; }
+                    }
+                    Physics.SyncTransforms();
+                    foreach (var (piece, s) in sheets)
+                    {
+                        rep.panels++;
+                        var own = new List<MeshCollider>();
+                        foreach (var r in piece.GetComponentsInChildren<MeshRenderer>())
+                        {
+                            var c = probes.Get(r);
+                            if (c && c.enabled) { c.enabled = false; own.Add(c); }
+                        }
+                        if (own.Count > 0) Physics.SyncTransforms();
+                        bool Held(Vector3 q)
+                        {
+                            foreach (int sg in new[] { 1, -1 })
+                                if (Physics.Raycast(q, s.T * sg, s.ht + 0.02f, mask, QueryTriggerInteraction.Ignore)) return true;
+                            return false;
+                        }
+                        int missed = Held(s.centre) ? 0 : 1;
+                        foreach (float a in new[] { -1f, 1f })
+                        foreach (float c in new[] { -1f, 1f })
+                            if (!Held(s.centre + s.M * (a * Mathf.Max(0f, s.hm - 0.03f)) + s.L * (c * Mathf.Max(0f, s.hl - 0.03f)))) missed++;
+                        foreach (var c in own) c.enabled = true;
+                        if (missed == 0) continue;
+                        rep.panelsOffWall++;
+                        string key = $"{b.name.Split(' ')[0]}/{piece.name}";
+                        rep.panelsOffBy.TryGetValue(key, out int n);
+                        rep.panelsOffBy[key] = n + 1;
+                        if (rep.panelSpots.Count < 12)
+                        {
+                            float Free(Vector3 d) => Physics.Raycast(s.centre + d * (s.ht + 0.005f), d, out var h, 3f, mask, QueryTriggerInteraction.Ignore) ? h.distance : 3f;
+                            float fp = Free(s.T), fn = Free(-s.T);
+                            rep.panelSpots.Add((s.centre, fp >= fn ? s.T : -s.T, Mathf.Max(fp, fn)));
+                        }
+                        rep.Note($"panel {s.hl * 2f:0.00} x {s.hm * 2f:0.00} m ({piece.name}) in {Path(piece)} at {s.centre}: nothing drawn within 2 cm behind {missed} of its 5 points (over an opening, or off the wall)");
+                    }
+                }
+                finally
+                {
+                    probes.Clear();
+                    Physics.SyncTransforms();
+                }
+            }
+        }
+
+        struct Sheet
+        {
+            public Vector3 centre, T, M, L;
+            public float ht, hm, hl;
+        }
+
+        /// <summary>Is this furniture piece, all its meshes together, one thin upright sheet? Measured along the piece's
+        /// own axes (the kit builds every box along its piece's axes, and merging keeps the piece's transform).</summary>
+        static bool SheetOf(Transform piece, out Sheet s)
+        {
+            s = default;
+            Vector3[] ax = { piece.right, piece.up, piece.forward };
+            var mn = new[] { float.MaxValue, float.MaxValue, float.MaxValue };
+            var mx = new[] { float.MinValue, float.MinValue, float.MinValue };
+            int count = 0;
+            bool opaque = false;
+            foreach (var r in piece.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!r.enabled) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                var mesh = mf ? mf.sharedMesh : null;
+                if (!mesh) continue;
+                if (!mesh.isReadable) return false;
+                // a pane of glass (transparent, or the kit's glossy glass) is a screen, not a panel: a shop counter's
+                // glass stands on the counter, off every wall, by design
+                foreach (var m in r.sharedMaterials)
+                    if (m && m.renderQueue < 2450 && !(m.HasProperty("_SpecStrength") && m.GetFloat("_SpecStrength") >= 0.5f)) opaque = true;
+                var l2w = r.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                {
+                    var p = l2w.MultiplyPoint3x4(v);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float d = Vector3.Dot(p, ax[k]);
+                        if (d < mn[k]) mn[k] = d;
+                        if (d > mx[k]) mx[k] = d;
+                    }
+                    count++;
+                }
+            }
+            if (count == 0 || !opaque) return false;
+            var idx = new[] { 0, 1, 2 };
+            System.Array.Sort(idx, (p, q) => (mx[p] - mn[p]).CompareTo(mx[q] - mn[q]));
+            int it = idx[0], im = idx[1], il = idx[2];
+            float ht = (mx[it] - mn[it]) * 0.5f, hm = (mx[im] - mn[im]) * 0.5f, hl = (mx[il] - mn[il]) * 0.5f;
+            if (ht * 2f > 0.045f || hm * 2f < 0.3f || Mathf.Abs(ax[it].y) > 0.3f) return false;
+            s.centre = ax[0] * ((mn[0] + mx[0]) * 0.5f) + ax[1] * ((mn[1] + mx[1]) * 0.5f) + ax[2] * ((mn[2] + mx[2]) * 0.5f);
+            s.T = ax[it]; s.M = ax[im]; s.L = ax[il];
+            s.ht = ht; s.hm = hm; s.hl = hl;
+            return true;
         }
 
         // ------------------------------------------------------------------ colliders outside the wall planes

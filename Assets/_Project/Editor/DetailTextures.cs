@@ -482,8 +482,13 @@ namespace ZS.EditorTools
             if (Has(n, "glass", "pane", "windshield", "windscreen", "bulb", "lamp", "light", "glow", "lens", "spray", "sign", "letter",
                     "grime", "blood", "stain", "hole", "tv", "screen", "stripe", "eye", "tooth")) return None;
 
-            // appliances and anything named clean keep a plain painted surface
-            if (Has(n, "fridge", "freezer", "cooker", "washer", "microwave", "till", "locker", "clean", "smoke", "puff")) return None;
+            // small things named clean, smoke and puffs keep a plain colour
+            if (Has(n, "clean", "smoke", "puff")) return None;
+            // MAP010 (tenth playtest, flat panels in the houses): appliances and lockers were kept "plain painted", which
+            // drew 1-2 m² doors and sides in one flat colour (the green staff-room lockers, every white fridge); they take
+            // the painted-metal surface now, tinted by their own colour
+            if (Has(n, "fridge", "freezer", "cooker", "washer", "microwave", "till", "locker")) return Metal;
+            if (Has(n, "pulpit", "lectern")) return Wood;
             if (Has(n, "rusty")) return Rust;
 
             if (context == "Roads")
@@ -509,6 +514,10 @@ namespace ZS.EditorTools
             if (Has(n, "wallpaper")) return Wallpaper;
             if (Has(n, "carpet", "sleepingbag", "blanket")) return Fabric;
             if (Has(n, "lino", "tile")) return FloorTiles;   // shop floors were large flat-white slabs
+            // MAP010 (rework 3b): the board a printed map hangs on is wood ("MapBacking" fell under "map": flat); the
+            // safehouse's supply crate is boarded (it was a flat olive box, 0.9 x 0.75 m)
+            if (Has(n, "backing")) return Wood;
+            if (Has(n, "crate")) return Planks;
             if (Has(n, "mirror", "poster", "map", "paper", "candle", "screen")) return None;
             if (Has(n, "pallet", "cardboard")) return Planks;
             if (Has(n, "rollerdoor", "cladding", "racking", "pump", "canopy")) return Metal;   // the petrol canopy was a big flat white slab

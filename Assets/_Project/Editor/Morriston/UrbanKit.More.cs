@@ -40,6 +40,53 @@ namespace ZS.EditorTools
             Deco(root, "Lino", new Vector3(0.4f, 0.1f, -2.45f), new Vector3(w - 1.6f, 0.02f, 3.2f), style == 2 ? new Color(0.38f, 0.36f, 0.3f) : new Color(0.62f, 0.62f, 0.58f), 0.01f, default, 0f);
         }
 
+        /// <summary>
+        /// MAP010: hangs a printed notice (w x h, centre height y) flat on a back wall whose inner face is at z = wallZ
+        /// (facing +z), at the first candidate x inside [xMin, xMax] where the building's own wall pieces (their
+        /// colliders, in the building's space) are solid behind every corner and the middle of it: never across a window
+        /// or a door. Leaves it out when no candidate fits. Returns the notice or null. The card behind the print is
+        /// <paramref name="border"/> wider on every side, in <paramref name="card"/> (a dark brown by default).
+        /// </summary>
+        static GameObject HangNotice(Transform fur, string name, float[] xs, float xMin, float xMax, float y, float wallZ, float w, float h, Material mat,
+            Color? card = null, float border = 0.01f)
+        {
+            float cw = w + border * 2f, ch = h + border * 2f;
+            var root = fur.parent ? fur.parent : fur;
+            var walls = new List<Bounds>();
+            foreach (var bc in root.GetComponentsInChildren<BoxCollider>(true))
+            {
+                if (bc.isTrigger) continue;
+                bool any = false; var b = new Bounds();
+                for (int k = 0; k < 8; k++)
+                {
+                    var c = bc.center + Vector3.Scale(bc.size * 0.5f, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                    var l = fur.InverseTransformPoint(bc.transform.TransformPoint(c));
+                    if (!any) { b = new Bounds(l, Vector3.zero); any = true; } else b.Encapsulate(l);
+                }
+                walls.Add(b);
+            }
+            bool Solid(float px, float py)
+            {
+                var p = new Vector3(px, py, wallZ - 0.06f);
+                foreach (var b in walls) if (b.Contains(p)) return true;
+                return false;
+            }
+            foreach (float x in xs)
+            {
+                if (x - cw * 0.5f < xMin || x + cw * 0.5f > xMax) continue;
+                bool ok = true;
+                foreach (float sx in new[] { -0.5f, 0f, 0.5f })
+                foreach (float sy in new[] { -0.5f, 0f, 0.5f })
+                    if (!Solid(x + sx * (cw - 0.02f), y + sy * (ch - 0.02f))) { ok = false; break; }
+                if (!ok) continue;
+                // a thin card on the wall face, the print on a quad just in front of it
+                Deco(fur, name + "Card", new Vector3(x, y, wallZ + 0.004f), new Vector3(cw, ch, 0.008f), card ?? new Color(0.2f, 0.19f, 0.18f), 0.002f, default, 0f);
+                return SignPainter.Face(fur, name, new Vector3(x, y, wallZ + 0.0095f), Quaternion.identity, w, h, mat);
+            }
+            Debug.Log($"[UrbanKit] {name} left out: no solid wall for it on {root.name} (wall face z {wallZ:0.00})");
+            return null;
+        }
+
         static void BlockedStairs(Transform fur, BuildCtx ctx, float hw)
         {
             var stairs = Node(fur, "Stairs (blocked)", Vector3.zero).transform;
@@ -160,7 +207,10 @@ namespace ZS.EditorTools
             Deco(tb.transform, "Paper", new Vector3(0f, 0.8f, -0.1f), new Vector3(0.3f, 0.005f, 0.21f), White, 0.002f, new Vector3(0, -12, 0), 0f);
             Chair(fur, new Vector3(-hw + 1.7f, 0.07f, 1.7f), -90, Wood * 0.9f);
             // the map on the wall, with the places that matter circled
-            var map = Node(root, "MapBoard", new Vector3(-hw + 0.255f, 1.55f, 3.0f), 90).transform;
+            // MAP010 (rework 3b): the front door's leaf, when it hangs open (HouseKit.FrontDoor's coin flip), lies along
+            // this wall from the front wall's inner face to 0.86 m back, 0.24 m off the wall; at z 3.0 the map's front 0.6 m
+            // was behind it. The map hangs 0.1 m behind the leaf's far edge now (its own half width 0.68 m)
+            var map = Node(root, "MapBoard", new Vector3(-hw + 0.255f, 1.55f, hd - InnerFront - 0.9f - 0.1f - 0.68f), 90).transform;
             // MAP010: the map was a flat cream box (1.3 x 0.9 m) with red squares, the first flat panel the player saw;
             // it is a printed town plan now (SignPainter.Map) on a dark board, ringed in red marker
             Deco(map, "MapBacking", Vector3.zero, new Vector3(1.36f, 0.96f, 0.015f), DarkWood, 0.005f, default, 0f);
@@ -307,7 +357,13 @@ namespace ZS.EditorTools
                     Container(ctx, fr, "lt_kitchen", "Fridge", 1, 3, null, 0.2f);
                     var prep = Table(fur, new Vector3(-0.3f, 0.07f, -1.3f), 0, new Vector3(1.4f, 0.9f, 0.7f), Metal);
                     LootPoint(ctx, prep.transform, new Vector3(0, 0.98f, 0), type.loot, 0.5f);
-                    Deco(fur, "Poster", new Vector3(0.6f, 2.3f, pz + 0.09f), new Vector3(2.6f, 0.7f, 0.03f), new Color(0.12f, 0.12f, 0.13f), 0.01f);
+                    // MAP010: the menu board was a bare flat panel, and at x 0.6 its right end hung 15 cm down over the
+                    // staff door's head (the wall-panel audit); now it is a printed menu on a black card, hung on the
+                    // partition (face at pz + 0.06) only where the wall is solid behind all of it
+                    HangNotice(fur, "MenuBoard", new[] { 0.6f, 0.2f, -0.2f, -0.6f, -1.0f }, -hw + t + 0.1f, hw - t - 0.1f, 2.3f, pz + 0.06f, 2.5f, 0.62f,
+                        SignPainter.Get(type.sign == "CAFE" ? "TEA  COFFEE  TOAST  BREAKFAST" : type.sign == "BUTCHER" ? "BEEF  PORK  LAMB  SAUSAGES" : "FISH  CHIPS  PIES  PEAS",
+                            new Color(0.1f, 0.1f, 0.11f), new Color(0.92f, 0.9f, 0.82f), 2.5f / 0.62f, SignPainter.Style.Board, "Open 7 days - cash only"),
+                        new Color(0.12f, 0.12f, 0.13f), 0.045f);
                     if (type.sign == "CAFE")
                         for (int i = 0; i < 3; i++)
                         {
@@ -391,7 +447,13 @@ namespace ZS.EditorTools
             Chair(fur, tb.transform.localPosition + new Vector3(0, 0, 0.75f), 180 + ctx.R(-25, 25), new Color(0.25f, 0.3f, 0.4f));
             Chair(fur, tb.transform.localPosition + new Vector3(-0.8f, 0, 0), 90 + ctx.R(-25, 25), new Color(0.25f, 0.3f, 0.4f));
             Counter(fur, new Vector3(cx + 0.9f, 0.07f, z0 + 0.36f), 0, 1.2f, new Color(0.75f, 0.75f, 0.72f), new Color(0.4f, 0.4f, 0.42f), ctx, "lt_kitchen", "Staff Kitchen");
-            Deco(fur, "Poster", new Vector3(cx + 0.9f, 1.7f, z0 + 0.03f), new Vector3(0.9f, 0.6f, 0.02f), new Color(0.7f, 0.62f, 0.4f), 0.01f);
+            // MAP010 (tenth playtest, "yellow rectangles floating inside the house"): the staff notice was a 0.9 x 0.6 m box
+            // in flat olive (no surface layer: DetailRules maps "poster" to none) at a fixed spot 0.9 m right of the room's
+            // middle, 1.7 m up; in a shop that is in front of the kit's back window (x 0.83..1.58, y 1.4..2.3). It is a
+            // printed notice now, hung only where the drawn wall is solid behind all of it, else left out.
+            // (clear of the lockers along x0 and the stock cupboard at x1)
+            HangNotice(fur, "StaffNotice", new[] { cx + 0.9f, cx - 0.2f, cx + 0.4f, cx - 0.7f, cx + 1.4f }, x0 + 0.85f, x1 - 0.95f, 1.7f, z0, 0.62f, 0.44f,
+                SignPainter.Get("STAFF NOTICE", new Color(0.92f, 0.9f, 0.84f), new Color(0.12f, 0.12f, 0.14f), 0.62f / 0.44f, SignPainter.Style.Board, "Wash hands - Rota on the door - Keep fire exit clear"));
             // stock
             var stock = Cabinet(fur, new Vector3(x1 - 0.3f, 0.07f, z0 + 1.0f), -90, new Vector3(1.0f, 1.85f, 0.5f), Metal);
             Container(ctx, stock, loot, "Stock Cupboard", 1, 3, null, 0.2f);
