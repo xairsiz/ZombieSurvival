@@ -540,7 +540,7 @@ class Rig:
             out[fname] = self.chain_points(s, names, [self._flex(s, names[0], meta[k])] + [self._flex(s, names[j + 1], a[j]) for j in range(3)])
         return out
 
-    def place_thumb(self, s, fpts, obstacle=None):
+    def place_thumb(self, s, fpts, obstacle=None, handle=None):
         """The thumb closed over the index and middle fingers' middle segments (a fist's and a power grip's thumb):
         searched over its two base turns and two bends for its end segment to lie on the outside of those segments,
         touching them, without passing into any finger, the palm or the handle (obstacle(a, b, radius) -> depth)."""
@@ -561,6 +561,21 @@ class Rig:
         out_dir = (C - hand_c).normalized()
         rf = geo["thick"].get(f"Bone_{s}.010", (0.008, 0.008, 0.008))[1]
         T = C + out_dir * (rf + rt) * 0.85
+        if handle is not None:
+            # round a handle the fingers' middle segments lie on its far side, out of the thumb's reach (aimed at
+            # them the search left the thumb straight, 6.6 cm short; aimed at the index's middle joint, 8.3 cm short):
+            # the thumb closes over the handle the other way round from the fingers, its pad on the handle a quarter
+            # turn round from the palm, level with the index finger's knuckle (a hammer grip's thumb)
+            hp, hu, hr = handle
+            meta = (self.rest(f"Hand_{s}") + (self.rest(f"Bone_{s}.005") + self.rest(f"Bone_{s}.017")) * 0.5) * 0.5
+            d = meta - hp
+            e0 = (d - hu * d.dot(hu)).normalized()
+            k1 = fpts["index"][1] - hp
+            k2 = fpts["index"][2] - hp
+            # the fingers go round one way (from the knuckle to the middle joint); the thumb comes the other way
+            sgn = 1.0 if (k1 - hu * k1.dot(hu)).cross(k2 - hu * k2.dot(hu)).dot(hu) > 0 else -1.0
+            out_dir = Quaternion(hu, -sgn * math.radians(100)) @ e0
+            T = hp + hu * k1.dot(hu) + out_dir * (hr + rt * 0.85)
         palm = geo["palm"][::4]
 
         def cost(q):
@@ -718,7 +733,7 @@ class Rig:
                 th = tuple(v * k for v in self.fist_thumb)
                 return self._pose_out(side, mode, ang, th, meta)
         fpts = self.finger_points(s0, ang, meta)
-        th = self.place_thumb(s0, fpts, obstacle)
+        th = self.place_thumb(s0, fpts, obstacle, handle=(self.grip_axis_rest[0], self.grip_axis_rest[1], self.grip_axis_rest[3]) if mode == "wrap" else None)
         if mode == "fist":
             self.fist_thumb = th
         print(f"FINGERS {mode}: " + ", ".join(f"{f} {v[0]:.0f}/{v[1]:.0f}/{v[2]:.0f}" for f, v in ang.items()))
