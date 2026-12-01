@@ -182,6 +182,7 @@ namespace ZS
                     NoiseSystem.Emit(transform.position, 14f);
                     GameManager.Notify($"{displayName} repaired", UIStyles.Green);
                     PlayerSkills.Local?.AddXp(Progression.CarRepairXp);
+            PlayerSkills.Local?.Practice(PracticeSkill.Mechanics, Progression.CarRepairPracticeXp);   // rework 2: repairs raise Mechanics (survival RC16)
                     inv.NotifyChanged();
                     break;
                 }

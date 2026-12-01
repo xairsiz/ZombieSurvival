@@ -988,7 +988,7 @@ namespace ZS
             // a jagged rim of crazed cubes stays in the frame, the rest bursts out and falls
             if (decal[p]) decal[p].SetActive(false);
             if (!broken[p]) broken[p] = BuildBrokenWindow(p, s, dmg ? dmg.crackMat : null);
-            AudioFX.Play("glass_break", world, 1f, Random.Range(0.95f, 1.08f), 0.04f, 50f);
+            AudioFX.Play("car_glass_break", world, 1f, Random.Range(0.95f, 1.08f), 0.04f, 50f);
             NoiseSystem.Emit(world, 45f);
             Burst(world, nw);
             vehicle.AddTrauma(0.2f);

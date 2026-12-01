@@ -18,7 +18,24 @@ namespace ZS
         {
             if (Time.unscaledTime < statusFeedAt) return;
             statusFeedAt = Time.unscaledTime + 0.25f;
+            // the HUD's own feed keeps what the survival rules don't report (the torch); every id that Conditions
+            // mirrors below becomes external, so the feed skips it
             StatusFeed.FromStats(gm.Stats);
+            MirrorConditions();
+        }
+
+        bool healthHandedOver;
+
+        /// <summary>Rework 2 bridge: the survival rules' Conditions (Scripts/Player/Conditions.cs) drive the status chips.
+        /// Conditions reports health as "injured", so the feed's own "health" chip is cleared once to avoid two chips.</summary>
+        void MirrorConditions()
+        {
+            if (!gm.Stats) return;
+            if (!healthHandedOver) { StatusChips.Clear("health"); healthHandedOver = true; }
+            StatusChips.BeginMirror();
+            foreach (var c in Conditions.Active)
+                StatusChips.Mirror(c.id, c.severity, c.label, c.tooltip, c.icon, c.positive, c.priority);
+            StatusChips.EndMirror();
         }
 
         static void OnStatusChanged(StatusChips.Entry e)
