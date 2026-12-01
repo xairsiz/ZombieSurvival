@@ -39,7 +39,7 @@ namespace ZS
         public void OnTaken()
         {
             current = null;
-            respawnAt = Time.time + LootRules.RestockSeconds;
+            respawnAt = Time.time + LootRules.RestockDelay(respawnSeconds);
         }
 
         void TrySpawn()
@@ -48,7 +48,7 @@ namespace ZS
             rolled = true;
             if (!table || Random.value > chance)
             {
-                respawnAt = Time.time + LootRules.RestockSeconds;
+                respawnAt = Time.time + LootRules.RestockDelay(respawnSeconds);
                 return;
             }
             var s = table.Roll();

@@ -16,9 +16,8 @@ namespace ZS
         [Tooltip("How close you have to be to use it")] public float useRange = 3.5f;
 
         /// <summary>A station's tools count within 8 m (rework 2, master plan RC17: Unturned's tested radius; it was
-        /// 3.5 m). Stations placed with a longer range keep it.</summary>
-        public const float MinReach = 8f;
-        public float Reach => Mathf.Max(useRange, MinReach);
+        /// 3.5 m; WorldRules.stationReach). Stations placed with a longer range keep it.</summary>
+        public float Reach => Mathf.Max(useRange, WorldRules.Active.stationReach);
 
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);

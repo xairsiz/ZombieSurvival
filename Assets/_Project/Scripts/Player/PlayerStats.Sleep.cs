@@ -28,6 +28,7 @@ namespace ZS
         public string WhyCantSleep()
         {
             if (IsDead) return "You're dead.";
+            if (!SurvivalRules.SleepOn) return "Sleeping is switched off in these world rules.";
             if (!SleepyHour && fatigue < SurvivalRules.SleepMinFatigue) return "You're not tired enough to sleep.";
             if (Bleeding) return "Stop the bleeding first.";
             if (PainLevel >= 2) return "You're in too much pain to sleep.";

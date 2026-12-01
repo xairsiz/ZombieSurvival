@@ -206,6 +206,24 @@ namespace ZS.EditorTools
             EditorUtility.SetDirty(rl);
         }
 
+        /// <summary>Resources/WorldRules: every rework 2 rule switch and number (master plan SUR1, R27), Survivor by
+        /// default. A rebuild with overwrite resets it to the plan's Survivor values; otherwise hand edits stay.</summary>
+        static void BuildWorldRules(bool fresh)
+        {
+            EnsureFolder("Assets/_Project/Resources");
+            bool existed = AssetDatabase.LoadAssetAtPath<WorldRules>("Assets/_Project/Resources/WorldRules.asset");
+            var wr = Asset<WorldRules>("Assets/_Project/Resources", "WorldRules", true);
+            if (fresh || !existed)
+            {
+                var defaults = ScriptableObject.CreateInstance<WorldRules>();
+                EditorUtility.CopySerialized(defaults, wr);
+                UnityEngine.Object.DestroyImmediate(defaults);
+                wr.name = "WorldRules";
+                wr.ApplyPreset(SurvivalPreset.Survivor);
+            }
+            EditorUtility.SetDirty(wr);
+        }
+
         /// <summary>Which recipes need a found blueprint and which a level of their trade (rework 2; the trade is
         /// PlayerSkills.TradeOf: melee work Carpentry, gun mods and ammunition Gunsmithing).</summary>
         static void GateRecipes(List<RecipeDefinition> recipes, bool fresh)

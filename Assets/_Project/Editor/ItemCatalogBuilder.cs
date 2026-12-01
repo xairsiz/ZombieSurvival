@@ -314,6 +314,7 @@ namespace ZS.EditorTools
                 ("radio_heulwen_1", 1, 1, 1), ("radio_heulwen_2", 1, 1, 1), ("radio_heulwen_3", 1, 1, 1), ("radio_heulwen_4", 1, 1, 1), ("radio_heulwen_5", 1, 1, 1), ("radio_heulwen_6", 1, 1, 1), ("radio_heulwen_7", 1, 1, 1), ("radio_heulwen_8", 1, 1, 1),
                 ("badge_dilys", 0.8f, 1, 1), ("badge_emlyn", 0.8f, 1, 1), ("badge_glenys", 0.8f, 1, 1), ("badge_huw", 0.8f, 1, 1), ("badge_megan", 0.8f, 1, 1), ("badge_ieuan", 0.8f, 1, 1));
             BuildRegionLoot(c, fresh);
+            BuildWorldRules(fresh);
 
             // ---------------------------------------------------------------- crafting recipes
             // Progression: hands -> Workbench (tier 1) -> Gunsmith Workshop (tier 2). Edit the assets in

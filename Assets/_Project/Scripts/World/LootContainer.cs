@@ -56,6 +56,12 @@ namespace ZS
             NoiseSystem.Emit(transform.position, 3f);
             if (restocks == 0) foreach (var def in alwaysContains) if (def) Add(new ItemStack(def, 1));
             int count = !table || UnityEngine.Random.value < emptyChance ? 0 : UnityEngine.Random.Range(minItems, maxItems + 1);
+            // the preset's loot dial (Story x1.5, Hardcore x0.6), rounded by chance so small counts still scale
+            if (count > 0 && !Mathf.Approximately(LootRules.CountMultiplier, 1f))
+            {
+                float scaled = count * LootRules.CountMultiplier;
+                count = Mathf.FloorToInt(scaled) + (UnityEngine.Random.value < scaled - Mathf.Floor(scaled) ? 1 : 0);
+            }
             var skills = PlayerSkills.Local;
             if (table && skills && UnityEngine.Random.value < skills.ExtraFindChance) count++;    // Keen Eye
             // a restock is a thin one (rework 2: 30% of a first search)
@@ -127,7 +133,7 @@ namespace ZS
         {
             // rework 2 (master plan SUR7): homes never restock; shops, stations and bases do after 7 in-game days if
             // you are not near (it was 10 real minutes for everything)
-            if (!respawns || !Searched || (table && !LootRules.Restocks(table.tier)) || Time.time < searchedAt + LootRules.RestockSeconds) return;
+            if (!respawns || !Searched || (table && !LootRules.Restocks(table.tier)) || Time.time < searchedAt + LootRules.RestockDelay(respawnSeconds)) return;
             var gm = GameManager.I;
             if (gm && gm.Player && Vector3.Distance(gm.Player.transform.position, transform.position) < 50f) return;
             if (gm && gm.OpenedContainer == this) return;

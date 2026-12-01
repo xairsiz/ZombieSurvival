@@ -56,8 +56,9 @@ namespace ZS
         /// <summary>Mastery, a found blueprint and the level of its trade (rework 2) all have to allow it.</summary>
         public bool Knows(RecipeDefinition r) => (r.requiredMastery <= 0 || HighestMastery() >= r.requiredMastery) && HasBlueprint(r) && HasSkill(r);
 
-        public static bool HasBlueprint(RecipeDefinition r) => !r.needsBlueprint || (PlayerSkills.Local && PlayerSkills.Local.KnowsBlueprintFor(r));
-        public static bool HasSkill(RecipeDefinition r) => r.requiredSkill <= 0 || (PlayerSkills.Local ? PlayerSkills.Local.PracticeLevel(PlayerSkills.TradeOf(r)) : 0) >= r.requiredSkill;
+        // both gates have a WorldRules switch (RC17)
+        public static bool HasBlueprint(RecipeDefinition r) => !r.needsBlueprint || !WorldRules.Active.blueprintGatesOn || (PlayerSkills.Local && PlayerSkills.Local.KnowsBlueprintFor(r));
+        public static bool HasSkill(RecipeDefinition r) => r.requiredSkill <= 0 || !WorldRules.Active.tradeGatesOn || (PlayerSkills.Local ? PlayerSkills.Local.PracticeLevel(PlayerSkills.TradeOf(r)) : 0) >= r.requiredSkill;
 
         public bool HasIngredients(RecipeDefinition r)
         {

@@ -19,10 +19,13 @@ namespace ZS
     /// </summary>
     public static class WeaponCare
     {
-        public const float FieldTape = 0.20f, FieldParts = 0.35f;
+        // the RC18 numbers live in WorldRules (rule R27)
+        public static float FieldTape => WorldRules.Active.fieldTape;
+        public static float FieldParts => WorldRules.Active.fieldParts;
         public const int MaxFieldRepairs = 2;
         public const float BenchCostStep = 0.20f, BadlyWorn = 0.25f;
-        public const float RepairWear = 0.10f, BestConditionFloor = 0.40f;
+        public static float RepairWear => WorldRules.Active.repairWear;
+        public static float BestConditionFloor => WorldRules.Active.repairFloor;
         public static readonly int[] UpgradeCost = { 2, 4, 8 };
         public static readonly int[] UpgradeMastery = { 3, 5, 7 };
         public const float UpgradeLife = 0.15f;
@@ -133,6 +136,7 @@ namespace ZS
         {
             material = null; cost = 0;
             if (s == null || !s.IsWeapon || IsFists(s)) return "Not a weapon";
+            if (!WorldRules.Active.upgradesOn) return "Upgrades are switched off in these world rules";
             int next = s.UpgradeTier + 1;
             if (next > MaxUpgrade) return "Fully upgraded";
             material = Item(s.IsFirearm ? "weapon_parts" : "scrap_metal");

@@ -5,53 +5,56 @@ namespace ZS
     public enum WoundType { Scratch, Laceration, Bite, Fracture }
     public enum BodyRegion { Head, Torso, LeftArm, RightArm, LeftLeg, RightLeg }
 
-    /// <summary>World presets (rework 2 master plan SUR1, Project Zomboid's sandbox in three steps). Survivor is the default.</summary>
-    public enum SurvivalPreset { Story, Survivor, Hardcore }
+    /// <summary>World presets (master plan SUR1). Survivor is the default; Custom keeps the WorldRules asset's own values.
+    /// New values go at the end: the choice is saved by index.</summary>
+    public enum SurvivalPreset { Story, Survivor, Hardcore, Custom }
 
-    /// <summary>What dying costs (rework 2). Corpse run is the default; one life (Project Zomboid's permadeath) is
-    /// Hardcore's.</summary>
-    public enum DeathRule { CorpseRun, OneLife }
+    /// <summary>What dying costs (master plan SUR8): a corpse run (Survivor), a corpse run that keeps the hotbar
+    /// (Story), or one life (Hardcore). New values go at the end.</summary>
+    public enum DeathRule { CorpseRun, OneLife, CorpseRunKeepHotbar }
 
     /// <summary>What hurt the player, worked out from the hit (rework 2): it decides the wound.</summary>
     public enum HurtSource { Other, Zombie, Fall, Crash }
 
     /// <summary>
-    /// Every survival number in one place (rework 2: "a mix of Unturned and Project Zomboid"; the master plan's SUR1-SUR14
-    /// settle them). Rates run on in-game hours like Project Zomboid's needs, so they hold whatever the day length.
-    /// Tune here; the source of each value is in the vault note "Rework 2 - Survival rules (2026-11-30)". The master
-    /// plan wants these in a WorldRules asset saved in the save header: this class is that asset's code side.
+    /// The survival rules (rework 2: "a mix of Unturned and Project Zomboid"; numbers settled by the master plan,
+    /// SUR1-SUR14). Everything a preset or a switch can change reads <see cref="WorldRules"/> (rule R27: every rule change
+    /// behind a data switch); the level tables and per-wound numbers below are fixed design data. Rates run on in-game
+    /// hours like Project Zomboid's needs, so they hold whatever the day length. The source of each value is in the vault
+    /// note "Rework 2 - Survival rules (2026-11-30)" and the register "Design - Rework 2 rule-change register".
     /// </summary>
     public static class SurvivalRules
     {
-        // ------------------------------------------------------------------ preset
-        const string PresetKey = "zs.survival.preset", DeathKey = "zs.survival.death";
-        static bool loaded;
-        static SurvivalPreset preset = SurvivalPreset.Survivor;
-        static int deathChoice = -1;   // -1 = the preset's own rule
+        static WorldRules W => WorldRules.Active;
 
-        static void Load()
-        {
-            if (loaded) return;
-            loaded = true;
-            preset = (SurvivalPreset)Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, (int)SurvivalPreset.Survivor), 0, 2);
-            deathChoice = Mathf.Clamp(PlayerPrefs.GetInt(DeathKey, -1), -1, 1);
-        }
+        // ------------------------------------------------------------------ preset
+        const string DeathKey = "zs.survival.death";
+        static int deathChoice = int.MinValue;   // unread; -1 = the preset's own rule
 
         public static SurvivalPreset Preset
         {
-            get { Load(); return preset; }
-            set { Load(); preset = value; PlayerPrefs.SetInt(PresetKey, (int)value); }
+            get => W.preset;
+            set => WorldRules.ChoosePreset(value);
         }
 
-        /// <summary>The death rule: Hardcore's is one life, the others' a corpse run, unless chosen otherwise.</summary>
+        /// <summary>The death rule: the preset's (Story keeps the hotbar, Survivor runs to the body, Hardcore has one
+        /// life) unless one was chosen.</summary>
         public static DeathRule Death
         {
-            get { Load(); return deathChoice >= 0 ? (DeathRule)deathChoice : preset == SurvivalPreset.Hardcore ? DeathRule.OneLife : DeathRule.CorpseRun; }
-            set { Load(); deathChoice = (int)value; PlayerPrefs.SetInt(DeathKey, deathChoice); }
+            get
+            {
+                if (deathChoice == int.MinValue) deathChoice = Mathf.Clamp(PlayerPrefs.GetInt(DeathKey, -1), -1, 2);
+                return deathChoice >= 0 ? (DeathRule)deathChoice : W.deathRule;
+            }
+            set { deathChoice = (int)value; PlayerPrefs.SetInt(DeathKey, deathChoice); }
         }
 
-        /// <summary>Tests and tools: set both without touching the saved choice.</summary>
-        public static void Override(SurvivalPreset p, DeathRule d) { loaded = true; preset = p; deathChoice = (int)d; }
+        /// <summary>Tests and tools: fresh rules with this preset and death rule, nothing saved.</summary>
+        public static void Override(SurvivalPreset p, DeathRule d)
+        {
+            WorldRules.UseForTests(p);
+            deathChoice = (int)d;
+        }
 
         // ------------------------------------------------------------------ clock
         /// <summary>In-game hours per real second when no day/night clock runs (48-minute day).</summary>
@@ -63,12 +66,11 @@ namespace ZS
         public static float RealSecondsPerHour => DayNightCycle.I && DayNightCycle.I.dayLengthMinutes > 0f ? DayNightCycle.I.dayLengthMinutes * 60f / 24f : 1f / FallbackHoursPerSecond;
 
         // ------------------------------------------------------------------ hunger and thirst (stored as 100 = sated)
-        /// <summary>Needs x 0.6 / 1.0 / 1.25 by preset (SUR1).</summary>
-        public static float NeedRate => Preset == SurvivalPreset.Story ? 0.6f : Preset == SurvivalPreset.Hardcore ? 1.25f : 1f;
-        /// <summary>Food lost per in-game hour (SUR3: hunger +2.5; it was 2.0 a real minute).</summary>
-        public static float HungerPerHour => 2.5f * NeedRate;
-        /// <summary>Water lost per in-game hour (SUR3: thirst +3.0; it was 2.8 a real minute).</summary>
-        public static float ThirstPerHour => 3.0f * NeedRate;
+        public static float NeedRate => W.needsMultiplier;
+        /// <summary>Food lost per in-game hour (RC2: 2.5; it was 2.0 a real minute).</summary>
+        public static float HungerPerHour => W.hungerPerHour * NeedRate;
+        /// <summary>Water lost per in-game hour (RC2: 3.0; it was 2.8 a real minute).</summary>
+        public static float ThirstPerHour => W.thirstPerHour * NeedRate;
         public const float SprintHungerMult = 1.5f, SprintThirstMult = 2.0f;
         public const float ExertHungerMult = 1.3f, ExertThirstMult = 1.5f, ExertSeconds = 3f;
         public const float SleepHungerMult = 0.5f, SleepThirstMult = 0.3f;
@@ -89,16 +91,16 @@ namespace ZS
         /// <summary>Health lost per real minute at thirst level 4 (SUR3: 1.0; it was 47 at empty).</summary>
         public const float DehydratedPerMinute = 1.0f;
         /// <summary>Story: needs never take the last 10 health.</summary>
-        public static float NeedsFloorHealth => Preset == SurvivalPreset.Story ? 10f : 0f;
+        public static float NeedsFloorHealth => W.starvationFloorHp;
 
         // ------------------------------------------------------------------ well fed (X54)
         public const float WellFedMinMeal = 25f, WellFedAt = 90f, WellFedHours = 6f;
         public const float WellFedRegen = 1.5f, WellFedStaminaRegen = 1.1f;
 
         // ------------------------------------------------------------------ fatigue (0 = rested, 100 = exhausted); Hardcore only (SUR1)
-        public static bool FatigueOn => Preset == SurvivalPreset.Hardcore;
+        public static bool FatigueOn => W.fatigueOn;
         /// <summary>Tiredness per in-game hour awake (Project Zomboid research S15: +4; Tired after about 15 hours).</summary>
-        public static float FatiguePerHour => 4f;
+        public const float FatiguePerHour = 4f;
         public const float FatigueExertMult = 1.5f, FatigueStart = 10f;
         public static readonly float[] FatigueLevels = { 60f, 70f, 80f, 90f };
         public static readonly float[] FatigueStaminaRegen = { 1f, 1f, 0.75f, 0.6f, 0.5f };
@@ -111,27 +113,30 @@ namespace ZS
         public const float SleepFromHour = 20f, WakeHour = 6f;
         /// <summary>No sleep with a zombie this close (SUR16: any noise within 25 m wakes you).</summary>
         public const float SleepSafeRadius = 25f;
+        public static bool SleepOn => W.sleepOn;
 
         // ------------------------------------------------------------------ health
-        /// <summary>Natural healing per in-game hour at need level 0 (SUR3/X63: 4 HP; it was 0.35 HP a real second).</summary>
-        public const float RegenPerHour = 4f;
+        /// <summary>Natural healing per in-game hour at need level 0 (RC3: 4 HP; it was 0.35 HP a real second).</summary>
+        public static float RegenPerHour => W.regenPerHour;
         /// <summary>Injured levels: health below 80, 60, 40, 25.</summary>
         public static readonly float[] InjuredLevels = { 80f, 60f, 40f, 25f };
         /// <summary>Waking after a death (SUR8): health 60, food and water no better than 70.</summary>
-        public const float RespawnHealth = 60f, RespawnNeedsMax = 70f;
+        public static float RespawnHealth => W.respawnHealth;
+        public static float RespawnNeedsMax => W.respawnNeedsMax;
 
         // ------------------------------------------------------------------ wounds from zombie hits (SUR5)
         /// <summary>Per hit that breaks the skin: scratch 55%, laceration 35%, bite 10%.</summary>
         public const float BiteShare = 0.10f, LacerationShare = 0.35f;
-        /// <summary>Chance a wound carries the zombie infection (SUR1): Story 0 / 10 / 100%, Survivor and Hardcore
-        /// Project Zomboid's 7 / 25 / 100%.</summary>
+        /// <summary>Chance a wound carries the zombie infection (RC13): Story 0 / 10 / 100%, Survivor and Hardcore
+        /// Project Zomboid's 7 / 25 / 100%; 0 with the infection switched off.</summary>
         public static float InfectChance(WoundType t)
         {
+            if (!W.infectionOn) return 0f;
             switch (t)
             {
-                case WoundType.Bite: return 1f;
-                case WoundType.Laceration: return Preset == SurvivalPreset.Story ? 0.10f : 0.25f;
-                case WoundType.Scratch: return Preset == SurvivalPreset.Story ? 0f : 0.07f;
+                case WoundType.Bite: return W.infectBite;
+                case WoundType.Laceration: return W.infectLaceration;
+                case WoundType.Scratch: return W.infectScratch;
                 default: return 0f;
             }
         }
@@ -153,7 +158,10 @@ namespace ZS
             }
         }
         public const float UntreatedHealMult = 0.2f, UnsplintedFractureHours = 72f;
-        public static float HardcoreHealMult => Preset == SurvivalPreset.Hardcore ? 0.5f : 1f;
+        /// <summary>Wound healing x1 / x1 / x0.5 by preset (RC12).</summary>
+        public static float WoundHealMult => W.woundHealMultiplier;
+        public static bool FracturesOn => W.fracturesOn;
+        public static bool SepsisOn => W.woundSepsisOn;
         /// <summary>Each leg laceration or bite: -10% sprint speed (SUR5).</summary>
         public const float LegWoundSprint = 0.9f;
         /// <summary>Moving while dressing a wound (SUR5: bandaging at 50% speed).</summary>
@@ -173,8 +181,8 @@ namespace ZS
         public const float InfectedWoundDamage = 0.02f;
 
         // ------------------------------------------------------------------ zombie infection (no cure; SUR5)
-        /// <summary>In-game hours from infection to death: Project Zomboid's "2-3 days"; Story x1.5.</summary>
-        public static Vector2 InfectionLifespan => Preset == SurvivalPreset.Story ? new Vector2(72f, 108f) : new Vector2(48f, 72f);
+        /// <summary>In-game hours from infection to death: Project Zomboid's "2-3 days", x the preset's timeline (Story 1.5).</summary>
+        public static Vector2 InfectionLifespan => new Vector2(48f, 72f) * Mathf.Max(0.1f, W.infectionTimeline);
         /// <summary>Progress at which each symptom level starts (25 / 50 / 75 / 90%).</summary>
         public static readonly float[] InfectionLevels = { 0.25f, 0.5f, 0.75f, 0.9f };
         /// <summary>Highest health the infection allows at each level.</summary>
@@ -191,22 +199,33 @@ namespace ZS
         public const float LegFractureMove = 0.7f, SplintedLegMove = 0.85f;
         public const float ArmFractureMelee = 0.6f, SplintedArmMelee = 0.85f;
 
-        // ------------------------------------------------------------------ encumbrance (SUR6, kg drains stamina; DayZ's model)
+        // ------------------------------------------------------------------ encumbrance (RC8, kg drains stamina; DayZ's model)
+        public static bool EncumbranceOn => W.encumbranceOn;
         /// <summary>Weight carried with no effect (+3 kg per Pack Mule rank).</summary>
-        public const float FreeLoad = 8f;
+        public static float FreeLoad => W.freeLoadKg;
         /// <summary>Each kg over the free load takes 1.75% of usable stamina, down to 30%.</summary>
-        public const float StaminaPerKg = 0.0175f, LoadStaminaFloor = 0.3f;
+        public static float StaminaPerKg => W.staminaPerKg;
+        public const float LoadStaminaFloor = 0.3f;
         /// <summary>Over 30 kg no sprint; over 40 walk x0.85; at 50 nothing more is picked up.</summary>
-        public const float NoSprintKg = 30f, SlowKg = 40f, RefuseKg = 50f, SlowMove = 0.85f;
-        /// <summary>Overloaded levels by kg: over 20, 30, 40, at 50.</summary>
-        public static readonly float[] LoadLevelsKg = { 20.001f, 30.001f, 40.001f, 50f };
+        public static float NoSprintKg => W.noSprintKg;
+        public static float SlowKg => W.slowKg;
+        public static float RefuseKg => W.refuseKg;
+        public const float SlowMove = 0.85f;
+        /// <summary>Overloaded levels by kg: over 20, over 30 (no sprint), over 40 (slow), at 50 (no pickups).</summary>
+        public static int LoadLevel(float kg)
+        {
+            if (kg >= RefuseKg) return 4;
+            if (kg > SlowKg) return 3;
+            if (kg > NoSprintKg) return 2;
+            return kg > 20f ? 1 : 0;
+        }
 
         // ------------------------------------------------------------------ stamina (inverse levels 75 / 50 / 25 / 10%)
         public static readonly float[] StaminaLevels = { 0.75f, 0.5f, 0.25f, 0.1f };
 
         // ------------------------------------------------------------------ death (SUR8)
         /// <summary>In-game hours your body stays where you fell: 3 days (Story: for good, Hardcore: 7 days).</summary>
-        public static float BodyPersistHours => Preset == SurvivalPreset.Story ? float.PositiveInfinity : Preset == SurvivalPreset.Hardcore ? 168f : 72f;
+        public static float BodyPersistHours => W.bodyPersistDays <= 0f ? float.PositiveInfinity : W.bodyPersistDays * 24f;
 
         // ------------------------------------------------------------------ helpers
         /// <summary>Level 0-4 of a value against falling thresholds (the value counts when at or below one).</summary>

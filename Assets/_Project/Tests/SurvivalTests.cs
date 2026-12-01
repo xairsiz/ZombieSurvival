@@ -158,8 +158,18 @@ namespace ZS.Tests
             var z = Zombie.Spawn(ZombieVariant.Walker, hit.position, Quaternion.identity, null);
             Assert.IsNotNull(z);
             yield return null;
-            Random.InitState(2026);
-            const int hits = 400;
+            // the wound table itself: bite under 10%, laceration to 45%, scratch above
+            Assert.AreEqual(WoundType.Bite, PlayerStats.WoundForRoll(0f));
+            Assert.AreEqual(WoundType.Bite, PlayerStats.WoundForRoll(0.0999f));
+            Assert.AreEqual(WoundType.Laceration, PlayerStats.WoundForRoll(0.10f));
+            Assert.AreEqual(WoundType.Laceration, PlayerStats.WoundForRoll(0.449f));
+            Assert.AreEqual(WoundType.Scratch, PlayerStats.WoundForRoll(0.45f));
+            Assert.AreEqual(WoundType.Scratch, PlayerStats.WoundForRoll(0.9999f));
+
+            // and the dice through real hits: the body's own stream, seeded, so nothing else drawing random numbers in
+            // between (zombie AI, audio) can tilt the shares
+            PlayerStats.SeedInjuryRolls(2026);
+            const int hits = 1000;
             int scratch = 0, cut = 0, bite = 0;
             for (int i = 0; i < hits; i++)
             {
@@ -173,8 +183,8 @@ namespace ZS.Tests
             }
             Debug.Log($"[Test] {hits} zombie hits: {scratch} scratches, {cut} cuts, {bite} bites");
             Assert.AreEqual(hits, scratch + cut + bite);
-            Assert.AreEqual(SurvivalRules.BiteShare, bite / (float)hits, 0.045f, "bites (10%)");
-            Assert.AreEqual(SurvivalRules.LacerationShare, cut / (float)hits, 0.07f, "lacerations (35%)");
+            Assert.AreEqual(SurvivalRules.BiteShare, bite / (float)hits, 0.03f, "bites (10%)");
+            Assert.AreEqual(SurvivalRules.LacerationShare, cut / (float)hits, 0.03f, "lacerations (35%)");
             Assert.IsTrue(s.Infected, "with bites among them, the infection has started");
             z.Despawn();
             s.ResetStats();
@@ -607,8 +617,13 @@ namespace ZS.Tests
             Assert.IsTrue(s.LastRest.set);
             Vector3 rest = s.LastRest.position;
 
-            // no sleep with the dead close by
+            // no sleep with the dead close by (on a quiet night: under RC4 day 2 is the first horde night)
+            int quiet = clock.Day;
+            while (Progression.IsHordeDay(quiet)) quiet++;
+            clock.SetDay(quiet);
             clock.SetHour(22f);
+            yield return null;
+            Assert.IsFalse(ZombieDirector.I && ZombieDirector.I.HordeNightActive, "a quiet night");
             Assert.IsTrue(NavMesh.SamplePosition(gm.Player.transform.position + gm.Player.transform.forward * 8f, out var hit, 6f, NavMesh.AllAreas));
             var z1 = Zombie.Spawn(ZombieVariant.Walker, hit.position, Quaternion.identity, null);
             yield return null;
@@ -706,6 +721,110 @@ namespace ZS.Tests
             Assert.AreEqual("{\"a\":1}", SaveFile.ReadText(path), "a torn save loads the backup");
             foreach (var f in new[] { path, path + ".bak", path + ".tmp" }) if (File.Exists(f)) File.Delete(f);
             sk.ResetAll();
+        }
+
+        // ------------------------------------------------------------------ the world rules (R27)
+        [UnityTest]
+        public IEnumerator WorldRules_PresetsSetTheNumbers_AndEverySwitchTurnsItsRuleOff()
+        {
+            var s = gm.Stats;
+            var sk = gm.Skills;
+            yield return null;
+
+            // Survivor is the plan's default, read straight from the asset
+            var w = WorldRules.Active;
+            Assert.AreEqual(SurvivalPreset.Survivor, w.preset);
+            Assert.AreEqual(2.5f, SurvivalRules.HungerPerHour, 0.001f);
+            Assert.AreEqual(1f, SurvivalRules.InfectChance(WoundType.Bite), 0.001f, "RC13: a bite always infects");
+            Assert.AreEqual(72f, SurvivalRules.BodyPersistHours, 0.01f, "RC14: the body stays 3 in-game days");
+            Assert.AreEqual(8f, w.stationReach, 0.001f, "RC17: a station's tools reach 8 m");
+            Assert.IsFalse(w.houseWaterOn, "RC34 is off (lead decision 14)");
+            Assert.IsTrue(Progression.IsHordeDay(2) && Progression.IsHordeDay(6) && !Progression.IsHordeDay(5), "RC4: night 2, then every 4 days");
+            Assert.IsTrue(Progression.IsBehemothNight(Progression.HordeNumber(10)) && Progression.IsBehemothNight(Progression.HordeNumber(18)), "the Behemoth on day 10, then every 8");
+            Assert.IsFalse(Progression.IsBehemothNight(Progression.HordeNumber(14)));
+            var intro = Progression.Plan(1);
+            Assert.AreEqual(3, intro.waves);
+            Assert.AreEqual(0f, intro.runner + intro.brute + intro.hound + intro.blind + intro.giant, 0.0001f, "the first horde is walkers only");
+
+            // Story: gentler numbers, the body stays, and the bite rule is the plan's
+            WorldRules.UseForTests(SurvivalPreset.Story);
+            w = WorldRules.Active;
+            Assert.AreEqual(0.6f * 2.5f, SurvivalRules.HungerPerHour, 0.001f);
+            Assert.AreEqual(0f, SurvivalRules.InfectChance(WoundType.Scratch), 0.001f, "no infection from a scratch in Story");
+            Assert.AreEqual(0.10f, SurvivalRules.InfectChance(WoundType.Laceration), 0.001f);
+            Assert.AreEqual(1f, SurvivalRules.InfectChance(WoundType.Bite), 0.001f);
+            Assert.AreEqual(72f * 1.5f, SurvivalRules.InfectionLifespan.y, 0.01f, "a slower infection");
+            Assert.IsTrue(float.IsPositiveInfinity(SurvivalRules.BodyPersistHours), "the body stays for good");
+            Assert.AreEqual(DeathRule.CorpseRunKeepHotbar, w.deathRule);
+            Assert.IsTrue(Progression.IsHordeDay(3) && Progression.IsHordeDay(8) && !Progression.IsHordeDay(2));
+            int xp0 = sk.Xp;
+            sk.AddXp(10);
+            Assert.AreEqual(xp0 + 15, sk.Xp, "Story: XP x 1.5");
+
+            // Hardcore: hungrier, one life, slower healing, tiredness on
+            WorldRules.UseForTests(SurvivalPreset.Hardcore);
+            w = WorldRules.Active;
+            Assert.AreEqual(1.25f * 3.0f, SurvivalRules.ThirstPerHour, 0.001f);
+            Assert.AreEqual(DeathRule.OneLife, w.deathRule);
+            Assert.AreEqual(0.5f, SurvivalRules.WoundHealMult, 0.001f);
+            Assert.IsTrue(SurvivalRules.FatigueOn);
+
+            // every switch off, one at a time, on Survivor
+            WorldRules.UseForTests(SurvivalPreset.Survivor);
+            w = WorldRules.Active;
+            ClearInventory();
+            s.ResetStats();
+            var planks = gm.database.Get("wood_planks");
+            Assert.AreEqual(0, gm.Inventory.TryAdd(new ItemStack(planks, 21)));      // 42 kg
+            Assert.AreEqual(3, s.LoadLevel);
+            w.encumbranceOn = false;
+            Assert.AreEqual(0, s.LoadLevel, "encumbrance off: weight costs nothing");
+            Assert.IsTrue(s.CanSprint);
+            Assert.AreEqual(s.maxStamina, s.StaminaCap, 0.01f);
+            ClearInventory();
+
+            w.infectionOn = false;
+            s.ResetStats();
+            s.AddWound(WoundType.Bite, BodyRegion.LeftArm, true);
+            Assert.IsFalse(s.Infected, "infection off: a bite is only a wound");
+            s.ResetStats();
+
+            w.lootRestockOn = false;
+            Assert.IsTrue(LootRules.Restocks(LootTier.Residential), "restock rules off: homes refill again");
+            Assert.AreEqual(420f, LootRules.RestockDelay(420f), 0.001f, "on their own authored timers");
+            Assert.AreEqual(1f, LootRules.RestockShare, 0.001f);
+
+            var nailBat = Recipe("r_nails_mod");
+            Assert.IsFalse(CraftingSystem.HasBlueprint(nailBat));
+            w.blueprintGatesOn = false;
+            Assert.IsTrue(CraftingSystem.HasBlueprint(nailBat), "blueprint gates off");
+            var supp = Recipe("r_suppressor");
+            Assert.IsFalse(CraftingSystem.HasSkill(supp));
+            w.tradeGatesOn = false;
+            Assert.IsTrue(CraftingSystem.HasSkill(supp), "trade gates off");
+
+            var bat = Give("baseball_bat");
+            w.upgradesOn = false;
+            StringAssert.Contains("switched off", WeaponCare.UpgradeBlocker(bat, out _, out _));
+
+            w.tradesOn = false;
+            int fa = sk.PracticeXp(PracticeSkill.FirstAid);
+            sk.Practice(PracticeSkill.FirstAid, 50);
+            Assert.AreEqual(fa, sk.PracticeXp(PracticeSkill.FirstAid), "trades off: no practice XP");
+
+            w.searchXp = 3;
+            Assert.AreEqual(3, Progression.SearchXp, "search XP is a world rule");
+
+            w.newHordeCalendar = false;
+            Assert.IsTrue(Progression.IsHordeDay(5) && Progression.IsHordeDay(10) && !Progression.IsHordeDay(2), "the remaster's calendar: every 5th day");
+            Assert.AreEqual(2, Progression.HordeNumber(10));
+            Assert.AreEqual(3, Progression.DaysToHorde(7));
+            Assert.IsFalse(Progression.Plan(1).boss);
+            Assert.IsTrue(Progression.Plan(2).boss, "a boss every second horde");
+
+            ClearInventory();
+            WorldRules.UseForTests(SurvivalPreset.Survivor);
+            Assert.IsTrue(WorldRules.Active.encumbranceOn && WorldRules.Active.infectionOn && WorldRules.Active.newHordeCalendar, "fresh rules for the next test");
         }
     }
 }

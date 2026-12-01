@@ -58,8 +58,8 @@ namespace ZS
         /// <summary>Highest health the zombie infection lets you heal to.</summary>
         public float HealthCap => maxHealth * SurvivalRules.InfectionHealthCap[InfectionLevel];
 
-        public bool CanSprint => !exhausted && stamina > 1f && CarriedWeight <= SurvivalRules.NoSprintKg && !LegBroken && PainLevel < 4 && FatigueLevel < 4;
-        public bool CanJump => CarriedWeight < SurvivalRules.RefuseKg && !LegBroken;
+        public bool CanSprint => !exhausted && stamina > 1f && EffectiveLoad <= SurvivalRules.NoSprintKg && !LegBroken && PainLevel < 4 && FatigueLevel < 4;
+        public bool CanJump => EffectiveLoad < SurvivalRules.RefuseKg && !LegBroken;
         public bool Exhausted => exhausted;
 
         /// <summary>Walking and running speed from load, broken legs, pain, bad health and dressing a wound on the move
@@ -68,7 +68,7 @@ namespace ZS
         {
             get
             {
-                float m = CarriedWeight > SurvivalRules.SlowKg ? SurvivalRules.SlowMove : 1f;
+                float m = EffectiveLoad > SurvivalRules.SlowKg ? SurvivalRules.SlowMove : 1f;
                 m *= LegFractureMove;
                 if (PainLevel >= 4) m *= 0.9f; else if (PainLevel >= 3) m *= 0.95f;
                 if (health < 25f) m *= 0.85f;   // badly hurt (kept from the remaster)

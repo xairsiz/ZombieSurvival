@@ -94,6 +94,18 @@ namespace ZS
         public int PainLevel => SurvivalRules.LevelAbove(Pain, SurvivalRules.PainLevels);
 
         // ------------------------------------------------------------------ getting hurt
+        // The body's own dice: wound, region, infection and fracture rolls come from one stream nothing else draws from,
+        // so a seed replays a fight exactly (tests; co-op later) and the shares never depend on what audio or the
+        // camera drew in between.
+        static System.Random rolls = new System.Random();
+        /// <summary>Tests: makes the injury rolls repeatable.</summary>
+        public static void SeedInjuryRolls(int seed) => rolls = new System.Random(seed);
+        static float Roll() => (float)rolls.NextDouble();
+        static float Roll(float min, float max) => min + (max - min) * Roll();
+
+        /// <summary>The wound a hit that breaks the skin leaves, for a roll in [0, 1): bite 10%, laceration 35%, scratch 55% (SUR5).</summary>
+        public static WoundType WoundForRoll(float r) => r < SurvivalRules.BiteShare ? WoundType.Bite : r < SurvivalRules.BiteShare + SurvivalRules.LacerationShare ? WoundType.Laceration : WoundType.Scratch;
+
         /// <summary>Adds a wound. <paramref name="mayInfect"/> rolls the zombie infection for its type.</summary>
         public Wound AddWound(WoundType type, BodyRegion region, bool mayInfect)
         {
@@ -103,12 +115,12 @@ namespace ZS
                 type = type,
                 region = region,
                 bleeding = type != WoundType.Fracture,
-                healHours = type == WoundType.Fracture ? SurvivalRules.UnsplintedFractureHours : UnityEngine.Random.Range(hh.x, hh.y),
+                healHours = type == WoundType.Fracture ? SurvivalRules.UnsplintedFractureHours : Roll(hh.x, hh.y),
             };
             // one broken bone per limb kind is enough to track
             if (type == WoundType.Fracture && Fracture(SurvivalRules.IsLeg(region)) is Wound old) { old.healed = 0f; old.splinted = false; return old; }
             wounds.Add(w);
-            if (mayInfect && !Infected && UnityEngine.Random.value < SurvivalRules.InfectChance(type)) Infect();
+            if (mayInfect && !Infected && Roll() < SurvivalRules.InfectChance(type)) Infect();
             return w;
         }
 
@@ -118,7 +130,7 @@ namespace ZS
             if (Infected) return;
             var life = SurvivalRules.InfectionLifespan;
             Infected = true;
-            InfectionLifespanHours = UnityEngine.Random.Range(life.x, life.y);
+            InfectionLifespanHours = Roll(life.x, life.y);
             InfectionAgeHours = 0f;
             AntiviralPauseHours = 0f;
             AntiviralDoses = 0;
@@ -130,33 +142,32 @@ namespace ZS
             {
                 case HurtSource.Zombie:
                 {
-                    if (UnityEngine.Random.value >= bleedChance) return;     // a bruise, no broken skin
-                    float r = UnityEngine.Random.value;
-                    var type = r < SurvivalRules.BiteShare ? WoundType.Bite : r < SurvivalRules.BiteShare + SurvivalRules.LacerationShare ? WoundType.Laceration : WoundType.Scratch;
+                    if (Roll() >= bleedChance) return;     // a bruise, no broken skin
+                    var type = WoundForRoll(Roll());
                     var region = HitRegion(attacker && attacker.variant == ZombieVariant.Crawler);
                     var w = AddWound(type, region, true);
                     GameManager.Notify(type == WoundType.Bite ? $"Bitten on the {SurvivalRules.RegionName(region)}." : $"A {w.Describe}. You're bleeding.", type == WoundType.Scratch ? UIStyles.Orange : UIStyles.Red);
                     break;
                 }
                 case HurtSource.Fall:
-                    if (UnityEngine.Random.value < Mathf.Clamp01(amount / SurvivalRules.FallFractureDamage))
+                    if (SurvivalRules.FracturesOn && Roll() < Mathf.Clamp01(amount / SurvivalRules.FallFractureDamage))
                     {
-                        var leg = UnityEngine.Random.value < 0.5f ? BodyRegion.LeftLeg : BodyRegion.RightLeg;
+                        var leg = Roll() < 0.5f ? BodyRegion.LeftLeg : BodyRegion.RightLeg;
                         AddWound(WoundType.Fracture, leg, false);
                         GameManager.Notify($"You landed badly. Your {SurvivalRules.RegionName(leg)} is broken: splint it.", UIStyles.Red);
                     }
                     break;
                 case HurtSource.Crash:
-                    if (amount >= SurvivalRules.CrashFractureMinDamage && UnityEngine.Random.value < SurvivalRules.CrashFractureChance)
+                    if (SurvivalRules.FracturesOn && amount >= SurvivalRules.CrashFractureMinDamage && Roll() < SurvivalRules.CrashFractureChance)
                     {
-                        var limb = UnityEngine.Random.value < 0.7f ? (UnityEngine.Random.value < 0.5f ? BodyRegion.LeftLeg : BodyRegion.RightLeg) : (UnityEngine.Random.value < 0.5f ? BodyRegion.LeftArm : BodyRegion.RightArm);
+                        var limb = Roll() < 0.7f ? (Roll() < 0.5f ? BodyRegion.LeftLeg : BodyRegion.RightLeg) : (Roll() < 0.5f ? BodyRegion.LeftArm : BodyRegion.RightArm);
                         AddWound(WoundType.Fracture, limb, false);
                         GameManager.Notify($"The crash broke your {SurvivalRules.RegionName(limb)}.", UIStyles.Red);
                     }
-                    if (UnityEngine.Random.value < bleedChance) AddWound(WoundType.Laceration, BodyRegion.Head, false);
+                    if (Roll() < bleedChance) AddWound(WoundType.Laceration, BodyRegion.Head, false);
                     break;
                 default:
-                    if (UnityEngine.Random.value < bleedChance)
+                    if (Roll() < bleedChance)
                     {
                         AddWound(WoundType.Laceration, BodyRegion.Torso, false);
                         GameManager.Notify("You are bleeding! Use a bandage.", UIStyles.Red);
@@ -168,7 +179,7 @@ namespace ZS
         /// <summary>Where a zombie's hit lands: mostly arms and torso; crawlers go for the legs.</summary>
         static BodyRegion HitRegion(bool crawler)
         {
-            float r = UnityEngine.Random.value;
+            float r = Roll();
             if (crawler) return r < 0.9f ? (r < 0.45f ? BodyRegion.LeftLeg : BodyRegion.RightLeg) : BodyRegion.Torso;
             if (r < 0.10f) return BodyRegion.Head;
             if (r < 0.20f) return r < 0.15f ? BodyRegion.LeftLeg : BodyRegion.RightLeg;
@@ -183,7 +194,7 @@ namespace ZS
             if (PainkillerHours > 0f) PainkillerHours = Mathf.Max(0f, PainkillerHours - hours);
             if (WoundProtectionHours > 0f) WoundProtectionHours = Mathf.Max(0f, WoundProtectionHours - hours);
             if (wounds.Count == 0) return 0f;
-            float healMult = SurvivalRules.HardcoreHealMult;
+            float healMult = SurvivalRules.WoundHealMult;
             float loss = 0f;
             for (int i = wounds.Count - 1; i >= 0; i--)
             {
@@ -204,8 +215,8 @@ namespace ZS
                     w.healed += hours * rate * healMult;
                 }
                 // open wounds, and dressings left on too long, can turn septic
-                if (!w.septic && w.type != WoundType.Fracture && WoundProtectionHours <= 0f && (!w.dressed || w.dressingAge > SurvivalRules.DressingCleanHours)
-                    && UnityEngine.Random.value < SurvivalRules.WoundSepsisPerHour * hours)
+                if (SurvivalRules.SepsisOn && !w.septic && w.type != WoundType.Fracture && WoundProtectionHours <= 0f && (!w.dressed || w.dressingAge > SurvivalRules.DressingCleanHours)
+                    && Roll() < SurvivalRules.WoundSepsisPerHour * hours)
                 {
                     w.septic = true;
                     GameManager.Notify($"The {w.Describe} looks angry and hot. Clean it.", UIStyles.Orange);

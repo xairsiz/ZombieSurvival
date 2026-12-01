@@ -44,13 +44,16 @@ namespace ZS
         public float FreeLoad => SurvivalRules.FreeLoad + (PlayerSkills.Local ? PlayerSkills.Local.CarryBonus : 0f);
 
         /// <summary>Share of stamina the load leaves usable (1 at or under the free load, 0.3 at worst).</summary>
-        public float LoadStaminaCap => Mathf.Max(SurvivalRules.LoadStaminaFloor, 1f - SurvivalRules.StaminaPerKg * Mathf.Max(0f, CarriedWeight - FreeLoad));
+        public float LoadStaminaCap => Mathf.Max(SurvivalRules.LoadStaminaFloor, 1f - SurvivalRules.StaminaPerKg * Mathf.Max(0f, EffectiveLoad - FreeLoad));
+
+        /// <summary>The weight the rules count: what you carry, or nothing with encumbrance switched off (WorldRules RC8).</summary>
+        public float EffectiveLoad => SurvivalRules.EncumbranceOn ? CarriedWeight : 0f;
 
         /// <summary>0 = fine, 1 over 20 kg, 2 over 30 (no sprint), 3 over 40 (slow), 4 at 50 (no more pickups).</summary>
-        public int LoadLevel => SurvivalRules.LevelAbove(CarriedWeight, SurvivalRules.LoadLevelsKg);
+        public int LoadLevel => SurvivalRules.LoadLevel(EffectiveLoad);
 
         /// <summary>Whether picking this up is allowed (false at 50 kg and over).</summary>
-        public bool CanPickUp(ItemStack s) => s == null || CarriedWeight < SurvivalRules.RefuseKg;
+        public bool CanPickUp(ItemStack s) => s == null || EffectiveLoad < SurvivalRules.RefuseKg;
 
         /// <summary>Extra footstep noise radius from the load, metres (+1 to +4).</summary>
         public float LoadNoise => LoadLevel;

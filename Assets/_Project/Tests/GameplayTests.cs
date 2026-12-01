@@ -1542,11 +1542,12 @@ namespace ZS.Tests
             DayNightCycle.I.SetDay(8);
             var z8 = Zombie.Spawn(ZombieVariant.Walker, p + dir * 32f, Quaternion.identity, null);
             Assert.Greater(z8.maxHealth, hp1 * 1.3f, "a walker on day 8 should be clearly tougher than on day 1");
+            // rework 2 (master plan RC4): a reduced horde on night 2, then every 4 days; the Behemoth on day 10
             Assert.AreEqual(3, Progression.DaysToHorde(7));
             Assert.IsTrue(Progression.IsHordeDay(10));
-            var plan5 = Progression.Plan(1); var plan10 = Progression.Plan(2);
-            Assert.Greater(plan10.waves * plan10.waveSize, plan5.waves * plan5.waveSize, "each horde night should be bigger");
-            Assert.IsFalse(plan5.boss); Assert.IsTrue(plan10.boss);
+            var first = Progression.Plan(1); var plan10 = Progression.Plan(Progression.HordeNumber(10));
+            Assert.Greater(plan10.waves * plan10.waveSize, first.waves * first.waveSize, "each horde night should be bigger");
+            Assert.IsFalse(first.boss); Assert.IsTrue(plan10.boss);
             z1.Despawn(); z8.Despawn();
             yield return null;
         }
@@ -1558,7 +1559,7 @@ namespace ZS.Tests
             gm.Player.Teleport(p, Quaternion.LookRotation(dir).eulerAngles.y);
             DayNightCycle.I.SetDay(10);
             var d = ZombieDirector.I;
-            d.StartHordeNight(2);
+            d.StartHordeNight(Progression.HordeNumber(10));   // rework 2 (RC4): day 10 is the Behemoth's night
             Assert.IsTrue(d.HordeNightActive);
             int before = Zombie.All.Count;
             Zombie boss = null;
@@ -1569,7 +1570,7 @@ namespace ZS.Tests
                 yield return null;
             }
             Assert.Greater(Zombie.All.Count, before + 20, "the waves should bring a crowd");
-            Assert.IsNotNull(boss, "horde night 2 (day 10) ends with a boss");
+            Assert.IsNotNull(boss, "the horde night on day 10 ends with a boss");
             Assert.Greater(boss.maxHealth, 1500f);
             int xpBefore = gm.Skills.Xp + gm.Skills.Level * 100000;
             boss.TakeDamage(new DamageInfo { amount = 1e6f, point = boss.transform.position + Vector3.up, direction = dir });

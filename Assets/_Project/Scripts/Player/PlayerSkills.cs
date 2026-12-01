@@ -80,14 +80,18 @@ namespace ZS
         }
         public float SpreadMultiplier => 1f - 0.08f * Rank(SkillId.SteadyHands);
         public float ReloadMultiplier => 1f - 0.10f * Rank(SkillId.FastHands);
-        /// <summary>Heavy Swings perk and the body's state (hunger, thirst, tiredness, a broken arm: rework 2).
-        /// WeaponHandler multiplies every melee hit by it.</summary>
+        /// <summary>Heavy Swings perk, the body's state (hunger, thirst, tiredness, a broken arm) and a badly worn weapon
+        /// (x0.85 under 25% condition; master plan RC18; a broken one is WeaponHandler's x0.4). WeaponHandler
+        /// multiplies every melee hit by it.</summary>
         public float MeleeMultiplier
         {
             get
             {
-                float body = GameManager.I && GameManager.I.Stats ? GameManager.I.Stats.MeleeConditionMultiplier : 1f;
-                return (1f + 0.10f * Rank(SkillId.HeavySwings)) * body;
+                var gm = GameManager.I;
+                float body = gm && gm.Stats ? gm.Stats.MeleeConditionMultiplier : 1f;
+                var held = gm && gm.Weapons ? gm.Weapons.EquippedStack : null;
+                float worn = held != null && held.IsMelee && !held.IsBroken && held.durability < WeaponCare.BadlyWorn ? WorldRules.Active.meleeWornMultiplier : 1f;
+                return (1f + 0.10f * Rank(SkillId.HeavySwings)) * body * worn;
             }
         }
         /// <summary>Car repairs restore 5% more per Mechanics level (the retired Tinkerer perk's job for cars, SUR13).
@@ -130,7 +134,8 @@ namespace ZS
         public void AddXp(int amount)
         {
             if (amount <= 0) return;
-            Xp += amount;
+            // the world rules' XP multiplier (Story 1.5); anything that earned XP earns at least 1
+            Xp += Mathf.Max(1, Mathf.RoundToInt(amount * WorldRules.Active.xpMultiplier));
             bool up = false;
             while (Xp >= XpToNext)
             {

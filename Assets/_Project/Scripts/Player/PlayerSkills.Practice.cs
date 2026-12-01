@@ -63,7 +63,7 @@ namespace ZS
         /// <summary>Adds practice XP; a new level is one quiet line (no popup or jingle: the owner's rule).</summary>
         public void Practice(PracticeSkill s, int xp)
         {
-            if (xp <= 0) return;
+            if (xp <= 0 || !WorldRules.Active.tradesOn) return;
             int before = PracticeLevel(s);
             if (before >= PracticeMaxLevel) return;
             practiceXp[s] = PracticeXp(s) + xp;

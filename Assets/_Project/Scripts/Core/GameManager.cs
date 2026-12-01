@@ -265,10 +265,19 @@ namespace ZS
             InventoryOpen = false;
             if (Vehicle.Driven) Vehicle.Driven.Exit();
             Weapons.Equip(-1);
-            // rework 2 corpse run: everything goes into one bag where you fell, instead of rolling over the street
+            // rework 2 corpse run: everything goes into one bag where you fell, instead of rolling over the street.
+            // Story keeps the quick slots (master plan SUR8).
+            ItemStack[] kept = null;
+            if (SurvivalRules.Death == DeathRule.CorpseRunKeepHotbar)
+            {
+                kept = new ItemStack[Inventory.HotbarSize];
+                for (int i = 0; i < kept.Length; i++) { kept[i] = Inventory.Get(i); Inventory.slots[i] = null; }
+            }
             LastStash = DeathStash.Create(player.transform.position, Inventory.TakeAll(), Stats.CauseOfDeath, Stats.Turned);
-            // rework 2 (master plan SUR8): a death never costs weapon mastery (it lost 10% before); one life starts over
+            if (kept != null) { for (int i = 0; i < kept.Length; i++) Inventory.slots[i] = kept[i]; Inventory.NotifyChanged(); }
+            // a death never costs weapon mastery any more (WorldRules.masteryLossOnDeath, it lost 10% before); one life starts over
             if (SurvivalRules.Death == DeathRule.OneLife) { Mastery.ResetAll(); Stats.ClearRestPoint(); }
+            else if (WorldRules.Active.masteryLossOnDeath) Mastery.ApplyDeathPenalty();
             AudioFX.Play2D("zombie_die", 0.5f, 0.6f);
         }
 

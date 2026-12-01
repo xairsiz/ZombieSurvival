@@ -55,6 +55,7 @@ namespace ZS
         static readonly List<ConditionInfo> active = new List<ConditionInfo>();
         static readonly Dictionary<string, int> levels = new Dictionary<string, int>();
         static readonly List<ConditionInfo> scratch = new List<ConditionInfo>();
+        static readonly float[] loadKg = new float[4];
 
         /// <summary>Active conditions, worst first.</summary>
         public static IReadOnlyList<ConditionInfo> Active => active;
@@ -94,7 +95,9 @@ namespace ZS
                 if (SurvivalRules.FatigueOn) Rising(Fatigue, s.fatigue, SurvivalRules.FatigueLevels, 2f);
                 Falling(Injured, s.health, SurvivalRules.InjuredLevels, 2f);
                 Rising(Pain, s.Pain, SurvivalRules.PainLevels, 2f);
-                Rising(Encumbered, s.CarriedWeight, SurvivalRules.LoadLevelsKg, 0.5f);
+                // load levels over 20 / 30 / 40 kg and at 50 (WorldRules RC8), reused array: no allocation at 4 Hz
+                loadKg[0] = 20.001f; loadKg[1] = SurvivalRules.NoSprintKg + 0.001f; loadKg[2] = SurvivalRules.SlowKg + 0.001f; loadKg[3] = SurvivalRules.RefuseKg;
+                Rising(Encumbered, s.EffectiveLoad, loadKg, 0.5f);
                 // stamina against its full size, so a heavy load or hunger shows as less breath
                 float st = s.maxStamina > 0f ? s.stamina / s.maxStamina : 1f;
                 int stl = SurvivalRules.LevelBelow(st, SurvivalRules.StaminaLevels);
@@ -214,7 +217,8 @@ namespace ZS
                 case Sick: return severity >= 3 ? "Fever. You can't heal past a point. Something is very wrong." : "You feel unwell. It might pass.";
                 case WoundInfection: return "A wound has gone bad: it hurts and won't heal. Clean it with antiseptic or take antibiotics.";
                 case Fracture: return severity >= 3 ? "A broken bone: slow, no sprinting with a broken leg, weak swings with a broken arm. Splint it." : "Splinted: it will knit in about a day.";
-                case Encumbered: return severity >= 4 ? "50 kg: you can't pick up anything more. Drop something." : severity >= 3 ? "Over 40 kg: you walk slower and tire fast." : severity >= 2 ? "Over 30 kg: too heavy to sprint." : "Over 20 kg: less stamina for every kilo.";
+                // the kg follow WorldRules (whole numbers, so the culture never adds a separator)
+                case Encumbered: return severity >= 4 ? $"{SurvivalRules.RefuseKg:0} kg: you can't pick up anything more. Drop something." : severity >= 3 ? $"Over {SurvivalRules.SlowKg:0} kg: you walk slower and tire fast." : severity >= 2 ? $"Over {SurvivalRules.NoSprintKg:0} kg: too heavy to sprint." : "Over 20 kg: less stamina for every kilo.";
                 case WellFed: return "A good meal: you heal and get your breath back faster.";
                 case Painkillers: return "Pain dulled for a few hours.";
                 default: return "";

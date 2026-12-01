@@ -31,14 +31,21 @@ namespace ZS
 
         public static void ResetMultipliers() { for (int i = 0; i < categoryMultiplier.Length; i++) categoryMultiplier[i] = 1f; }
 
-        // ------------------------------------------------------------------ restocking (master plan SUR7, X62)
+        // ------------------------------------------------------------------ restocking (master plan SUR7, RC10; WorldRules)
+        static WorldRules W => WorldRules.Active;
+        /// <summary>Whether the tiered restock rules apply (off: every container refills on its own authored timer).</summary>
+        public static bool TieredRestock => W.lootRestockOn;
         /// <summary>Homes (T1) never restock: a looted house stays looted. Everything else may, slowly.</summary>
-        public static bool Restocks(LootTier t) => t != LootTier.Residential;
+        public static bool Restocks(LootTier t) => !TieredRestock || t != LootTier.Residential;
         /// <summary>A searched shop, station or base restocks 7 in-game days later if you are not near it then.</summary>
-        public const float RestockDays = 7f;
+        public static float RestockDays => W.restockDays;
         /// <summary>A restock fills 30% of what a first search finds.</summary>
-        public const float RestockShare = 0.3f;
+        public static float RestockShare => TieredRestock ? W.restockShare : 1f;
         public static float RestockSeconds => RestockDays * 24f * SurvivalRules.RealSecondsPerHour;
+        /// <summary>Seconds before something searched may refill: the tiered rule, or the authored time with it off.</summary>
+        public static float RestockDelay(float authoredSeconds) => TieredRestock ? RestockSeconds : authoredSeconds;
+        /// <summary>Items per search x 1.5 / 1 / 0.6 by preset (SUR1).</summary>
+        public static float CountMultiplier => W.lootMultiplier;
 
         // ------------------------------------------------------------------ condition and rounds (SUR7)
         /// <summary>Condition range of a weapon or tool found anywhere: 10-90% (Unturned's spawn quality).</summary>
@@ -47,12 +54,15 @@ namespace ZS
         /// <summary>Chance a found weapon is in perfect condition.</summary>
         public static float PristineChance(LootTier t) => 0.10f;
 
-        /// <summary>A found gun's magazine is 25% full on average, and full 5% of the time (SUR7; Unturned).</summary>
+        /// <summary>A found gun's magazine is 25% full on average (Story 50%, Hardcore 15%: WorldRules.gunMagazineFill),
+        /// and full 5% of the time (SUR7, RC11; Unturned).</summary>
         public static int FoundAmmo(WeaponDefinition w)
         {
             if (w == null || !w.IsFirearm) return 0;
             if (UnityEngine.Random.value < 0.05f) return w.magSize;
-            return Mathf.RoundToInt(UnityEngine.Random.Range(0f, 0.42f) * w.magSize);
+            // the other 95% spread evenly from empty to the fill that makes the mean right
+            float top = Mathf.Clamp01(2f * (W.gunMagazineFill - 0.05f) / 0.95f);
+            return Mathf.RoundToInt(UnityEngine.Random.Range(0f, top) * w.magSize);
         }
     }
 

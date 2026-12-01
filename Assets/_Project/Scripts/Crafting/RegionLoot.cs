@@ -55,6 +55,7 @@ namespace ZS
         /// <summary>Rolls the region's extra for a container being searched here; null most of the time.</summary>
         public static ItemStack RollExtra(Vector3 position)
         {
+            if (!WorldRules.Active.regionLootOn) return null;
             var inst = Instance;
             var rule = inst ? inst.RuleAt(position) : null;
             if (rule == null || !rule.table || UnityEngine.Random.value >= rule.chance) return null;
