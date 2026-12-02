@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &2020244966335193552
+--- !u!1 &2182556137505608232
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,7 +8,111 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 4151597147505021494}
+  - component: {fileID: 3787496037269957269}
+  - component: {fileID: 6975323281590719026}
+  - component: {fileID: 1432929675986624857}
+  - component: {fileID: 5735320634011177976}
+  m_Layer: 0
+  m_Name: Kit_WheelieBin_Brown
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 22
+  m_IsActive: 1
+--- !u!4 &3787496037269957269
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2182556137505608232}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1442960579295205355}
+  - {fileID: 577042548577974893}
+  m_Father: {fileID: 8912680171353403689}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &6975323281590719026
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2182556137505608232}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: 0, y: 0.5186288, z: -0.033526912}
+  m_Size: 1.0377425
+  m_FadeMode: 1
+  m_AnimateCrossFading: 1
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.16
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 8646340314899521199}
+  - screenRelativeHeight: 0.02
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 467186730644766891}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0
+--- !u!65 &1432929675986624857
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2182556137505608232}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.63, y: 1.0375, z: 0.827}
+  m_Center: {x: 0, y: 0.51875, z: -0.033499986}
+--- !u!114 &5735320634011177976
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2182556137505608232}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 211f582f44a592c46b0574831356314a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ZS.Runtime::ZS.LootContainer
+  table: {fileID: 11400000, guid: 911b7459a948adc41ba7193f932f1c7a, type: 2}
+  containerName: Wheelie Bin
+  minItems: 0
+  maxItems: 2
+  emptyChance: 0.4
+  weaponPartsChance: 0.07
+  searchTime: 1.2
+  respawnSeconds: 600
+  capacity: 6
+  respawns: 1
+  alwaysContains: []
+--- !u!1 &2654901949116107046
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8912680171353403689}
   m_Layer: 0
   m_Name: WheelieBin_4
   m_TagString: Untagged
@@ -16,23 +120,23 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 22
   m_IsActive: 1
---- !u!4 &4151597147505021494
+--- !u!4 &8912680171353403689
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2020244966335193552}
+  m_GameObject: {fileID: 2654901949116107046}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 2827014618831972962}
+  - {fileID: 3787496037269957269}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2929671304670869869
+--- !u!1 &4763893293802870790
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -40,9 +144,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5577303754800351193}
-  - component: {fileID: 9211367038732305282}
-  - component: {fileID: 8574674957548200312}
+  - component: {fileID: 1442960579295205355}
+  - component: {fileID: 6237115433027428815}
+  - component: {fileID: 8646340314899521199}
   m_Layer: 0
   m_Name: WheelieBin_Brown_LOD0
   m_TagString: Untagged
@@ -50,36 +154,36 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 22
   m_IsActive: 1
---- !u!4 &5577303754800351193
+--- !u!4 &1442960579295205355
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2929671304670869869}
+  m_GameObject: {fileID: 4763893293802870790}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2827014618831972962}
+  m_Father: {fileID: 3787496037269957269}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &9211367038732305282
+--- !u!33 &6237115433027428815
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2929671304670869869}
+  m_GameObject: {fileID: 4763893293802870790}
   m_Mesh: {fileID: -7142784193545314470, guid: 614acee65f03f724f9303c95d77d98bc, type: 3}
---- !u!23 &8574674957548200312
+--- !u!23 &8646340314899521199
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2929671304670869869}
+  m_GameObject: {fileID: 4763893293802870790}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -122,7 +226,7 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &2942343857396495661
+--- !u!1 &7489306303062504396
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -130,9 +234,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2824726652193703571}
-  - component: {fileID: 1239420882821514095}
-  - component: {fileID: 6613450747836696223}
+  - component: {fileID: 577042548577974893}
+  - component: {fileID: 2114389886120787475}
+  - component: {fileID: 467186730644766891}
   m_Layer: 0
   m_Name: WheelieBin_Brown_LOD1
   m_TagString: Untagged
@@ -140,36 +244,36 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 22
   m_IsActive: 1
---- !u!4 &2824726652193703571
+--- !u!4 &577042548577974893
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2942343857396495661}
+  m_GameObject: {fileID: 7489306303062504396}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: -0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2827014618831972962}
+  m_Father: {fileID: 3787496037269957269}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &1239420882821514095
+--- !u!33 &2114389886120787475
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2942343857396495661}
+  m_GameObject: {fileID: 7489306303062504396}
   m_Mesh: {fileID: -2631981018209747549, guid: 614acee65f03f724f9303c95d77d98bc, type: 3}
---- !u!23 &6613450747836696223
+--- !u!23 &467186730644766891
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2942343857396495661}
+  m_GameObject: {fileID: 7489306303062504396}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 1
@@ -212,107 +316,3 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!1 &6737640895719993971
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2827014618831972962}
-  - component: {fileID: 598800503834820082}
-  - component: {fileID: 4697427539682290891}
-  - component: {fileID: 7400702785025915761}
-  m_Layer: 0
-  m_Name: Kit_WheelieBin_Brown
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 22
-  m_IsActive: 1
---- !u!4 &2827014618831972962
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6737640895719993971}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 5577303754800351193}
-  - {fileID: 2824726652193703571}
-  m_Father: {fileID: 4151597147505021494}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!205 &598800503834820082
-LODGroup:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6737640895719993971}
-  serializedVersion: 3
-  m_LocalReferencePoint: {x: 0, y: 0.5186288, z: -0.033526912}
-  m_Size: 1.0377425
-  m_FadeMode: 0
-  m_AnimateCrossFading: 0
-  m_LastLODIsBillboard: 0
-  m_LODs:
-  - screenRelativeHeight: 0.16
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 8574674957548200312}
-  - screenRelativeHeight: 0.02
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 6613450747836696223}
-  m_Enabled: 1
-  m_GlobalIlluminationLOD: 0
---- !u!65 &4697427539682290891
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6737640895719993971}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.63, y: 1.0375, z: 0.827}
-  m_Center: {x: 0, y: 0.51875, z: -0.033499986}
---- !u!114 &7400702785025915761
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6737640895719993971}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 211f582f44a592c46b0574831356314a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: ZS.Runtime::ZS.LootContainer
-  table: {fileID: 11400000, guid: 911b7459a948adc41ba7193f932f1c7a, type: 2}
-  containerName: Wheelie Bin
-  minItems: 0
-  maxItems: 2
-  emptyChance: 0.4
-  weaponPartsChance: 0.07
-  searchTime: 1.2
-  respawnSeconds: 600
-  capacity: 6
-  respawns: 1
-  alwaysContains: []
