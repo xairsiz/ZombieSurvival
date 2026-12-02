@@ -213,11 +213,14 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "revolver", folder = "vm_revolver", fbx = "source/ArmRevolver_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
-                // aimed 4 mm down the grip (rework 3b integration): with none, the full suite in the main checkout read the
+                // (rework 3b, the lead's review of the PLAYER BUILD's full-size capture, 00:35) aimed 2.5 cm down the grip: on the
+                // grip the two forearms rose to the sight line and filled the lower middle of the screen, a bigger arm mass than
+                // the owner's frame; the picture wins over a little finger nobody sees from the eye (it hangs about 4 cm under
+                // the butt). Before that, 4 mm (rework 3b integration): with none, the full suite in the main checkout read the
                 // hands 1.4% of the height under the rear sight (want 1.5) and over 9% of the frame (limit 8), at the edge
                 // of both; 4 mm gives about 1.3% of the height of margin. The support little finger stays 0.9 cm under
                 // the butt (limit 1); the firing one goes from 1.7 to 2.1 cm (already over, open on WPN010)
-                bodyArms = true, hipGrip = RevolverHip, hipTurn = RevolverTurn, adsWrist = HandgunWrist, aimHandsDown = 0.004f,
+                bodyArms = true, hipGrip = RevolverHip, hipTurn = RevolverTurn, adsWrist = HandgunWrist, aimHandsDown = 0.025f,
                 // the pistol rig's reload takes a magazine out of the grip; the revolver swings its cylinder out instead
                 // (procedural, WeaponHandler.ReloadPose): "it reloads with the pistol's animation" (sixth playtest)
                 // rounds_low: the cartridges in the chambers (Tools/Blender/vm_rounds.py), turning with the cylinder
@@ -234,7 +237,7 @@ namespace ZS.EditorTools
             new Pack
             {
                 id = "deagle", folder = "vm_deagle", fbx = "source/ArmDeagle_hold.fbx", bodyBone = "PBody", slideBone = "Rif", armsMaterial = "arms",
-                bodyArms = true, hipGrip = DeagleHip, hipTurn = DeagleTurn, adsWrist = HandgunWrist, aimHandsDown = 0.008f,
+                bodyArms = true, hipGrip = DeagleHip, hipTurn = DeagleTurn, adsWrist = HandgunWrist, aimHandsDown = 0.018f,   // 0.8 cm until the player-build review: as the revolver, the arms to the sights
                 clips = new Dictionary<string, string> { { "Idle", "FPS_Pistol_Idle" }, { "Walk", "FPS_Pistol_Walk" }, { "Fire", "FPS_Pistol_Fire" },
                                                          { "Reload", "FPS_Pistol_Reload_easy" }, { "ReloadEmpty", "FPS_Pistol_Reload_full" } },
                 mats = new Dictionary<string, Mat>
