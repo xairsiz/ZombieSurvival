@@ -109,7 +109,10 @@ namespace ZS.Tests
                     if (Surface.Indoors(hit.point)) continue;       // under a bridge or a canopy: not the open street
                     got++;
                     gm.Player.Teleport(hit.point + Vector3.up * 0.05f, 0f);
-                    yield return null;
+                    // more than 30 ms between points: AudioFX merges the same clip played twice within 30 ms into the
+                    // first voice (a shotgun's pellets) and logs nothing, so one frame apart a repeated random pick read
+                    // as "(nothing)" (rw3b-tests1: 2 of 654 points, Graig Road and a yellow line)
+                    yield return new WaitForSeconds(0.035f);
                     var feet = gm.Player.transform.position;
                     string key = Surface.StepKeyUnder(feet, out var ground, out var under);
                     // the expectation is the material drawn where the probe landed: the top-most collider under the feet.
